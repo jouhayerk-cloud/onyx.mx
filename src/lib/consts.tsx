@@ -15,29 +15,28 @@ export const colors = [
 ];
 
 export const vendors = {
-
-  R: { color: '#737104' }, // Ramses
-  M: { color: '#4f2068' }, // Martha
-
-  W: { color: '#e67e22' }, // Wayne
-  C: { color: '#d35400' }, // Chad
-
-  JM: { color: '#6BCEBB' },
-  EM: { color: '#00AEEF' },
-  CA: { color: '#85C1E9' },
-  AN: { color: '#FFED00' },
-  SU: { color: '#B19CD9' },
-  TE: { color: '#FFCB05' },
-  DH: { color: '#8DC63F' },
-  ML: { color: '#F9A17A' },
-  GE: { color: '#F7941D' },
-  FR: { color: '#F36F21' },
-  ET: { color: '#636466' },
-  AM: { color: '#800020' },
-  BT: { color: '#603913' },
-  RF: { color: '#00A591' },
-  GS: { color: '#D11C7E' },
-  CP: { color: '#A01E5D' },
+  R: { name: 'RAMSES', color: '#737104' },
+  M: { name: 'MARTHA', color: '#4f2068' },
+  W: { name: 'WAYNE', color: '#e67e22' },
+  C: { name: 'CHAD', color: '#d35400' },
+  JM: { name: 'JM', color: '#6BCEBB' },
+  EM: { name: 'EM', color: '#00AEEF' },
+  CA: { name: 'CA', color: '#85C1E9' },
+  AN: { name: 'AN', color: '#FFED00' },
+  SU: { name: 'SUZANA', color: '#B19CD9' },
+  TE: { name: 'TE', color: '#FFCB05' },
+  DH: { name: 'DH', color: '#8DC63F' },
+  ML: { name: 'ML', color: '#F9A17A' },
+  GE: { name: 'GE', color: '#F7941D' },
+  FR: { name: 'FR', color: '#F36F21' },
+  ET: { name: 'ET', color: '#636466' },
+  AM: { name: 'AM', color: '#800020' },
+  BT: { name: 'BT', color: '#603913' },
+  RF: { name: 'RF', color: '#00A591' },
+  GS: { name: 'GS', color: '#D11C7E' },
+  CP: { name: 'CP', color: '#A01E5D' },
+  GM: { name: 'GM', color: '#E6194B' },
+  MM: { name: 'MM', color: '#911EB4' },
 };
 
 export const appUsers = {
