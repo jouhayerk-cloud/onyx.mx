@@ -23,7 +23,7 @@ export const vendors = {
   EM: { name: 'EM', color: '#00AEEF' },
   CA: { name: 'CA', color: '#85C1E9' },
   AN: { name: 'AN', color: '#FFED00' },
-  SU: { name: 'SUZANA', color: '#B19CD9' },
+  SU: { name: 'SU', color: '#B19CD9' },
   TE: { name: 'TE', color: '#FFCB05' },
   DH: { name: 'DH', color: '#8DC63F' },
   ML: { name: 'ML', color: '#F9A17A' },
