@@ -83,7 +83,8 @@ export const ONYX_CONTEXT = {
         BT: { name: "BT", firstName: "BT", color: "#603913", bio: "Logistics support" },
         RF: { name: "RF", firstName: "Roberto", color: "#00A591", bio: "Export specialist" },
         GS: { name: "GS", firstName: "Gift", color: "#D11C7E", bio: "Retail channel" },
-        CP: { name: "CP", firstName: "Cantera", color: "#A01E5D", bio: "Quarry source" }
+        CP: { name: "CP", firstName: "Cantera", color: "#A01E5D", bio: "Quarry source" },
+        IH: { name: "IH", firstName: "Ismael", color: "#E8A020", bio: "New vendor" }
     }
 };
 
