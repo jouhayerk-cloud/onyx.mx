@@ -34,6 +34,7 @@ export const vendors = {
   CP: { name: 'CP', color: '#A01E5D' },
   GM: { name: 'GM', color: '#E6194B' },
   MM: { name: 'MM', color: '#911EB4' },
+  IH: { name: 'IH', color: '#E8A020' },
   ON: { name: 'ONYX', color: '#4B5563' },
   SIMONA: { name: 'SIMONA', color: '#E6194B' },
   JUAN: { name: 'JUAN', color: '#3C89D0' },
