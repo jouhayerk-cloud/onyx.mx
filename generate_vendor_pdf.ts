@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import * as fs from "fs";
 
-function hexToRgb(hex) {
+function hexToRgb(hex: string) {
     hex = hex.replace("#", "");
     const r = parseInt(hex.substring(0, 2), 16);
     const g = parseInt(hex.substring(2, 4), 16);
@@ -9,24 +9,30 @@ function hexToRgb(hex) {
     return [r, g, b];
 }
 
-const vendors = [
-    { code: "JM", hex: "#6BCEBB", name: "JM" },
-    { code: "EM", hex: "#00AEEF", name: "EM" },
-    { code: "CA", hex: "#85C1E9", name: "CA" },
-    { code: "AN", hex: "#FFED00", name: "AN" },
-    { code: "SU", hex: "#B19CD9", name: "SU" },
-    { code: "TE", hex: "#FFCB05", name: "TE" },
-    { code: "DH", hex: "#8DC63F", name: "Delfini Hernandez" },
-    { code: "ML", hex: "#F9A17A", name: "ML" },
-    { code: "GE", hex: "#F7941D", name: "GE" },
-    { code: "FR", hex: "#F36F21", name: "FR" },
-    { code: "ET", hex: "#636466", name: "ET" },
-    { code: "AM", hex: "#800020", name: "AM" },
-    { code: "BT", hex: "#603913", name: "BT" },
-    { code: "RF", hex: "#00A591", name: "RF" },
-    { code: "GS", hex: "#D11C7E", name: "GS" },
-    { code: "CP", hex: "#A01E5D", name: "CP" }
-];
+const vendorsObj = {
+  AM: { name: 'AM', color: '#A89285' },
+  AN: { name: 'AN', color: '#FFED00' },
+  BT: { name: 'BT', color: '#603913' },
+  CA: { name: 'CA', color: '#85C1E9' },
+  CP: { name: 'CP', color: '#A01E5D' },
+  DH: { name: 'DH', color: '#8DC63F' },
+  EM: { name: 'EM', color: '#00AEEF' },
+  ET: { name: 'ET', color: '#636466' },
+  FR: { name: 'FR', color: '#F36F21' },
+  GE: { name: 'GE', color: '#F7941D' },
+  GM: { name: 'GM', color: '#E6194B' },
+  GS: { name: 'GS', color: '#D11C7E' },
+  IH: { name: 'IH', color: '#F3FF94' },
+  JM: { name: 'JM', color: '#6BCEBB' },
+  ML: { name: 'ML', color: '#F9A17A' },
+  MM: { name: 'MM', color: '#911EB4' },
+  RF: { name: 'RF', color: '#00A591' },
+  SU: { name: 'SU', color: '#B19CD9' },
+  TE: { name: 'TE', color: '#FFCB05' },
+};
+
+const vendorKeys = Object.keys(vendorsObj).sort();
+const vendors = vendorKeys.map(k => ({ code: k, hex: vendorsObj[k as keyof typeof vendorsObj].color, name: vendorsObj[k as keyof typeof vendorsObj].name }));
 
 const doc = new jsPDF({
     orientation: "portrait",
@@ -45,10 +51,9 @@ doc.setFontSize(10);
 doc.setTextColor(120, 120, 120);
 doc.text("LOGISTICS VENDOR MASTER GUIDE | PANTONE STYLE", 0.5, 1.0);
 
-// Grid settings (2x4 per page? or 3x4? Let's try to fit all on one page if possible, but Pantone cards are tall)
-// To keep "Full Page" and fit 16 swatches, 4x4 is best.
+// Grid settings (20 items - we need 4x5 grid)
 const cols = 4;
-const rows = 4;
+const rows = 5;
 const marginX = 0.5;
 const marginY = 1.3;
 const spacing = 0.2;
@@ -96,8 +101,8 @@ doc.line(0.5, 10.5, 8.0, 10.5);
 doc.setFont("helvetica", "normal");
 doc.setFontSize(8);
 doc.setTextColor(150, 150, 150);
-doc.text("ONYX.MX LOGISTICS & SUPPLY CHAIN CHROMATIC SYSTEM © 2026", 0.5, 10.7);
+doc.text("ONYX.MX LOGISTICS & SUPPLY CHAIN CHROMATIC SYSTEM Ac 2026", 0.5, 10.7);
 
 const buffer = doc.output("arraybuffer");
-fs.writeFileSync("VendorCodesPRINT.pdf", Buffer.from(buffer));
+fs.writeFileSync("c:\\Jouhayerk\\VendorColorsPRINT.pdf", Buffer.from(buffer));
 console.log("Pantone Style PDF generated successfully!");
