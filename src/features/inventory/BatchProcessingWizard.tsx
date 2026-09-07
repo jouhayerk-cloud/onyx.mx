@@ -1422,12 +1422,11 @@ Instructions:
             const bookPrefix = normData.workbook || itemData.workbook || '326';
             const codes = calculateCodesAndPrices(itemData, activeRate, bookPrefix);
             
-            const vendorMapping: Record<string, string> = {
-                'ET': 'Betoeduardo', 'DH': 'Delfino', 'EM': 'Emmanuel', 'GE': 'Geraldo',
-                'JM': 'Jose', 'ML': 'ML', 'MM': 'Mariam', 'SU': 'SU',
-                'TE': 'Tellez', 'CA': 'Carlos', 'AM': 'Alejandro', 'CP': 'CP',
-                'AN': 'Angel', 'FR': 'FR Mine', 'BT': 'BT', 'RF': 'Roberto'
-            };
+            // Second copy of the same drifted mapping; both now read `vendors`
+            // from lib/consts so they cannot disagree with each other again.
+            const vendorMapping: Record<string, string> = Object.fromEntries(
+                Object.entries(vendors).map(([code, v]) => [code, v.name])
+            );
             
             const tagId = codes?.bookBarcode || normData.book_barcode || normData.itemId || '';
             const matchPrefix = tagId.match(/^[A-Za-z]+/);
