@@ -73,7 +73,7 @@ export const ONYX_CONTEXT = {
         CA: { name: "CA", firstName: "Carlos", color: "#85C1E9", bio: "Logistics specialist" },
         AN: { name: "AN", firstName: "Angel", color: "#FFED00", bio: "Artisan carver" },
         SU: { name: "SU", firstName: "SU", color: "#B19CD9", bio: "Quality control" },
-        TE: { name: "TE", firstName: "Tellez", color: "#FFCB05", bio: "Production workshop" },
+        TE: { name: "TE", firstName: "Tellez", color: "#D11C7E", bio: "Production workshop" },
         DH: { name: "DH", firstName: "Delfino", color: "#8DC63F", bio: "Slab specialist" },
         ML: { name: "ML", firstName: "Maria", color: "#F9A17A", bio: "Finishing expert" },
         GE: { name: "GE", firstName: "Gerardo", color: "#F7941D", bio: "Primary source for carved figures" },
@@ -82,7 +82,7 @@ export const ONYX_CONTEXT = {
         AM: { name: "AM", firstName: "Alejandro", color: "#800020", bio: "Stone selection" },
         BT: { name: "BT", firstName: "BT", color: "#603913", bio: "Logistics support" },
         RF: { name: "RF", firstName: "Roberto", color: "#00A591", bio: "Export specialist" },
-        GS: { name: "GS", firstName: "Gift", color: "#D11C7E", bio: "Retail channel" },
+        GS: { name: "GS", firstName: "Gift", color: "#FFCB05", bio: "Retail channel" },
         CP: { name: "CP", firstName: "Cantera", color: "#A01E5D", bio: "Quarry source" },
         IH: { name: "IH", firstName: "Ismael", color: "#E8A020", bio: "New vendor" }
     }

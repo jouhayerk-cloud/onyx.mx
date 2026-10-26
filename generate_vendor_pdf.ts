@@ -21,14 +21,14 @@ const vendorsObj = {
   FR: { name: 'FR', color: '#F36F21' },
   GE: { name: 'GE', color: '#F7941D' },
   GM: { name: 'GM', color: '#E6194B' },
-  GS: { name: 'GS', color: '#D11C7E' },
+  GS: { name: 'GS', color: '#FFCB05' },
   IH: { name: 'IH', color: '#F3FF94' },
   JM: { name: 'JM', color: '#6BCEBB' },
   ML: { name: 'ML', color: '#F9A17A' },
   MM: { name: 'MM', color: '#911EB4' },
   RF: { name: 'RF', color: '#00A591' },
   SU: { name: 'SU', color: '#B19CD9' },
-  TE: { name: 'TE', color: '#FFCB05' },
+  TE: { name: 'TE', color: '#D11C7E' },
 };
 
 const vendorKeys = Object.keys(vendorsObj).sort();
