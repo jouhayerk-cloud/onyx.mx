@@ -25,6 +25,8 @@ export const GEMINI_4_NEON = 'gemini-4-neon';
 export const GEMINI_4_CARBON = 'gemini-4-carbon';
 export const GEMINI_3_8_FLASH = 'gemini-3.8-flash';
 export const GEMINI_3_5_FLASH_LITE = 'gemini-3.5-flash-lite';
+export const GEMINI_3_1_FLASH_LITE = 'gemini-3.1-flash-lite';
+export const GEMINI_FLASH_LITE_LATEST = 'gemini-flash-lite-latest';
 export const GEMINI_NANO_BANANA_2_1 = 'gemini-nano-banana-2.1';
 export const GEMINI_3_1_FLASH_LITE_IMAGE = 'gemini-3.1-flash-lite-image';
 export const GEMINI_3_PRO_IMAGE = 'gemini-3-pro-image';
@@ -38,11 +40,21 @@ export const TODO_GEMINI_4_ARGON = GEMINI_4_ARGON;
 /** Selectable Gemini models for routing and manual selection. */
 export const GEMINI_SELECTABLE_MODELS = [
     GEMINI_4_HYDROGEN,
-    GEMINI_3_8_FLASH,
+    GEMINI_3_5_FLASH_LITE,
+    GEMINI_3_1_FLASH_LITE,
     GEMINI_4_ARGON,
     GEMINI_4_NEON,
     GEMINI_4_CARBON,
+] as const;
+
+/** Ordered Gemini chat fallback chain: primary first, then free-tier Flash Lite fallbacks, then paid Gemini 4 tiers. */
+export const GEMINI_CHAT_FALLBACK_CHAIN = [
+    GEMINI_4_HYDROGEN,
     GEMINI_3_5_FLASH_LITE,
+    GEMINI_3_1_FLASH_LITE,
+    GEMINI_FLASH_LITE_LATEST,
+    GEMINI_4_ARGON,
+    GEMINI_4_NEON,
 ] as const;
 
 export type GeminiThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh';
@@ -67,10 +79,10 @@ export interface AiModelSpec {
 }
 
 export const AI_MODELS: Record<AiJob, AiModelSpec> = {
-    // Title, marketing HTML, colours and type. Uses Gemini 4 Hydrogen with 3.8 Flash / 4 Argon fallbacks.
+    // Title, marketing HTML, colours and type. Uses Gemini 4 Hydrogen with Flash Lite (free tier) and 4 Argon / 4 Neon fallbacks.
     content: {
         model: GEMINI_4_HYDROGEN,
-        fallbacks: [GEMINI_3_8_FLASH, GEMINI_4_ARGON],
+        fallbacks: [GEMINI_3_5_FLASH_LITE, GEMINI_3_1_FLASH_LITE, GEMINI_4_ARGON, GEMINI_4_NEON],
         thinkingLevel: 'medium',
         timeoutMs: 90000,
         jobClass: 'text',
@@ -78,31 +90,32 @@ export const AI_MODELS: Record<AiJob, AiModelSpec> = {
     // Spatial (box/polygon) work: low thinking for speed and coordinate precision.
     segmentation: {
         model: GEMINI_4_HYDROGEN,
-        fallbacks: [GEMINI_3_8_FLASH],
+        fallbacks: [GEMINI_3_5_FLASH_LITE, GEMINI_3_1_FLASH_LITE, GEMINI_4_ARGON],
         thinkingLevel: 'low',
         timeoutMs: 45000,
         jobClass: 'text',
     },
-    // Fast translation notes via Gemini 3.5 Flash-Lite.
+    // Translation notes via Gemini 4 Hydrogen with Flash Lite (free tier) and 4 Argon fallback.
     translate: {
-        model: GEMINI_3_5_FLASH_LITE,
-        fallbacks: [GEMINI_4_HYDROGEN, GEMINI_3_8_FLASH],
+        model: GEMINI_4_HYDROGEN,
+        fallbacks: [GEMINI_3_5_FLASH_LITE, GEMINI_3_1_FLASH_LITE, GEMINI_4_ARGON],
         thinkingLevel: 'low',
         timeoutMs: 30000,
         jobClass: 'text',
     },
-    // Background replacement and scene composition via Nano Banana 2.1 + current image fallbacks.
+    // Background replacement and scene composition: gemini-4-hydrogen is text-output-only, so image jobs stay on Nano Banana 2.1 + current image fallbacks.
     bgReplace: {
         model: GEMINI_NANO_BANANA_2_1,
         fallbacks: [GEMINI_3_1_FLASH_LITE_IMAGE, GEMINI_3_PRO_IMAGE],
         timeoutMs: 180000,
         jobClass: 'image',
     },
+    // Video generation/editing: gemini-4-hydrogen is text-output-only, so video stays on Gemini Omni 1.2 Flash.
     video: { model: GEMINI_OMNI_1_2_FLASH, timeoutMs: 300000, jobClass: 'video' },
-    // Fast decision / intent triage via Gemini 3.5 Flash-Lite.
+    // Decision / intent triage via Gemini 4 Hydrogen with Flash Lite (free tier) and 4 Argon fallback.
     triage: {
-        model: GEMINI_3_5_FLASH_LITE,
-        fallbacks: [GEMINI_4_HYDROGEN, GEMINI_3_8_FLASH],
+        model: GEMINI_4_HYDROGEN,
+        fallbacks: [GEMINI_3_5_FLASH_LITE, GEMINI_3_1_FLASH_LITE, GEMINI_4_ARGON],
         thinkingLevel: 'low',
         timeoutMs: 15000,
         jobClass: 'text',

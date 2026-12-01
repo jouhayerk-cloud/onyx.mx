@@ -414,10 +414,17 @@ async function callProviderJson<T>(
 }
 
 const isFallbackableModelError = (err: unknown): boolean => {
-    if (err instanceof AiCancelledError || err instanceof AiKeyMissingError || err instanceof AiQuotaError) {
+    if (err instanceof AiCancelledError || err instanceof AiKeyMissingError) {
         return false;
     }
-    return err instanceof AiResponseError && (err.status === 400 || err.status === 404);
+    if (err instanceof AiQuotaError) return true;
+    return err instanceof AiResponseError && (
+        err.status === 400
+        || err.status === 404
+        || err.status === 502
+        || err.status === 503
+        || err.status === 504
+    );
 };
 
 async function postGeminiWithFallback(
@@ -426,7 +433,9 @@ async function postGeminiWithFallback(
     schema?: object,
 ): Promise<any> {
     const spec = AI_MODELS[opts.job];
-    const candidates = explicitModel ? [explicitModel] : modelChain(opts.job);
+    const candidates = explicitModel
+        ? Array.from(new Set([explicitModel, ...modelChain(opts.job)]))
+        : modelChain(opts.job);
     let lastErr: unknown;
     for (let i = 0; i < candidates.length; i++) {
         const candidate = candidates[i];
@@ -441,7 +450,8 @@ async function postGeminiWithFallback(
         } catch (err) {
             lastErr = err;
             if (i < candidates.length - 1 && isFallbackableModelError(err)) {
-                console.warn(`[ai] ${candidate} rejected (${(err as AiResponseError).status}), falling back to ${candidates[i + 1]}`);
+                const status = err instanceof AiError && err.status ? err.status : 'error';
+                console.warn(`[ai] ${candidate} rejected (${status}), falling back to ${candidates[i + 1]}`);
                 continue;
             }
             throw err;
@@ -490,7 +500,10 @@ export async function generateText(opts: GenerateOptions): Promise<string> {
         // Tier 3: Cloud API (Gemini)
     }
 
-    const explicitModel = opts.model || (isRoutable && effectiveRoute.provider === 'gemini' ? effectiveRoute.model : undefined);
+    const savedGeminiModel = getProviderConfig('gemini').model?.trim() || undefined;
+    const explicitModel = opts.model
+        || (isRoutable && effectiveRoute.provider === 'gemini' ? effectiveRoute.model : undefined)
+        || savedGeminiModel;
     const data = await postGeminiWithFallback(opts, explicitModel);
     return extractText(data);
 }
@@ -535,7 +548,10 @@ export async function generateJson<T = unknown>(opts: GenerateJsonOptions): Prom
         // Tier 3: Cloud API (Gemini)
     }
 
-    const explicitModel = opts.model || (isRoutable && effectiveRoute.provider === 'gemini' ? effectiveRoute.model : undefined);
+    const savedGeminiModel = getProviderConfig('gemini').model?.trim() || undefined;
+    const explicitModel = opts.model
+        || (isRoutable && effectiveRoute.provider === 'gemini' ? effectiveRoute.model : undefined)
+        || savedGeminiModel;
     const data = await postGeminiWithFallback(opts, explicitModel, opts.schema);
     let text = extractText(data);
     // JSON mode should make fences impossible; older models occasionally add
