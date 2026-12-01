@@ -1,6 +1,24 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { userAtom, languageAtom, inventoryArtifactConfigAtom } from '../../lib/atoms';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
+import {
+    userAtom,
+    languageAtom,
+    activeViewAtom,
+    inventoryArtifactConfigAtom,
+    paymentsArtifactConfigAtom,
+    sentTruckIdAtom,
+} from '../../lib/atoms';
+import {
+    a2uiPendingBatchesAtom,
+    buildInventoryResultMessages,
+    buildPaymentsSurfaceMessages,
+    buildShipmentSurfaceMessages,
+} from '../a2ui/a2uiEngine';
+import {
+    homeActiveStageAtom,
+    homeInspectedIdsAtom,
+    homeInspectedTitleAtom,
+} from '../home/homeState';
 import { getGeminiKey } from '../../lib/ai/keys';
 import { requestGeminiKey } from '../../lib/ai/keyPrompt';
 import { supabase } from '../../lib/supabase';
@@ -33,7 +51,7 @@ export type Message = {
 export type PendingConfirm = { id: string; tool: string; args: Record<string, unknown>; summary: string; risk?: string; detail?: string };
 
 export interface AgentToolPack {
-    source: 'onyx' | 'app' | 'island' | 'print' | 'robot-direct' | 'robot-mcp';
+    source: 'onyx' | 'app' | 'island' | 'print' | 'a2ui' | 'robot-direct' | 'robot-mcp';
     definitions: unknown[];
     handlers: Record<string, (args: Record<string, unknown>) => Promise<unknown>>;
     risk: Record<string, 'read' | 'navigate' | 'robot' | 'write'>;
@@ -159,10 +177,13 @@ export function useOnyxAgent(options: OnyxAgentOptions = {}) {
     const appLanguage = useAtomValue(languageAtom);
     const userName = user?.name || 'Operator';
     
+    const store = useStore();
     const setGlobalPhase = useSetAtom(onyxAgentPhaseAtom);
     const setActivity = useSetAtom(onyxAgentActivityAtom);
     const activity = useAtomValue(onyxAgentActivityAtom);
     const setInventoryArtifactConfig = useSetAtom(inventoryArtifactConfigAtom);
+    const setPaymentsArtifactConfig = useSetAtom(paymentsArtifactConfigAtom);
+    const setSentTruckId = useSetAtom(sentTruckIdAtom);
     
     // the conversation lives in an atom, so closing the drawer or compacting the island does not lose it
     const [messages, setMessages] = useAtom(onyxAgentMessagesAtom);
@@ -388,9 +409,9 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
         }));
 
         try {
-            // route model first (user choice), then Gemini 4 Hydrogen primary, 3.8 Flash / 4 Argon fallbacks; offline provider falls back to Gemini for that turn
+            // route model first (user choice), then Gemini 4 Hydrogen primary, 4 Argon / 4 Neon fallbacks; offline provider falls back to Gemini for that turn
             const modelsToTry = effectiveViaGemini
-                ? Array.from(new Set([...(route.model && route.provider === 'gemini' ? [route.model] : []), "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-4-argon"]))
+                ? Array.from(new Set([...(route.model && route.provider === 'gemini' ? [route.model] : []), "gemini-4-hydrogen", "gemini-4-argon", "gemini-4-neon"]))
                 : [];
             let resp = null;
             let usedModel = "";
@@ -621,19 +642,96 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                         const title = (result as any)?.title || (c.functionCall.args as any)?.title || tr('Inventory Artifact');
                         const rawViewMode = (result as any)?.viewMode || (c.functionCall.args as any)?.viewMode;
                         const viewMode = (rawViewMode === 'sidebar' || rawViewMode === 'embedded') ? rawViewMode : 'modal';
-                        
-                        setInventoryArtifactConfig({
-                            isOpen: true,
-                            itemIds,
-                            title,
-                            viewMode,
-                            displayMode: 'gallery'
-                        });
+                        const isOnHome = store.get(activeViewAtom) === 'welcome';
+
+                        if (isOnHome && viewMode !== 'sidebar') {
+                            const strIds = itemIds.map(String).filter(Boolean);
+                            store.set(homeInspectedIdsAtom, strIds);
+                            store.set(homeInspectedTitleAtom, title);
+                            const surfaceId = `inv-${Date.now().toString(36)}`;
+                            const msgs = buildInventoryResultMessages(surfaceId, title, strIds);
+                            store.set(a2uiPendingBatchesAtom, (prev) => [
+                                ...prev,
+                                { id: `batch-${Date.now()}`, meta: { surfaceId, title, createdAt: Date.now(), source: 'tool' }, messages: msgs },
+                            ]);
+                            store.set(homeActiveStageAtom, 'canvas');
+                        } else {
+                            setInventoryArtifactConfig({
+                                isOpen: true,
+                                itemIds,
+                                title,
+                                viewMode,
+                                displayMode: 'gallery'
+                            });
+                        }
 
                         if (typeof window !== 'undefined') {
                             window.dispatchEvent(new CustomEvent('onyx:artifact-deployed', {
                                 detail: { itemIds, title, viewMode }
                             }));
+                        }
+                    } else if (
+                        c.functionCall.name === 'search_inventory' &&
+                        store.get(activeViewAtom) === 'welcome' &&
+                        result && typeof result === 'object' && Array.isArray((result as any).items) && (result as any).items.length > 0
+                    ) {
+                        const matchedIds = (result as any).items
+                            .slice(0, 24)
+                            .map((it: any) => String(it.id || it.tag_id || ''))
+                            .filter(Boolean);
+                        if (matchedIds.length > 0) {
+                            const queryLabel = String((c.functionCall.args as any)?.query || (c.functionCall.args as any)?.vendor || tr('Search Results'));
+                            const surfaceId = `search-${Date.now().toString(36)}`;
+                            const msgs = buildInventoryResultMessages(
+                                surfaceId,
+                                queryLabel,
+                                matchedIds,
+                                `${(result as any).total_records ?? matchedIds.length} records · ${(result as any).total_quantity ?? ''} units`
+                            );
+                            store.set(a2uiPendingBatchesAtom, (prev) => [
+                                ...prev,
+                                { id: `batch-${Date.now()}`, meta: { surfaceId, title: queryLabel, createdAt: Date.now(), source: 'tool' }, messages: msgs },
+                            ]);
+                        }
+                    } else if (
+                        result && typeof result === 'object' && (result as any).action === 'DEPLOY_PAYMENTS'
+                    ) {
+                        const r = result as any;
+                        setPaymentsArtifactConfig({
+                            isOpen: true,
+                            vendor: r.vendor,
+                            destination: r.destination,
+                            paymentIds: r.paymentIds,
+                            itemIds: r.itemIds,
+                            title: r.title || tr('Payments Ledger'),
+                        });
+                        if (store.get(activeViewAtom) === 'welcome' && c.functionCall.name !== 'deploy_payments_artifact') {
+                            const surfaceId = `pay-${Date.now().toString(36)}`;
+                            const msgs = buildPaymentsSurfaceMessages(surfaceId, r.title || tr('Payments Ledger'), {
+                                vendor: r.vendor,
+                                paymentIds: r.paymentIds,
+                                itemIds: r.itemIds,
+                            });
+                            store.set(a2uiPendingBatchesAtom, (prev) => [
+                                ...prev,
+                                { id: `batch-${Date.now()}`, meta: { surfaceId, title: r.title || tr('Payments Ledger'), createdAt: Date.now(), source: 'tool' }, messages: msgs },
+                            ]);
+                        }
+                    } else if (
+                        result && typeof result === 'object' && (result as any).action === 'DEPLOY_CRATES'
+                    ) {
+                        const r = result as any;
+                        if (r.truck_id) setSentTruckId(String(r.truck_id));
+                        if (store.get(activeViewAtom) === 'welcome' && c.functionCall.name !== 'deploy_crates_artifact') {
+                            const surfaceId = `ship-${Date.now().toString(36)}`;
+                            const msgs = buildShipmentSurfaceMessages(surfaceId, r.title || tr('Shipment Manifest'), {
+                                truckId: r.truck_id,
+                                crateId: r.crate_id,
+                            });
+                            store.set(a2uiPendingBatchesAtom, (prev) => [
+                                ...prev,
+                                { id: `batch-${Date.now()}`, meta: { surfaceId, title: r.title || tr('Shipment Manifest'), createdAt: Date.now(), source: 'tool' }, messages: msgs },
+                            ]);
                         }
                     }
 

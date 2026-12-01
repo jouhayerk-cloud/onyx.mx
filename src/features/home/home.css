@@ -1,0 +1,667 @@
+/* ==========================================================================
+   Onyx.mx Live Conversational Home Screen
+   Uses Liquid Stone (--lq-*, --ui-*) design tokens across Talan & Aqua themes.
+   Follows Apple Liquid Glass two-layer discipline:
+   - Content layer (conversation stream, metrics, vendors): open, non-glass.
+   - Functional layer (bottom composer + popovers): Liquid Glass blur + 1px highlight.
+   Note: write only `backdrop-filter` (never -webkit-backdrop-filter pairs).
+   ========================================================================== */
+
+.onyx-home {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 12px max(10px, env(safe-area-inset-bottom, 10px));
+  color: var(--ui-ink);
+  box-sizing: border-box;
+}
+
+@media (min-width: 769px) {
+  .onyx-home {
+    height: 100dvh;
+    overflow: hidden;
+    padding: 20px 24px 14px;
+  }
+}
+
+/* ── Content Layer: Open Middle Conversational Canvas ────────────────────── */
+.onyx-home-stage-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (min-width: 1440px) {
+  .onyx-home-stage-grid.has-split-inspector {
+    grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.85fr);
+  }
+}
+
+.onyx-home-stage-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.onyx-home-stage-wrap.is-stream {
+  background: transparent;
+  border: none;
+}
+
+.onyx-home-stage-wrap.is-utility {
+  border-radius: 18px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-edge);
+  padding: 14px;
+}
+
+/* ── Live Conversation Stream ────────────────────────────────────────────── */
+.onyx-live-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 8px 4px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.onyx-stream-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-edge) 70%, transparent);
+}
+
+/* ── Centered Round Liquid Glass Chan Bubble ────────────────────────────── */
+.onyx-chan-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.onyx-chan-hero-orb {
+  position: relative;
+  isolation: isolate;
+  width: clamp(104px, 10.5vw, 128px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--lq-fill-surface);
+  background-image: var(--lq-sheen);
+  backdrop-filter: var(--lq-filter, blur(22px) saturate(1.4));
+  border: 1px solid var(--lq-rim);
+  box-shadow:
+    var(--lq-highlight),
+    var(--lq-shadow),
+    0 0 26px -4px color-mix(in srgb, var(--ui-accent, #00aeef) 32%, transparent);
+  overflow: hidden;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.onyx-chan-hero-orb::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 6%, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.08) 28%, transparent 62%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.onyx-chan-hero-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ui-accent, #00aeef) 42%, transparent);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 220ms ease, border-color 220ms ease;
+  z-index: 2;
+}
+
+.onyx-chan-hero-orb:hover,
+.onyx-chan-hero-orb.is-active {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow:
+    var(--lq-highlight),
+    var(--lq-shadow),
+    0 0 32px -2px color-mix(in srgb, var(--ui-accent, #00aeef) 58%, transparent);
+}
+
+.onyx-chan-hero-orb.is-active::after {
+  opacity: 0.95;
+  border-color: var(--ui-accent, #00aeef);
+}
+
+.onyx-chan-hero-sprite {
+  width: 88%;
+  height: 88%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.onyx-chan-hero-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.onyx-chan-hero-greeting {
+  font-family: var(--font-display, var(--ui-font-body));
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ui-ink);
+  margin: 0;
+}
+
+.onyx-chan-hero-status {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-accent-text);
+}
+
+.onyx-stream-readout {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-dim);
+  padding-left: 2px;
+}
+
+.onyx-stream-overview-surface {
+  width: 100%;
+}
+
+/* ── Pure Round Liquid Glass Hairline Suggestion Bubbles ─────────────────── */
+.onyx-chan-bubbles {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 6px 4px 10px;
+}
+
+.onyx-chan-bubble-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.onyx-chan-bubble-orb {
+  position: relative;
+  isolation: isolate;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--lq-fill-surface);
+  background-image: var(--lq-sheen);
+  backdrop-filter: var(--lq-filter, blur(22px) saturate(1.4));
+  border: 1px solid var(--lq-rim);
+  box-shadow:
+    var(--lq-highlight),
+    var(--lq-shadow),
+    0 0 22px -4px color-mix(in srgb, var(--bubble-accent, #00aeef) 36%, transparent);
+  overflow: hidden;
+  transition:
+    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+}
+
+.onyx-chan-bubble-orb::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 6%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.08) 28%, transparent 62%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.onyx-chan-bubble-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--bubble-accent, #00aeef) 52%, transparent);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 220ms ease, border-color 220ms ease;
+  z-index: 2;
+}
+
+.onyx-chan-bubble-unit:hover .onyx-chan-bubble-orb,
+.onyx-chan-bubble-unit.is-focused .onyx-chan-bubble-orb {
+  width: 144px;
+  height: 144px;
+  transform: translateY(-2px);
+  box-shadow:
+    var(--lq-highlight),
+    var(--lq-shadow),
+    0 0 28px -2px color-mix(in srgb, var(--bubble-accent, #00aeef) 55%, transparent);
+}
+
+.onyx-chan-bubble-unit:hover .onyx-chan-bubble-orb::after,
+.onyx-chan-bubble-unit.is-focused .onyx-chan-bubble-orb::after {
+  opacity: 0.94;
+  border-color: var(--bubble-accent, #00aeef);
+}
+
+.onyx-chan-bubble-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 180ms ease, transform 220ms ease;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.onyx-chan-bubble-unit:hover .onyx-chan-bubble-icon,
+.onyx-chan-bubble-unit.is-focused .onyx-chan-bubble-icon {
+  opacity: 0;
+  transform: scale(0.55);
+  pointer-events: none;
+}
+
+.onyx-chan-bubble-fig {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  opacity: 0;
+  transform: scale(0.7);
+  pointer-events: none;
+  transition: opacity 220ms ease 40ms, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.onyx-chan-bubble-unit:hover .onyx-chan-bubble-fig,
+.onyx-chan-bubble-unit.is-focused .onyx-chan-bubble-fig {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.onyx-chan-bubble-fig svg {
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 640px) {
+  .onyx-chan-bubbles {
+    gap: 12px;
+  }
+
+  .onyx-chan-bubble-unit:hover .onyx-chan-bubble-orb,
+  .onyx-chan-bubble-unit.is-focused .onyx-chan-bubble-orb {
+    width: 118px;
+    height: 118px;
+  }
+}
+
+.onyx-chan-bubble-label {
+  background: transparent;
+  border: none;
+  padding: 2px 6px;
+  color: var(--ui-ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ── Chronological Conversation Turns & Dynamic Surfaces ─────────────────── */
+.onyx-stream-turn {
+  display: flex;
+  width: 100%;
+}
+
+.onyx-stream-turn.is-user {
+  justify-content: flex-end;
+}
+
+.onyx-stream-turn.is-model {
+  justify-content: flex-start;
+}
+
+.onyx-stream-bubble {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ui-ink);
+}
+
+.onyx-stream-bubble.is-user {
+  max-width: min(76%, 620px);
+  padding: 9px 15px;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--ui-on);
+  border: 1px solid var(--ui-edge-hi);
+}
+
+.onyx-stream-bubble.is-model {
+  max-width: min(92%, 780px);
+  padding: 2px 0;
+  background: transparent;
+  border: none;
+}
+
+.onyx-stream-surface {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ui-surface) 88%, transparent);
+  border: 1px solid var(--ui-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onyx-stream-surface-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.onyx-stream-surface-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ui-dim);
+}
+
+.onyx-stream-surface-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.55;
+  transition: opacity 150ms ease;
+}
+
+.onyx-stream-surface:hover .onyx-stream-surface-actions {
+  opacity: 1;
+}
+
+.onyx-stream-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-dim);
+  cursor: pointer;
+}
+
+.onyx-stream-icon-btn:hover {
+  background: var(--ui-well);
+  color: var(--ui-ink);
+}
+
+/* ── Active Loading Turn Skeleton ────────────────────────────────────────── */
+.onyx-stream-loading {
+  width: min(100%, 440px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.onyx-stream-loading-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-accent-text);
+}
+
+.onyx-stream-skeleton {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-edge) 55%, transparent) 25%,
+    color-mix(in srgb, var(--ui-edge-hi) 85%, transparent) 50%,
+    color-mix(in srgb, var(--ui-edge) 55%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: onyxShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes onyxShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ── Functional Layer: Bottom Liquid Glass Two-Tier Composer ─────────────── */
+.onyx-cmdbar-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  flex-shrink: 0;
+  z-index: 30;
+}
+
+.onyx-cmdbar-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  max-height: min(56dvh, 460px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--ui-surface) 88%, transparent);
+  border: 1px solid var(--ui-edge-hi);
+  backdrop-filter: blur(26px) saturate(1.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 48px -12px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.onyx-cmdbar-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-edge);
+  background: var(--ui-bar);
+  flex-shrink: 0;
+}
+
+.onyx-cmdbar-popover-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+
+.onyx-cmdbar-dock {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ui-surface) 84%, transparent);
+  border: 1px solid var(--ui-edge-hi);
+  backdrop-filter: blur(24px) saturate(1.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 36px -14px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+/* Row 1: Button Bar ON TOP of text input */
+.onyx-cmdbar-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-edge) 75%, transparent);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.onyx-cmdbar-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.onyx-cmdbar-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.onyx-cmdbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-dim);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.onyx-cmdbar-pill:hover,
+.onyx-cmdbar-pill.is-open {
+  background: var(--ui-on);
+  color: var(--ui-ink);
+  border-color: var(--ui-edge-hi);
+}
+
+.onyx-cmdbar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-edge);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.onyx-home-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--ui-well);
+  color: var(--ui-accent-text);
+}
+
+/* Row 2: LARGE Text Input */
+.onyx-cmdbar-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 10px 10px 14px;
+}
+
+.onyx-cmdbar-textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 54px;
+  max-height: 140px;
+  padding: 6px 2px;
+  border: none;
+  background: transparent;
+  color: var(--ui-ink);
+  font-size: 15px;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+}
+
+.onyx-cmdbar-textarea::placeholder {
+  color: var(--ui-dim);
+}
+
+.onyx-cmdbar-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+
+.onyx-cmdbar-send:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .onyx-chan-hero-orb,
+  .onyx-chan-bubble-orb,
+  .onyx-cmdbar-dock,
+  .onyx-cmdbar-popover {
+    backdrop-filter: none;
+    background: var(--ui-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onyx-stream-skeleton {
+    animation: none;
+  }
+  .onyx-chan-hero-orb,
+  .onyx-chan-bubble-orb,
+  .onyx-chan-bubble-icon,
+  .onyx-chan-bubble-fig,
+  .onyx-cmdbar-send {
+    transition: none;
+  }
+}

@@ -174,7 +174,7 @@ export async function resolveArtifact(tagId: string, options: { exchangeRate?: n
             data,
             // Retail arrives precomputed. Acquisition and landed codes are absent by
             // design: the cypher is public, so publishing them publishes the cost.
-            codes: { bookBardcode: publicItem.book_barcode, bookRetail: publicItem.book_retail },
+            codes: { bookBarcode: publicItem.book_barcode, bookRetail: publicItem.book_retail },
             images: Array.from(new Set(images.filter(Boolean))).map(url => getCleanImageUrl(url)),
             source: 'public'
         };

@@ -17,6 +17,7 @@ import {
     Send 
 } from 'lucide-react';
 import { useOnyxAgent } from './useOnyxAgent';
+import { RichAgentMessage } from './components/RichAgentMessage';
 
 export interface OnyxAgentPanelProps {
     variant?: 'drawer' | 'page';
@@ -221,12 +222,12 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                                 transition={{ duration: 0.2, ease: "easeOut" }}
                                 className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
                             >
-                                <div className={`max-w-[90%] rounded-2xl px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
+                                <div className={`max-w-[90%] rounded-2xl px-4 py-3 text-[13px] leading-relaxed break-words ${
                                     m.role === 'user' 
                                         ? 'liquid-glass border border-white/20 text-white/90 rounded-tr-sm shadow-md' 
                                         : 'liquid-glass border border-white/10 text-white/80 rounded-tl-sm shadow-md'
                                 }`}>
-                                    {m.text}
+                                    <RichAgentMessage message={m} />
                                 </div>
                             </motion.div>
                         ))}

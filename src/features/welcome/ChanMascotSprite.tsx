@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 
 export type Area = 'inv' | 'fin' | 'add' | 'log' | 'shp';
 
+export type ChanAgentPhase = 'idle' | 'listening' | 'thinking' | 'acting' | 'speaking' | 'error';
+
 export interface ChanMascotSpriteProps {
     directions?: string;
     reactions?: string;
@@ -9,6 +11,10 @@ export interface ChanMascotSpriteProps {
     className?: string;
     label?: string;
     focusedArea: Area | null;
+    agentPhase?: ChanAgentPhase;
+    isListening?: boolean;
+    isSpeaking?: boolean;
+    interactive?: boolean;
     onBoop?: () => void;
 }
 
@@ -98,9 +104,13 @@ export function ChanMascotSprite({
     className = '',
     label = 'Chan Mascot',
     focusedArea,
+    agentPhase = 'idle',
+    isListening = false,
+    isSpeaking = false,
+    interactive = true,
     onBoop,
 }: ChanMascotSpriteProps) {
-    const buttonRef = useRef<HTMLButtonElement>(null);
+    const rootRef = useRef<HTMLElement>(null);
     const squashRef = useRef<HTMLSpanElement>(null);
     const [direction, setDirection] = useState<Direction>('center');
     const [reaction, setReaction] = useState<Reaction | null>(null);
@@ -108,11 +118,23 @@ export function ChanMascotSprite({
     const boopCountRef = useRef(0);
     const lastBoopRef = useRef(0);
     const animLoopTimerRef = useRef<number | null>(null);
+    const agentTimerRef = useRef<number | null>(null);
+
+    const activeAgentState: ChanAgentPhase =
+        agentPhase === 'error'
+            ? 'error'
+            : isListening || agentPhase === 'listening'
+            ? 'listening'
+            : agentPhase === 'thinking' || agentPhase === 'acting'
+            ? agentPhase
+            : isSpeaking || agentPhase === 'speaking'
+            ? 'speaking'
+            : 'idle';
 
     // ── 1. Idle Pointer Tracking ──────────────────────────────────────────────
     useEffect(() => {
-        // If an area is focused, pointer tracking is paused while the gaze sequence runs
-        if (focusedArea !== null) return;
+        // Pause pointer tracking while an area is focused or the agent is animating
+        if (focusedArea !== null || activeAgentState !== 'idle') return;
 
         if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
             return;
@@ -122,7 +144,7 @@ export function ChanMascotSprite({
         let pointer: { x: number; y: number } | null = null;
 
         const aim = () => {
-            const button = buttonRef.current;
+            const button = rootRef.current;
             if (!button || !pointer) return;
 
             const box = button.getBoundingClientRect();
@@ -155,7 +177,80 @@ export function ChanMascotSprite({
             window.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('scroll', aim);
         };
-    }, [focusedArea]);
+    }, [focusedArea, activeAgentState]);
+
+    // ── 1b. Agent Phase & Voice Reactivity (when no suggestion is hovered) ────
+    useEffect(() => {
+        if (agentTimerRef.current) {
+            window.clearTimeout(agentTimerRef.current);
+            agentTimerRef.current = null;
+        }
+        if (focusedArea !== null) return;
+
+        if (activeAgentState === 'idle') {
+            setReaction(null);
+            return;
+        }
+
+        if (activeAgentState === 'error') {
+            setDirection('center');
+            setReaction('dizzy');
+            return;
+        }
+
+        let mounted = true;
+        let step = 0;
+
+        const tick = () => {
+            if (!mounted) return;
+            if (activeAgentState === 'listening') {
+                setDirection('center');
+                setReaction(step % 2 === 0 ? 'surprised' : 'sparkle');
+                step += 1;
+                agentTimerRef.current = window.setTimeout(tick, 1100);
+            } else if (activeAgentState === 'thinking' || activeAgentState === 'acting') {
+                const cycle = step % 5;
+                if (cycle === 0) {
+                    setDirection('up-left');
+                    setReaction(null);
+                } else if (cycle === 1) {
+                    setDirection('up');
+                    setReaction(null);
+                } else if (cycle === 2) {
+                    setReaction('sparkle');
+                } else if (cycle === 3) {
+                    setDirection('up-right');
+                    setReaction(null);
+                } else {
+                    setReaction('blink');
+                }
+                step += 1;
+                agentTimerRef.current = window.setTimeout(tick, 850);
+            } else if (activeAgentState === 'speaking') {
+                const cycle = step % 3;
+                if (cycle === 0) {
+                    setDirection('center');
+                    setReaction(null);
+                } else if (cycle === 1) {
+                    setReaction('delighted');
+                } else {
+                    setReaction('wink');
+                }
+                step += 1;
+                agentTimerRef.current = window.setTimeout(tick, 700);
+            }
+        };
+
+        tick();
+
+        return () => {
+            mounted = false;
+            if (agentTimerRef.current) {
+                window.clearTimeout(agentTimerRef.current);
+                agentTimerRef.current = null;
+            }
+        };
+    }, [focusedArea, activeAgentState]);
 
     // ── 2. Focused Gaze Sequence (Bubble <-> Description Text Loop) ─────────
     useEffect(() => {
@@ -240,69 +335,98 @@ export function ChanMascotSprite({
 
     const dirIndex = Math.max(0, DIRECTIONS.indexOf(direction));
     const reactIndex = reaction ? Math.max(0, REACTIONS.indexOf(reaction)) : 0;
+    const phaseClass =
+        activeAgentState === 'listening'
+            ? 'is-listening'
+            : activeAgentState === 'thinking' || activeAgentState === 'acting'
+            ? 'is-thinking'
+            : activeAgentState === 'speaking'
+            ? 'is-speaking'
+            : activeAgentState === 'error'
+            ? 'is-error'
+            : '';
+
+    const baseStyle: React.CSSProperties = {
+        position: 'relative',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+        width: '100%',
+        height: '100%',
+        maxWidth: size,
+        maxHeight: size,
+        aspectRatio: '1 / 1',
+        margin: 'auto',
+        padding: 0,
+        border: 'none',
+        borderRadius: '50%',
+        overflow: 'hidden',
+        outline: 'none',
+        boxShadow: 'none',
+        background: 'transparent',
+        appearance: 'none',
+        cursor: interactive ? 'pointer' : 'inherit',
+        userSelect: 'none',
+    };
+
+    const innerSprites = (
+        <span
+            ref={squashRef}
+            style={{
+                position: 'relative',
+                display: 'block',
+                width: '100%',
+                height: '100%',
+                transformOrigin: '50% 78%',
+            }}
+        >
+            {/* Direction Layer */}
+            <span
+                style={{
+                    ...layerStyle,
+                    backgroundImage: `url(${directions})`,
+                    ...cell(dirIndex),
+                    opacity: reaction ? 0 : 1,
+                    transition: 'opacity 0.15s ease',
+                }}
+            />
+            {/* Reaction Expression Layer */}
+            <span
+                style={{
+                    ...layerStyle,
+                    backgroundImage: `url(${reactions})`,
+                    ...cell(reactIndex),
+                    opacity: reaction ? 1 : 0,
+                    transition: 'opacity 0.15s ease',
+                }}
+            />
+        </span>
+    );
+
+    if (!interactive) {
+        return (
+            <span
+                ref={rootRef as React.RefObject<HTMLSpanElement>}
+                aria-hidden="true"
+                className={`chan-mascot-sprite ${phaseClass} ${className}`.trim()}
+                style={baseStyle}
+            >
+                {innerSprites}
+            </span>
+        );
+    }
 
     return (
         <button
-            ref={buttonRef}
+            ref={rootRef as React.RefObject<HTMLButtonElement>}
             type="button"
             onClick={triggerBoop}
             aria-label={`Boop ${label}`}
-            className={`chan-mascot-sprite ${className}`}
-            style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                width: '100%',
-                height: '100%',
-                maxWidth: size,
-                maxHeight: size,
-                aspectRatio: '1 / 1',
-                margin: 'auto',
-                padding: 0,
-                border: 'none',
-                borderRadius: '50%',
-                overflow: 'hidden',
-                outline: 'none',
-                boxShadow: 'none',
-                background: 'transparent',
-                appearance: 'none',
-                cursor: 'pointer',
-                userSelect: 'none',
-            }}
+            className={`chan-mascot-sprite ${phaseClass} ${className}`.trim()}
+            style={baseStyle}
         >
-            <span
-                ref={squashRef}
-                style={{
-                    position: 'relative',
-                    display: 'block',
-                    width: '100%',
-                    height: '100%',
-                    transformOrigin: '50% 78%',
-                }}
-            >
-                {/* Direction Layer */}
-                <span
-                    style={{
-                        ...layerStyle,
-                        backgroundImage: `url(${directions})`,
-                        ...cell(dirIndex),
-                        opacity: reaction ? 0 : 1,
-                        transition: 'opacity 0.15s ease',
-                    }}
-                />
-                {/* Reaction Expression Layer */}
-                <span
-                    style={{
-                        ...layerStyle,
-                        backgroundImage: `url(${reactions})`,
-                        ...cell(reactIndex),
-                        opacity: reaction ? 1 : 0,
-                        transition: 'opacity 0.15s ease',
-                    }}
-                />
-            </span>
+            {innerSprites}
         </button>
     );
 }

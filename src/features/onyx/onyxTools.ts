@@ -119,7 +119,7 @@ export const onyxToolHandlers = {
         try {
             if (args.status?.toUpperCase() === 'PAID') {
                 delete args.status;
-                args.workbook = '825'; // Primary indicator of paid items
+                args.book = '825'; // Primary indicator of paid items
             } else if (args.status?.toUpperCase() === 'UNPAID') {
                 args.status = 'Requested'; // Common status for items awaiting payment
             }

@@ -453,7 +453,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   // keeps no trace in the inbox.
   const hasUser = !!user;
   useEffect(() => {
-    if (!hasUser) return;
+    if (!hasUser || activeView === 'welcome') return;
     try {
       if (sessionStorage.getItem('onyxWelcomed')) return;
       sessionStorage.setItem('onyxWelcomed', '1');
@@ -506,6 +506,8 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       resumeToastTimer();
     }
   }, []);
+
+  if (activeView === 'welcome') return null;
 
   return (
     <LazyMotion features={domMax} strict>
@@ -567,8 +569,8 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                   aria-label={tr('Open Onyx panel: tools, selected item, Chan and inbox')}
                   aria-expanded="false"
                   onClick={() => { cancelDwell(); handleFaceClick(); }}
-                onPointerEnter={handleFaceEnter}
-                onPointerLeave={cancelDwell}
+                  onPointerEnter={handleFaceEnter}
+                  onPointerLeave={cancelDwell}
                 >
                   {faceNode(faceSize)}
                   {unread > 0 && <span className="onyx-island-unread" aria-hidden="true" />}
