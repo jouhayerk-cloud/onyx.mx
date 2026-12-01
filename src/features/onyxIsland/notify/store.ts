@@ -353,6 +353,10 @@ export function clearHistory() {
   schedulePersist();
 }
 
+export function getNotificationSnapshot(): StoreSnapshot {
+  return currentSnapshot;
+}
+
 export function useIslandNotifications() {
   return useSyncExternalStore(
     (callback) => {

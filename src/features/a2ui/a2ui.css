@@ -1,0 +1,182 @@
+/* ==========================================================================
+   Onyx A2UI v1.0 Surface & Catalog Styles
+   Maps @a2ui/web_core & @a2ui/react tokens onto Onyx Liquid Stone (--ui-*, --lq-*)
+   Note: write only `backdrop-filter` (Lightning CSS drops one of a -webkit- pair).
+   ========================================================================== */
+
+.onyx-a2ui-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 10px;
+}
+
+.onyx-a2ui-stage,
+.onyx-a2ui-surface-host {
+  --a2ui-color-background: transparent;
+  --a2ui-color-surface: var(--ui-surface);
+  --a2ui-color-surface-variant: var(--ui-well);
+  --a2ui-color-on-background: var(--ui-ink);
+  --a2ui-color-on-surface: var(--ui-ink);
+  --a2ui-color-on-surface-variant: var(--ui-dim);
+  --a2ui-color-primary: var(--ui-accent);
+  --a2ui-color-on-primary: var(--ui-accent-ink);
+  --a2ui-color-outline: var(--ui-edge);
+  --a2ui-color-outline-variant: var(--ui-edge);
+  --a2ui-border-radius-s: var(--ui-r-sm, 6px);
+  --a2ui-border-radius-m: var(--ui-r-md, 8px);
+  --a2ui-border-radius-l: var(--ui-r-lg, 14px);
+  --a2ui-spacing-xs: 4px;
+  --a2ui-spacing-s: 8px;
+  --a2ui-spacing-m: 12px;
+  --a2ui-spacing-l: 16px;
+  --a2ui-font-family: var(--ui-font-body, var(--font-body, sans-serif));
+}
+
+.onyx-a2ui-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.onyx-a2ui-surface-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.onyx-a2ui-surface-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.onyx-a2ui-surface-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--ui-r-pill, 999px);
+  border: 1px solid var(--ui-edge);
+  background: var(--ui-surface);
+  color: var(--ui-dim);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.onyx-a2ui-surface-pill:hover {
+  color: var(--ui-ink);
+  border-color: var(--ui-edge-hi);
+}
+
+.onyx-a2ui-surface-pill.is-active {
+  background: var(--ui-on);
+  color: var(--ui-ink);
+  border-color: var(--ui-accent);
+}
+
+.onyx-a2ui-surface-host {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 4px 8px 0;
+}
+
+.onyx-a2ui-surface-host a2ui-card,
+.onyx-a2ui-surface-host .a2ui-card {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-edge);
+  border-radius: 14px;
+  backdrop-filter: blur(18px);
+}
+
+.onyx-a2ui-card {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-edge);
+  border-radius: 14px;
+  padding: 12px 14px;
+  backdrop-filter: blur(16px);
+}
+
+.onyx-a2ui-metric-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.onyx-a2ui-metric-tile {
+  padding: 2px 14px 2px 0;
+  border-right: 1px solid color-mix(in srgb, var(--ui-edge) 70%, transparent);
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.onyx-a2ui-metric-tile:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.onyx-a2ui-vendor-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.onyx-a2ui-vendor-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.onyx-a2ui-vendor-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.onyx-a2ui-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.onyx-a2ui-wire-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 1100px) {
+  .onyx-a2ui-wire-grid {
+    grid-template-columns: 1.15fr 0.85fr;
+  }
+}
+
+.onyx-a2ui-code-pre {
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--ui-well);
+  border: 1px solid var(--ui-edge);
+  color: var(--ui-ink);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-x: auto;
+  max-height: 360px;
+}

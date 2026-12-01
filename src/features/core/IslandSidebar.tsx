@@ -13,7 +13,7 @@ import {
 import {
     Shield, CreditCard, Truck, Package, MapPin,
     ChevronRight, Zap, BarChart3, LayoutDashboard, Pipette, Layers,
-    Box, Cuboid, BadgeDollarSign, Rotate3d, Cpu, Shapes, Album, Shell, Printer,
+    Box, Cuboid, BadgeDollarSign, Rotate3d, Cpu, Shapes, Album, Printer,
     ChevronsLeft, ChevronsRight, House, FilePlus2, Store,
     Settings,
 } from 'lucide-react';
@@ -706,18 +706,7 @@ export const IslandSidebar: React.FC = () => {
                             isHoverPeek={isHoverPeek}
                         />
                     )}
-                    {see('viewer') && (
-                        <NavItem
-                            icon={Shell}
-                            label={tr("Viewer")}
-                            isActive={activeView === 'viewer'}
-                            view="viewer"
-                            action={() => { switchView('viewer'); handleMobileHide(); }}
-                            isCompact={isCompact}
-                            isRail={isRail}
-                            isHoverPeek={isHoverPeek}
-                        />
-                    )}
+                    {/* Viewer hidden from sidebar; view stays available via Home Item Viewer and direct links. */}
                 </SidebarSection>
 
                 {/* Developer only. Labs (Process, 3D and AR) is hidden: those views stay in the code as legacy examples. */}

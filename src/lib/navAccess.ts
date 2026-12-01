@@ -6,8 +6,8 @@
  *
  *   Admin            Home, Dashboard, Finances, Inventory (Add entry, Print Center), Showroom, Warehouse, Trucking, Viewer
  *   Developer        everything Admin has, plus Admin Control Center, Archived, Devices
- *   Client Boss      Dashboard, Finances, Inventory, Showroom
- *   Client Accounting Dashboard, Finances, Inventory, Showroom
+ *   Client Boss      Home (role-scoped), Dashboard, Finances, Inventory, Showroom
+ *   Client Accounting Home (role-scoped), Dashboard, Finances, Inventory, Showroom
  *   Client           Home (limited), Inventory, Showroom, Viewer
  *   Vendor           Home, Add entry (limited to its own vendor), Inventory, Showroom
  *
@@ -38,7 +38,7 @@ export const NAV_VIEW: Record<NavId, string | null> = {
 
 const ADMIN_NAV: readonly NavId[] = ['home', 'dashboard', 'finance', 'inventory', 'showroom', 'add-entry', 'warehouse', 'trucking', 'viewer', 'image-canvas'];
 const DEV_ONLY_NAV: readonly NavId[] = ['control', 'archived', 'devices'];
-const CLIENT_FINANCE_NAV: readonly NavId[] = ['dashboard', 'finance', 'inventory', 'showroom'];
+const CLIENT_FINANCE_NAV: readonly NavId[] = ['home', 'dashboard', 'finance', 'inventory', 'showroom'];
 const CLIENT_NAV: readonly NavId[] = ['home', 'inventory', 'showroom', 'viewer'];
 
 export const NAV_BY_ROLE: Readonly<Record<string, readonly NavId[]>> = {

@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.check.json"
   },
   "dependencies": {
+    "@a2ui/react": "^0.16.1",
+    "@a2ui/web_core": "^0.16.1",
     "@ffmpeg/util": "^0.12.2",
     "@google/genai": "^2.14.0",
     "@google/generative-ai": "^0.24.1",
@@ -51,7 +53,8 @@
     "rxjs": "^7.8.2",
     "tesseract.js": "^7.0.0",
     "three": "^0.167.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/dotenv": "^6.1.1",
