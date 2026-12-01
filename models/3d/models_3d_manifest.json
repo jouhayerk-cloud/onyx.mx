@@ -498,6 +498,12 @@
     "drive_file_id": "1aBZ6k9FOk5ckU1_RvCoG9ePWERun0cty"
   },
   {
+    "barcode": "EM82680OOH",
+    "archetype": "bowl",
+    "artifact_url": "/models/3d/EM82680OOH.html",
+    "drive_file_id": "1G-orUrsS0yUl-INFrgGP3HsBeqxqG__V"
+  },
+  {
     "barcode": "EM82681OAN",
     "archetype": "bowl",
     "artifact_url": "/models/3d/EM82681OAN.html",
@@ -538,6 +544,12 @@
     "archetype": "bowl",
     "artifact_url": "/models/3d/EM82687MXE.html",
     "drive_file_id": "1foc4ir2-kMhZFRuAymNser7vBhmGPX6o"
+  },
+  {
+    "barcode": "EM82688MXH",
+    "archetype": "bowl",
+    "artifact_url": "/models/3d/EM82688MXH.html",
+    "drive_file_id": "1gWFYIZmJxmBLktkq9_A0ImXDA66P9Cys"
   },
   {
     "barcode": "EM82689XOD",
