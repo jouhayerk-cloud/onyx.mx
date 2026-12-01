@@ -3120,6 +3120,8 @@ export const esCatalog: Record<string, string> = {
   'Onyx assistant face: {expression}': 'Rostro del asistente Onyx: {expression}',
   'Neural link credentials missing.': 'Faltan credenciales del enlace neuronal.',
   'Neural Link Denied. Verify API credentials in settings.': 'Enlace neuronal denegado. Verifique las credenciales de API en configuración.',
+  'Gemini rate limit or free-tier quota reached; try again in a minute.': 'Se alcanzó el límite de velocidad o cuota gratuita de Gemini; intenta de nuevo en un minuto.',
+  'Gemini servers are temporarily busy (503); try again in a moment.': 'Los servidores de Gemini están ocupados temporalmente (503); intenta de nuevo en un momento.',
   'Neural core unreachable.': 'Núcleo neuronal inaccesible.',
   'Neural Link Denied. Verify API credentials.': 'Enlace neuronal denegado. Verifique las credenciales de la API.',
   '{name} requires confirmation': '{name} requiere confirmación',

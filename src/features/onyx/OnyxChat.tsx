@@ -20,6 +20,9 @@ import { BotOrb } from './BotOrb';
 import { tr } from '../../lib/i18n';
 import { getGeminiKey } from '../../lib/ai/keys';
 import { requestGeminiKey } from '../../lib/ai/keyPrompt';
+import { GEMINI_CHAT_FALLBACK_CHAIN } from '../../lib/ai/models';
+import { getProviderConfig } from '../../lib/ai/providerKeys';
+import { classifyGeminiChatError } from '../../lib/ai/errors';
 
 const VENDOR_COLORS: Record<string, string> = {
     // Codes (from consts.tsx)
@@ -192,7 +195,8 @@ Real items (Fluorite) = 65. Deploy artifacts for all inventory lookups.`;
             const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(payload) });
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.error?.message || `HTTP ${res.status}`);
+                const detail = errData.error?.message || res.statusText || 'Request failed';
+                throw new Error(`HTTP ${res.status}: ${detail}`);
             }
             const data = await res.json();
             return data;
@@ -248,17 +252,16 @@ Real items (Fluorite) = 65. Deploy artifacts for all inventory lookups.`;
             }));
             contents.push({ role: 'user', parts: [{ text: finalInput }] });
 
-            // Explicit modern chat models only; legacy 2.5, 2.0, and 1.5 are deprecated/shut down.
+            const savedGeminiModel = getProviderConfig('gemini').model?.trim() || undefined;
             const modelsToTry = [
-                "gemini-4-hydrogen",
-                "gemini-3.8-flash",
-                "gemini-4-argon"
+                ...(savedGeminiModel ? [savedGeminiModel] : []),
+                ...GEMINI_CHAT_FALLBACK_CHAIN,
             ];
             const uniqueModels = Array.from(new Set(modelsToTry));
             
             let resp = null;
             let used = "";
-            let lastAttemptError = "";
+            const attemptErrors: string[] = [];
             
             for (const m of uniqueModels) {
                 try { 
@@ -266,13 +269,12 @@ Real items (Fluorite) = 65. Deploy artifacts for all inventory lookups.`;
                     used = m; 
                     break; 
                 } catch (e: any) {
-                    lastAttemptError = e.message;
+                    attemptErrors.push(e?.message || String(e));
                 }
             }
             
             if (!resp) {
-                const isInvalidKey = lastAttemptError.toLowerCase().includes('key') || lastAttemptError.includes('404') || lastAttemptError.includes('API_KEY_INVALID');
-                throw new Error(isInvalidKey ? "Neural Link Denied. Verify API credentials in settings." : (lastAttemptError || "Neural core unreachable."));
+                throw new Error(classifyGeminiChatError(attemptErrors));
             }
             
             let iter = 0;

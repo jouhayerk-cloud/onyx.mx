@@ -37,7 +37,8 @@ import { getRoute, type Route } from '../../lib/ai/routing';
 import { getProviderConfig, hasProviderKey } from '../../lib/ai/providerKeys';
 import { getProvider, isColibriAvailable } from '../../lib/ai/providers';
 import type { AiProviderImpl, ChatResult, ChatToolCall, ChatToolDef, ChatTurn, ProviderConfig } from '../../lib/ai/providers/types';
-import { aiErrorMessage } from '../../lib/ai/errors';
+import { aiErrorMessage, classifyGeminiChatError } from '../../lib/ai/errors';
+import { GEMINI_CHAT_FALLBACK_CHAIN } from '../../lib/ai/models';
 
 export type Message = { 
     id: string; 
@@ -303,7 +304,8 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
             });
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.error?.message || `HTTP ${res.status}`);
+                const detail = errData.error?.message || res.statusText || 'Request failed';
+                throw new Error(`HTTP ${res.status}: ${detail}`);
             }
             return await res.json();
         }
@@ -409,13 +411,37 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
         }));
 
         try {
-            // route model first (user choice), then Gemini 4 Hydrogen primary, 4 Argon / 4 Neon fallbacks; offline provider falls back to Gemini for that turn
-            const modelsToTry = effectiveViaGemini
-                ? Array.from(new Set([...(route.model && route.provider === 'gemini' ? [route.model] : []), "gemini-4-hydrogen", "gemini-4-argon", "gemini-4-neon"]))
-                : [];
+            // route model first (user choice), then Settings Gemini model, then free-tier & paid Gemini fallback chain
+            const savedGeminiModel = getProviderConfig('gemini').model?.trim() || undefined;
+            const modelsToTry = Array.from(new Set([
+                ...(route.model && route.provider === 'gemini' ? [route.model] : []),
+                ...(savedGeminiModel ? [savedGeminiModel] : []),
+                ...GEMINI_CHAT_FALLBACK_CHAIN,
+            ]));
             let resp = null;
             let usedModel = "";
-            let lastAttemptError = "";
+
+            const callGeminiWithFallback = async (contentsArg: any[], preferredModel?: string) => {
+                if (!apiKey) {
+                    throw new Error(tr("Neural link credentials missing."));
+                }
+                const chain = Array.from(new Set([
+                    ...(preferredModel ? [preferredModel] : []),
+                    ...modelsToTry,
+                ]));
+                const attemptErrors: string[] = [];
+                for (const m of chain) {
+                    try {
+                        const result = await callGemini(apiKey, contentsArg, allDefinitions, m, signal);
+                        usedModel = m;
+                        return result;
+                    } catch (e: any) {
+                        if (e.message === 'aborted') throw e;
+                        attemptErrors.push(e?.message || String(e));
+                    }
+                }
+                throw new Error(classifyGeminiChatError(attemptErrors));
+            };
 
             if (chatSetup?.ok && !effectiveViaGemini) {
                 try {
@@ -430,25 +456,8 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
             }
 
             if (effectiveViaGemini && !resp) {
-                if (!apiKey) {
-                    throw new Error(tr("Neural link credentials missing."));
-                }
-                for (const m of modelsToTry) {
-                    try {
-                        resp = await callGemini(apiKey, contents, allDefinitions, m, signal);
-                        usedModel = m;
-                        break;
-                    } catch (e: any) {
-                        if (e.message === 'aborted') throw e;
-                        lastAttemptError = e.message;
-                    }
-                }
-            }
-
-            if (!resp) {
-                const errMsg = lastAttemptError.toLowerCase();
-                const isInvalidKey = errMsg.includes('key') || errMsg.includes('404') || errMsg.includes('api_key_invalid') || errMsg.includes('unauthorized');
-                throw new Error(isInvalidKey ? tr("Neural Link Denied. Verify API credentials in settings.") : (lastAttemptError || tr("Neural core unreachable.")));
+                if (!apiKey && await requestGeminiKey()) apiKey = getGeminiKey();
+                resp = await callGeminiWithFallback(contents);
             }
 
             let iter = 0;
@@ -483,7 +492,7 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                             setPhase('thinking');
                             resp = chatSetup?.ok && !effectiveViaGemini
                                 ? await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal)
-                                : await callGemini(apiKey, contents, allDefinitions, usedModel || 'gemini-4-hydrogen', signal);
+                                : await callGeminiWithFallback(contents, usedModel || undefined);
                             continue;
                         } else {
                             modelText = tr("I could not run that.");
@@ -768,10 +777,11 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                             const providerLabel = chatSetup.impl.info?.label || route.provider;
                             fallbackNotice = `${providerLabel} ${tr('is offline or unreachable. Falling back to Gemini for this turn.')}`;
                             effectiveViaGemini = true;
-                            resp = await callGemini(apiKey, contents, allDefinitions, usedModel || 'gemini-4-hydrogen', signal);
+                            if (!apiKey && await requestGeminiKey()) apiKey = getGeminiKey();
+                            resp = await callGeminiWithFallback(contents, usedModel || undefined);
                         }
                     } else {
-                        resp = await callGemini(apiKey, contents, allDefinitions, usedModel || 'gemini-4-hydrogen', signal);
+                        resp = await callGeminiWithFallback(contents, usedModel || undefined);
                     }
                 }
                 iter++;
@@ -782,13 +792,9 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
             }
         } catch (e: any) {
             if (signal.aborted) return;
-            const errMsg = e?.message?.toLowerCase() || '';
-            const isKeyError = errMsg.includes('key') || errMsg.includes('api') || errMsg.includes('404') || errMsg.includes('unauthorized');
             const safeError = !effectiveViaGemini
                 ? aiErrorMessage(e)
-                : isKeyError
-                ? tr('Neural Link Denied. Verify API credentials in settings.')
-                : tr('Neural core unreachable.');
+                : classifyGeminiChatError([e?.message || '']);
             setError(safeError);
             setPhase('error');
             setTimeout(() => { setPhase('idle'); setError(null); }, 4000);

@@ -99,5 +99,32 @@ export const aiErrorMessage = (err: unknown): string => {
     return String(err ?? 'Unknown error');
 };
 
+/** Classify raw Gemini HTTP/API failure messages without false-positive key errors on 429/503/404. */
+export function classifyGeminiChatError(errors: readonly string[]): string {
+    const cleaned = errors.map((e) => String(e || '').trim()).filter(Boolean);
+    const knownMessages = [
+        tr('Neural link credentials missing.'),
+        tr('Neural Link Denied. Verify API credentials in settings.'),
+        tr('Gemini rate limit or free-tier quota reached; try again in a minute.'),
+        tr('Gemini servers are temporarily busy (503); try again in a moment.'),
+        tr('Neural core unreachable.'),
+    ];
+    if (cleaned.length === 1 && knownMessages.includes(cleaned[0])) {
+        return cleaned[0];
+    }
+
+    const joined = cleaned.join(' | ');
+    if (/api_key_invalid|api key not valid|invalid api key|\bhttp 401\b|\bunauthorized\b|permission_denied|\bhttp 403\b/i.test(joined)) {
+        return tr('Neural Link Denied. Verify API credentials in settings.');
+    }
+    if (/\bhttp 503\b|\bhttp 502\b|\bhttp 504\b|\bunavailable\b|high demand|overloaded/i.test(joined)) {
+        return tr('Gemini servers are temporarily busy (503); try again in a moment.');
+    }
+    if (/\bhttp 429\b|resource_exhausted|quota|rate limit/i.test(joined)) {
+        return tr('Gemini rate limit or free-tier quota reached; try again in a minute.');
+    }
+    return tr('Neural core unreachable.');
+}
+
 export { AiProviderError };
 
