@@ -1,0 +1,1 @@
+import{dq as a}from"./main-CMvO5M7d.js";import{b as t}from"./vendor-react-DhoDgFxr.js";t(!1);const c=t("idle"),m=t(!1),A=a(),l=t([]),x=(o,n)=>{o(s=>[...s,{...n,id:Math.random().toString(36).substring(2,9),t:Date.now()}].slice(-50))};export{c as a,A as b,m as c,l as o,x as p};
