@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
 import { Send, Search, Sparkles, X } from 'lucide-react';
 import { tr } from '../../lib/i18n';
@@ -10,7 +10,7 @@ import {
   activeViewAtom 
 } from '../../lib/atoms';
 import type { InventoryItem } from '../../lib/Types';
-import toast from 'react-hot-toast';
+import toast from './notify/toast';
 
 interface IslandShelfProps {
   /** "Good afternoon" (already translated) and the name beside it. */
@@ -22,6 +22,10 @@ interface IslandShelfProps {
   figures: React.ReactNode;
   /** Starts the full Chan conversation with the typed message (an empty message just opens Chan). */
   onAsk: (text: string) => void;
+  /** Focuses the unified shelf input on mount / activation (desktop Ribbon Search toggle). */
+  autoFocusInput?: boolean;
+  /** Flat single-row Ribbon Shelf mode (omits redundant greeting header box). */
+  compactRibbon?: boolean;
 }
 
 const PHASE_TEXT: Record<string, string> = {
@@ -78,7 +82,7 @@ function filterInventoryMatches(items: InventoryItem[], query: string): Inventor
  * The deployed island (level 3): Chan as one unified card, the greeting with the totals of the page and an interactive field to
  * live-search the inventory (supporting spaces, +, *), chat with Chan, or both simultaneously (filtering inventory live and feeding matching items to Chan).
  */
-export const IslandShelf: React.FC<IslandShelfProps> = ({ greeting, name, meta, figures, onAsk }) => {
+export const IslandShelf: React.FC<IslandShelfProps> = ({ greeting, name, meta, figures, onAsk, autoFocusInput, compactRibbon }) => {
   const phase = useAtomValue(onyxAgentPhaseAtom);
   const items = useAtomValue(inventoryAtom);
   const [invSearchTerm, setInventorySearchTerm] = useAtom(inventorySearchTermAtom);
@@ -88,6 +92,15 @@ export const IslandShelf: React.FC<IslandShelfProps> = ({ greeting, name, meta, 
   const [searchMode, setSearchMode] = useState(true);
   const [chatMode, setChatMode] = useState(true);
   const [text, setText] = useState(() => invSearchTerm || '');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!autoFocusInput) return;
+    const raf = requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [autoFocusInput]);
 
   // Keep text in sync if external component updates inventorySearchTermAtom
   useEffect(() => {
@@ -220,6 +233,94 @@ export const IslandShelf: React.FC<IslandShelfProps> = ({ greeting, name, meta, 
     setText('');
   };
 
+  const formNode = (
+    <form className={`isl-chan-form${compactRibbon ? ' isl-chan-form--ribbon' : ''}`} onSubmit={submit}>
+      <button
+        type="button"
+        className={`isl-chan-mode-btn isl-chan-mode-search ${searchMode ? 'is-active' : ''}`}
+        onClick={toggleSearch}
+        aria-pressed={searchMode}
+        aria-label={tr('Toggle inventory search')}
+        title={searchMode ? tr('Inventory search: ON (Live filtering active)') : tr('Inventory search: OFF (Click to enable)')}
+      >
+        <Search size={15} aria-hidden="true" />
+      </button>
+
+      <div className="isl-chan-input-wrap">
+        <input
+          ref={inputRef}
+          className="isl-chan-input"
+          type="text"
+          value={text}
+          onChange={handleInputChange}
+          placeholder={placeholderText}
+          aria-label={placeholderText}
+          autoComplete="off"
+        />
+        {text.length > 0 && (
+          <button
+            type="button"
+            className="isl-chan-clear-btn"
+            onClick={handleClear}
+            aria-label={tr('Clear search')}
+            title={tr('Clear')}
+          >
+            <X size={12} strokeWidth={2.5} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className={`isl-chan-mode-btn isl-chan-mode-chat ${chatMode ? 'is-active' : ''}`}
+        onClick={toggleChat}
+        aria-pressed={chatMode}
+        aria-label={tr('Toggle Chan chat')}
+        title={chatMode ? tr('Chan chat: ON (Click to toggle)') : tr('Chan chat: OFF (Click to toggle)')}
+      >
+        <Sparkles size={15} aria-hidden="true" />
+      </button>
+
+      <button 
+        type="submit" 
+        className={`isl-chan-send ${searchMode && !chatMode ? 'isl-chan-send--search' : ''}`} 
+        aria-label={
+          searchMode && chatMode
+            ? tr('Search and ask Chan')
+            : searchMode
+            ? tr('Search inventory')
+            : tr('Send to Chan')
+        }
+        title={
+          searchMode && chatMode
+            ? tr('Filter inventory and send to Chan')
+            : searchMode
+            ? tr('Filter inventory table')
+            : tr('Send to Chan')
+        }
+      >
+        {searchMode && !chatMode ? (
+          <Search size={16} aria-hidden="true" />
+        ) : (
+          <Send size={16} aria-hidden="true" />
+        )}
+      </button>
+    </form>
+  );
+
+  if (compactRibbon) {
+    return (
+      <div className="isl-shelf-ribbon" role="group" aria-label={tr('Chan')}>
+        {formNode}
+        <span className="rib-sep" aria-hidden="true" />
+        <div className="isl-shelf-ribbon-meta">
+          {figures && <div className="isl-chan-figures">{figures}</div>}
+          <span className="isl-shelf-status">{tr(PHASE_TEXT[phase] || 'Ready')}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="isl-deck" role="group" aria-label={tr('Chan')}>
       <section className="isl-chan" aria-label={tr('Chan')}>
@@ -230,77 +331,7 @@ export const IslandShelf: React.FC<IslandShelfProps> = ({ greeting, name, meta, 
           </div>
           {figures && <div className="isl-chan-figures">{figures}</div>}
         </div>
-        <form className="isl-chan-form" onSubmit={submit}>
-          <button
-            type="button"
-            className={`isl-chan-mode-btn isl-chan-mode-search ${searchMode ? 'is-active' : ''}`}
-            onClick={toggleSearch}
-            aria-pressed={searchMode}
-            aria-label={tr('Toggle inventory search')}
-            title={searchMode ? tr('Inventory search: ON (Live filtering active)') : tr('Inventory search: OFF (Click to enable)')}
-          >
-            <Search size={15} aria-hidden="true" />
-          </button>
-
-          <div className="isl-chan-input-wrap">
-            <input
-              className="isl-chan-input"
-              type="text"
-              value={text}
-              onChange={handleInputChange}
-              placeholder={placeholderText}
-              aria-label={placeholderText}
-              autoComplete="off"
-            />
-            {text.length > 0 && (
-              <button
-                type="button"
-                className="isl-chan-clear-btn"
-                onClick={handleClear}
-                aria-label={tr('Clear search')}
-                title={tr('Clear')}
-              >
-                <X size={12} strokeWidth={2.5} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className={`isl-chan-mode-btn isl-chan-mode-chat ${chatMode ? 'is-active' : ''}`}
-            onClick={toggleChat}
-            aria-pressed={chatMode}
-            aria-label={tr('Toggle Chan chat')}
-            title={chatMode ? tr('Chan chat: ON (Click to toggle)') : tr('Chan chat: OFF (Click to toggle)')}
-          >
-            <Sparkles size={15} aria-hidden="true" />
-          </button>
-
-          <button 
-            type="submit" 
-            className={`isl-chan-send ${searchMode && !chatMode ? 'isl-chan-send--search' : ''}`} 
-            aria-label={
-              searchMode && chatMode
-                ? tr('Search and ask Chan')
-                : searchMode
-                ? tr('Search inventory')
-                : tr('Send to Chan')
-            }
-            title={
-              searchMode && chatMode
-                ? tr('Filter inventory and send to Chan')
-                : searchMode
-                ? tr('Filter inventory table')
-                : tr('Send to Chan')
-            }
-          >
-            {searchMode && !chatMode ? (
-              <Search size={16} aria-hidden="true" />
-            ) : (
-              <Send size={16} aria-hidden="true" />
-            )}
-          </button>
-        </form>
+        {formNode}
       </section>
     </div>
   );

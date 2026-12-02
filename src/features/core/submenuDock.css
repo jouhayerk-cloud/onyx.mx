@@ -1066,3 +1066,284 @@ html:root:root:root .smd-card.smd-card .utb-filters-panel .utb-vendor-chip.utb-v
 .hexmap-seg:focus-visible,
 .hexmap-cell:focus-visible { outline: 2px solid var(--main-color); outline-offset: 1px; position: relative; z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .hexmap-seg, .hexmap-cell { transition: none; } .hexmap-cell:hover { transform: none; } }
+
+/* Desktop Universal Tools Bars: stack icon cleanly above title across toolbar buttons */
+@media (min-width: 769px) {
+  .utb-control:has(> svg):has(> span):not(.utb-icon-only):not(.utb-sort-chip):not(.utb-vendor-chip):not(.utb-type-chip) {
+    position: relative;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: auto;
+    min-height: 46px;
+    min-width: 52px;
+    padding: 5px 10px 4px;
+    border-radius: 12px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .utb-control:has(> svg):has(> span):not(.utb-icon-only):not(.utb-sort-chip):not(.utb-vendor-chip):not(.utb-type-chip) > svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+  }
+
+  .utb-filters-panel .utb-status-chip {
+    min-width: 56px;
+    min-height: 46px;
+    height: auto;
+    padding: 5px 10px 4px;
+    font-size: 10.5px;
+    border-radius: 12px;
+  }
+
+  .utb-control:has(> svg):has(> span):not(.utb-icon-only):not(.utb-sort-chip):not(.utb-vendor-chip):not(.utb-type-chip) .utb-count-badge,
+  .utb-control:has(> svg):has(> span):not(.utb-icon-only):not(.utb-sort-chip):not(.utb-vendor-chip):not(.utb-type-chip) .utb-pack-count {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    margin-left: 0;
+  }
+}
+
+/* ── Filter Bar Layout Helpers & Redesigned Select / Batch Ribbon ────────────────────────── */
+.utb-filter-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.utb-vendor-eyebrow {
+  display: none;
+}
+
+.utb-batch-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.utb-batch-scope {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.utb-batch-counter {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.14));
+  color: var(--lq-ink, #fff);
+  flex: none;
+  margin-right: 2px;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.utb-batch-ribbon[data-has-selection="true"] .utb-batch-counter {
+  background: color-mix(in srgb, var(--main-color, #00aeef) 16%, transparent);
+  border-color: color-mix(in srgb, var(--main-color, #00aeef) 45%, transparent);
+}
+
+.utb-batch-counter-top {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.utb-batch-counter-num {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.utb-batch-ribbon[data-has-selection="true"] .utb-batch-counter-num {
+  color: var(--main-color, #00aeef);
+}
+
+.utb-batch-counter-total {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.45;
+}
+
+.utb-batch-counter-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.10em;
+  opacity: 0.58;
+  line-height: 1;
+}
+
+.utb-batch-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--lq-rim-subtle, rgba(255, 255, 255, 0.12));
+  flex: none;
+}
+
+.utb-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  transition: opacity 0.16s ease;
+}
+.utb-batch-actions::-webkit-scrollbar {
+  display: none;
+}
+
+.utb-batch-ribbon[data-has-selection="false"] .utb-batch-actions {
+  opacity: 0.62;
+}
+
+.utb-batch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.utb-batch-tile {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 52px;
+  height: 42px;
+  padding: 4px 9px 3px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--lq-ink, #fff);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  flex: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+
+.utb-batch-tile:hover:not(:disabled) {
+  background: var(--lq-fill-control-hover, rgba(255, 255, 255, 0.10));
+  border-color: var(--lq-rim-subtle, rgba(255, 255, 255, 0.14));
+}
+
+.utb-batch-tile:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.utb-batch-tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--main-color, #00aeef);
+}
+
+.utb-batch-tile:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.utb-batch-tile[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--main-color, #00aeef) 20%, transparent);
+  border-color: color-mix(in srgb, var(--main-color, #00aeef) 50%, transparent);
+  color: var(--main-color, #00aeef);
+}
+
+.utb-batch-ribbon[data-has-selection="true"] .utb-batch-tile--primary {
+  background: color-mix(in srgb, var(--main-color, #00aeef) 22%, transparent);
+  border-color: color-mix(in srgb, var(--main-color, #00aeef) 52%, transparent);
+}
+
+.utb-batch-ribbon[data-has-selection="true"] .utb-batch-tile--primary:hover {
+  background: color-mix(in srgb, var(--main-color, #00aeef) 32%, transparent);
+}
+
+.utb-batch-count {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  background: var(--main-color, #00aeef);
+  color: #07131a;
+}
+
+@media (max-width: 768px) {
+  .utb-batch-ribbon {
+    gap: 8px;
+  }
+  .utb-batch-counter {
+    height: 36px;
+    padding: 0 9px;
+  }
+  .utb-batch-tile {
+    min-width: 48px;
+    height: 44px;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+}
+
+html.theme-aqua .utb-batch-counter {
+  background: rgba(11, 42, 51, 0.06);
+  border-color: rgba(11, 42, 51, 0.16);
+  color: #0b2a33;
+}
+html.theme-aqua .utb-batch-ribbon[data-has-selection="true"] .utb-batch-counter {
+  background: color-mix(in srgb, #0094c4 16%, transparent);
+  border-color: color-mix(in srgb, #0094c4 45%, transparent);
+}
+html.theme-aqua .utb-batch-ribbon[data-has-selection="true"] .utb-batch-counter-num {
+  color: #007a99;
+}
+html.theme-aqua .utb-batch-sep {
+  background: rgba(11, 42, 51, 0.14);
+}
+html.theme-aqua .utb-batch-tile {
+  background: transparent;
+  border-color: transparent;
+  color: #0b2a33;
+}
+html.theme-aqua .utb-batch-tile:hover:not(:disabled) {
+  background: rgba(11, 42, 51, 0.08);
+  border-color: rgba(11, 42, 51, 0.16);
+}
+html.theme-aqua .utb-batch-ribbon[data-has-selection="true"] .utb-batch-tile--primary {
+  background: color-mix(in srgb, #0094c4 18%, transparent);
+  border-color: color-mix(in srgb, #0094c4 48%, transparent);
+}
+html.theme-aqua .utb-batch-count {
+  background: #0094c4;
+  color: #ffffff;
+}

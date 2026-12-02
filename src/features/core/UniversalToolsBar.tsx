@@ -1,18 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { ExportWizard } from '../../components/ExportWizard';
+import React, { useEffect, useMemo, useState } from 'react';
 import { islandCommandsEnabledAtom } from '../../lib/toolRegistry';
-import { 
+import {
     InventorySearchPanel,
     InventoryViewPanel,
     InventoryFiltersPanel,
     InventoryPanelsRegistrar
 } from './inventoryPanels';
+import { InventorySelectionPanel } from './InventorySelectionPanel';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
 import { SubmenuDock, SubmenuCard } from './SubmenuDock';
-import { 
-    activeViewAtom, 
+import {
+    activeViewAtom,
     isInventorySelectionModeAtom,
-    selectedInventoryIdsAtom,
     logisticsSubTabAtom,
     isInventoryViewSliderOpenAtom,
     isInventoryFiltersPanelOpenAtom,
@@ -22,7 +21,6 @@ import {
     InventoryVersionAtom,
     isUploadWizardOpenAtom,
     isPaymentsSearchOpenAtom,
-    filteredInventoryIdsAtom,
     financeSearchTermAtom,
     isPaymentFiltersOpenAtom,
     paymentStatusFilterAtom,
@@ -46,30 +44,18 @@ import {
     isInventorySmartFiltersOpenAtom,
     inventoryArtifactConfigAtom,
     isPackingCrateWizardOpenAtom,
-    isCratePackingManagerOpenAtom,
-    isPaymentWizardOpenAtom,
-    workbookVersionAtom,
-    inventoryExportSelectedXLSXTriggerAtom,
-    isBatchWizardOpenAtom,
-    batchWizardItemsAtom,
-    userAtom,
-    imageCanvasTargetAtom,
-    imageCanvasItemIdsAtom
+    isCratePackingManagerOpenAtom
 } from '../../lib/atoms';
-import { isPackingPrintWizardOpenAtom } from '../../lib/atoms';
-import { 
-    Layers, SlidersHorizontal, Filter, SquareCheckBig, Tag, Box, ChevronRight, X, Search, ArrowUpDown, Plus, DollarSign, Minimize2, Maximize2, Cpu, Calendar, Activity, Archive, Users, LayoutGrid, LayoutList, Layout, ChevronUp, ChevronDown, Activity as Heartbeat, Wallet, ShoppingCart, ShoppingBag, Package, Truck, ArrowUp, ArrowDown, History, Save, Hourglass, Settings, Send, PackageCheck, PackageOpen, PackageX,
-    Palette, Shapes, Printer, Pipette, Copy, FileSpreadsheet, Sparkles, Download, BookOpen
+import {
+    Box, ChevronRight, X, Search, DollarSign, Cpu, Calendar, Activity, Archive, Users, LayoutGrid, ChevronDown, Activity as Heartbeat, Package, Truck, Hourglass, Settings, Filter, ShoppingCart
 } from 'lucide-react';
 import { vendors } from '../../lib/consts';
 import { destinationsConfig } from '../../lib/paymentConfig';
 // Lazy load logistics cards to prevent bundling 400KB+ of trucking/inventory modules into main
 const CompactDockCard = React.lazy(() => import('../logistics/TruckingModule').then(m => ({ default: m.CompactDockCard })));
 const DeployedTrailerCard = React.lazy(() => import('../logistics/TruckingModule').then(m => ({ default: m.DeployedTrailerCard })));
-import toast from '../onyxIsland/notify/toast';
-import { normalizeInventoryData, calculateCodesAndPrices, collectAllImages, collectExportImages, getCleanImageUrl } from '../../lib/utils';
+import { normalizeInventoryData } from '../../lib/utils';
 import { tr } from '../../lib/i18n';
-
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmtMXN = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n || 0);
@@ -228,33 +214,20 @@ export const UniversalToolsBar: React.FC = () => {
     // Both hierarchies are derived from the live rows, so a new material,
     // colour or shape appears as a filter the moment an item using it is
     // saved — nothing to configure and nothing to keep in sync with the data.
-    const invCategoryFilter = useAtomValue(inventoryCategoryFilterAtom);
-    const invMaterialFilter = useAtomValue(inventoryMaterialFilterAtom);
-    const filteredIds = useAtomValue(filteredInventoryIdsAtom);
     const [isSelectionMode, setIsSelectionMode] = useAtom(isInventorySelectionModeAtom);
 
-    const [selectedIds, setSelectedIds] = useAtom(selectedInventoryIdsAtom);
-    
-    // Batch & Print Actions
-    const setPrintWizardOpen = useSetAtom(isPackingPrintWizardOpenAtom);
-    const [isPackOpen, setPackOpen] = useAtom(isPackingCrateWizardOpenAtom);
+    // Pack modal state check (hides inline batch bar while packing wizard is open)
+    const isPackOpen = useAtomValue(isPackingCrateWizardOpenAtom);
     const isCratePackingManagerOpen = useAtomValue(isCratePackingManagerOpenAtom);
     const isPackModalActive = isPackOpen || isCratePackingManagerOpen;
-    const setPayOpen = useSetAtom(isPaymentWizardOpenAtom);
-    const user = useAtomValue(userAtom);
-    const setImageCanvasTarget = useSetAtom(imageCanvasTargetAtom);
-    const setImageCanvasItemIds = useSetAtom(imageCanvasItemIdsAtom);
-    const setExportSelectedXLSX = useSetAtom(inventoryExportSelectedXLSXTriggerAtom);
-    const setIsBatchWizardOpen = useSetAtom(isBatchWizardOpenAtom);
-    const setBatchWizardItems = useSetAtom(batchWizardItemsAtom);
-    const workbookPrefix = useAtomValue(workbookVersionAtom);
-
-    // Catalog Export Modal States (unconditional hooks to avoid React Error #310)
-    const [isCatalogExportOpen, setIsCatalogExportOpen] = useState(false);
-    const [catalogExportProgress, setCatalogExportProgress] = useState(0);
-    const [catalogExportStatus, setCatalogExportStatus] = useState('');
-    const [catalogPdfBlobUrl, setCatalogPdfBlobUrl] = useState<string | null>(null);
-    
+    const [isDesktopLg, setIsDesktopLg] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia('(min-width: 1024px)');
+        const update = () => setIsDesktopLg(mq.matches);
+        update();
+        mq.addEventListener('change', update);
+        return () => mq.removeEventListener('change', update);
+    }, []);
     // Finance States
     const [isFinSearchOpen, setIsFinSearchOpen] = useAtom(isPaymentsSearchOpenAtom);
     const [finSearchTerm, setFinSearchTerm] = useAtom(financeSearchTermAtom);
@@ -394,11 +367,7 @@ export const UniversalToolsBar: React.FC = () => {
     const combinedUpcoming = useMemo(() => [...upcomingRecords, ...autoGenPayments], [upcomingRecords, autoGenPayments]);
     const combinedUpcomingTotal = useMemo(() => combinedUpcoming.reduce((s, r) => s + (r.amount || 0), 0), [combinedUpcoming]);
 
-    const handleSelectAll = () => {
-        setSelectedIds(filteredIds);
-        toast.success(`Selected ${filteredIds.length} items`);
-    };
-    
+
     if (!activeView) return null;
 
     const isInventory = activeView === 'inventory';
@@ -424,163 +393,6 @@ export const UniversalToolsBar: React.FC = () => {
         </div>
     );
 
-    const getSelectedItems = () => allInventory.filter(item => selectedIds.includes(item.row));
-
-    const handleCopyTags = () => {
-        const items = getSelectedItems();
-        const tags = items.map(item => {
-            const codes = calculateCodesAndPrices(item.data, fixedEx, workbookPrefix);
-            return codes.bookBarcode;
-        }).filter(Boolean).join(' ');
-        if (tags) {
-            navigator.clipboard.writeText(tags);
-            toast.success(`Copied ${items.length} tags to clipboard`);
-        }
-    };
-
-    const handleOpenImageCanvas = () => {
-        const ids = getSelectedItems().map(item => String(item.data.id || item.row));
-        if (!ids.length) return;
-        setImageCanvasItemIds(ids);
-        setImageCanvasTarget({ itemId: ids[0], angleIndex: 0 });
-        setView('image-canvas');
-    };
-
-    const handleOpenAIWizard = () => {
-        setBatchWizardItems(getSelectedItems());
-        setIsBatchWizardOpen(true);
-    };
-
-    const handleExportCatalogPdf = () => {
-        const items = getSelectedItems();
-        if (items.length === 0) {
-            toast.error(tr("Please select items to export"));
-            return;
-        }
-        setIsCatalogExportOpen(true);
-    };
-
-    const handleStartCatalogExport = async (cfg: any) => {
-        try {
-            const selectedItems = getSelectedItems();
-            const currentRate = liveEx || fixedEx || 18.0;
-            const itemsToExport = selectedItems.map(item => {
-                const norm = normalizeInventoryData(item.data || item);
-                const rawCleanPng = norm.generatedPngUrl || norm.generated_png_url || norm.maskUrl;
-                const cleanPng = rawCleanPng ? getCleanImageUrl(rawCleanPng) : null;
-                const exportImgs = collectExportImages(norm);
-                // User requirement: Gallery must show ONLY clean room photos, no PNG or SVG cutouts
-                const imgs = Array.from(new Set(exportImgs.length > 0 ? exportImgs : (cleanPng ? [cleanPng] : [])));
-                const codes = calculateCodesAndPrices(item.data || item, currentRate, workbookPrefix || '1');
-                
-                return {
-                    data: {
-                        ...norm,
-                        generatedPngUrl: norm.generatedPngUrl || rawCleanPng
-                    },
-                    codes: {
-                        bookBarcode: codes.bookBarcode || norm.itemId || '',
-                        bookAqCode: codes.bookAqCode,
-                        bookLandCode: codes.bookLandCode,
-                        bookRetail: codes.bookRetail,
-                        primaryPriceLabel: 'USD RETAIL',
-                        primaryPriceValue: `$${codes.bookRetail} USD`
-                    },
-                    images: imgs,
-                    exportType: 'catalog'
-                };
-            });
-
-            const { exportCatalogPdf } = await import('../../lib/pdfExport');
-            const blob = await exportCatalogPdf(itemsToExport as any, {
-                title: cfg.title || "ONYX COLLECTION",
-                method: cfg.method || "grid",
-                includeSummary: cfg.includeSummary,
-                exportType: 'catalog'
-            }, (p: number, s: string) => {
-                setCatalogExportProgress(p);
-                setCatalogExportStatus(s);
-            }, 'blob');
-
-            if (blob instanceof Blob) {
-                const url = URL.createObjectURL(blob);
-                setCatalogPdfBlobUrl(url);
-            }
-            toast.success(tr("Catalog PDF generated successfully!"));
-        } catch (err: any) {
-            console.error("PDF Export error:", err);
-            toast.error(tr("Failed to export PDF catalog: ") + (err?.message || ''));
-            setCatalogExportProgress(0);
-            setIsCatalogExportOpen(false);
-        }
-    };
-
-    const renderInvSelection = (className = "") => (
-        <div className={`utb-row ${className}`}>
-            <button onClick={handleSelectAll} className="utb-control" title={tr("Select All")} aria-label={tr("Select All")}>
-                <SquareCheckBig size={18} strokeWidth={2} />
-                <span className="utb-label-desktop">{tr("ALL")}</span>
-            </button>
-            <button 
-                onClick={() => { setSelectedIds([]); toast.success(tr("Selection Cleared")); }}
-                className="utb-control utb-clear-btn utb-icon-only"
-                aria-label={tr("Clear")} title={tr("Clear")}
-            >
-                <X size={18} strokeWidth={2} />
-            </button>
-
-            <div className="utb-filter-badge tabular-nums">
-                {selectedIds.length}
-            </div>
-
-            <div className="utb-scrollable">
-                <button onClick={() => setPrintWizardOpen(true)} className="utb-control" title={tr("Labels")} aria-label={tr("Labels")}>
-                    <Tag size={18} strokeWidth={2} />
-                    <span className="utb-label-desktop">{tr("LABELS")}</span>
-                </button>
-                <button 
-                    onClick={() => setPackOpen(true)} 
-                    className="utb-control text-emerald-400 hover:text-emerald-300 border-emerald-500/30 hover:border-emerald-400/60 bg-emerald-500/10 hover:bg-emerald-500/20 active:scale-95 shadow-[0_0_15px_rgba(16,185,129,0.15)] transition-all font-black group/pack" 
-                    title={tr("Pack Items")} 
-                    aria-label={tr("Pack Items")}
-                >
-                    <Package size={18} strokeWidth={2.5} className="text-emerald-400 group-hover/pack:rotate-[-6deg] transition-transform" />
-                    <span className="utb-label-desktop tracking-wide font-black">{tr("PACK")}</span>
-                    {selectedIds.length > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 text-[10px] font-black tabular-nums rounded-full bg-emerald-500/30 text-cyan-200 border border-emerald-400/40 shadow-[0_0_8px_rgba(6,182,212,0.3)]">
-                            {selectedIds.length}
-                        </span>
-                    )}
-                </button>
-                <button onClick={() => setPayOpen(true)} className="utb-control text-green-400" title={tr("Payment Workflow")} aria-label={tr("Payment Workflow")}>
-                    <DollarSign size={18} strokeWidth={2} />
-                    <span className="utb-label-desktop">{tr("PAY")}</span>
-                </button>
-                <button onClick={handleCopyTags} className="utb-control text-blue-400" title={tr("Copy Tag IDs")} aria-label={tr("Copy Tag IDs")}>
-                    <Copy size={18} strokeWidth={2} />
-                    <span className="utb-label-desktop">{tr("COPY")}</span>
-                </button>
-                <button onClick={() => setExportSelectedXLSX(Date.now())} className="utb-control text-green-500" title={tr("Export XLSX")} aria-label={tr("Export XLSX")}>
-                    <FileSpreadsheet size={18} strokeWidth={2} />
-                    <span className="utb-label-desktop">{tr("EXPORT")}</span>
-                </button>
-                <button onClick={handleExportCatalogPdf} className="utb-control text-amber-400" title={tr("Export Catalog PDF")} aria-label={tr("Export Catalog PDF")}>
-                    <BookOpen size={18} strokeWidth={2} />
-                    <span className="utb-label-desktop">{tr("CATALOG")}</span>
-                </button>
-                <button onClick={handleOpenAIWizard} className="utb-control text-purple-400" title={tr("AI Batch Process")} aria-label={tr("AI Batch Process")}>
-                    <Sparkles size={18} strokeWidth={2} />
-                    <span className="utb-label-desktop">{tr("AI GEN")}</span>
-                </button>
-                {(user?.role === 'Developer' || user?.role === 'Admin') && (
-                    <button onClick={handleOpenImageCanvas} className="utb-control text-[var(--main-color)]" title={tr("Image Canvas")} aria-label={tr("Image Canvas")}>
-                        <Pipette size={18} strokeWidth={2} />
-                        <span className="utb-label-desktop">{tr("IMAGE CANVAS")}</span>
-                    </button>
-                )}
-            </div>
-        </div>
-    );
 
     const renderFinFilters = (className = "") => (
         <div className={`utb-row ${className}`}>
@@ -696,14 +508,15 @@ export const UniversalToolsBar: React.FC = () => {
         </div>
     );
 
+    const isDesktopInventoryRibbon = isInventory && islandEnabled && isDesktopLg;
     const docks: React.ReactNode[] = [];
-    
+
     if (islandEnabled) {
-        if (isInventory && isInvSearchOpen) docks.push(<SubmenuCard key="inv-search" id="inv-search" title={tr("Search")} hideTitle onClose={() => setIsInvSearchOpen(false)}>{renderInvSearch()}</SubmenuCard>);
-        if (isInventory && isInvViewSliderOpen) docks.push(<SubmenuCard key="inv-view" id="inv-view" title={tr("View")} hideTitle onClose={() => setIsInvViewSliderOpen(false)}>{renderInvView()}</SubmenuCard>);
+        if (isInventory && !isDesktopInventoryRibbon && isInvSearchOpen) docks.push(<SubmenuCard key="inv-search" id="inv-search" title={tr("Search")} hideTitle onClose={() => setIsInvSearchOpen(false)}>{renderInvSearch()}</SubmenuCard>);
+        if (isInventory && !isDesktopInventoryRibbon && isInvViewSliderOpen) docks.push(<SubmenuCard key="inv-view" id="inv-view" title={tr("View")} hideTitle onClose={() => setIsInvViewSliderOpen(false)}>{renderInvView()}</SubmenuCard>);
         // Smart filters live inside the Filters card (its Smart toggle), so opening them from elsewhere opens that card.
-        if (isInventory && (isInvFiltersOpen || smartOpen)) docks.push(<SubmenuCard key="inv-filters" id="inv-filters" title={tr("Filters")} hideTitle onClose={() => { setIsInvFiltersOpen(false); setSmartOpen(false); }}><InventoryFiltersPanel /></SubmenuCard>);
-        if (isInventory && isSelectionMode && !isPackModalActive) docks.push(<SubmenuCard key="inv-select" id="inv-select" title={tr("Batch Management")} headless onClose={() => setIsSelectionMode(false)}>{renderInvSelection()}</SubmenuCard>);
+        if (isInventory && !isDesktopInventoryRibbon && (isInvFiltersOpen || smartOpen)) docks.push(<SubmenuCard key="inv-filters" id="inv-filters" title={tr("Filters")} hideTitle onClose={() => { setIsInvFiltersOpen(false); setSmartOpen(false); }}><InventoryFiltersPanel /></SubmenuCard>);
+        if (isInventory && !isDesktopInventoryRibbon && isSelectionMode && !isPackModalActive) docks.push(<SubmenuCard key="inv-select" id="inv-select" title={tr("Batch Management")} headless onClose={() => setIsSelectionMode(false)}><InventorySelectionPanel /></SubmenuCard>);
         if (isFinance && isFinSearchOpen) docks.push(<SubmenuCard key="fin-search" id="fin-search" title={tr("Search Payments")} onClose={() => setIsFinSearchOpen(false)}>{renderFinSearch()}</SubmenuCard>);
         if (isFinance && isFinFiltersOpen) docks.push(<SubmenuCard key="fin-filters" id="fin-filters" title={tr("Filters")} onClose={() => setIsFinFiltersOpen(false)}>{renderFinFilters()}</SubmenuCard>);
         if (isFinance && isFinActionOpen) docks.push(<SubmenuCard key="fin-action" id="fin-action" title={tr("Requested Payments")} onClose={() => setIsFinActionOpen(false)}>{renderFinAction()}</SubmenuCard>);
@@ -730,7 +543,7 @@ export const UniversalToolsBar: React.FC = () => {
 
             {!islandEnabled && isInventory && isSelectionMode && !isPackModalActive && (
                 <div className="w-full border-t border-white/5 animate-in slide-in-from-top duration-500 overflow-hidden px-4 bg-white/[0.02]">
-                    {renderInvSelection()}
+                    <InventorySelectionPanel />
                 </div>
             )}
 
@@ -747,24 +560,6 @@ export const UniversalToolsBar: React.FC = () => {
                 renderInvFilters()
             )}
 
-            {isCatalogExportOpen && (
-                <ExportWizard
-                    isOpen={isCatalogExportOpen}
-                    onClose={() => {
-                        setIsCatalogExportOpen(false);
-                        setCatalogExportProgress(0);
-                        if (catalogPdfBlobUrl) {
-                            URL.revokeObjectURL(catalogPdfBlobUrl);
-                            setCatalogPdfBlobUrl(null);
-                        }
-                    }}
-                    onStart={handleStartCatalogExport}
-                    progress={catalogExportProgress}
-                    status={catalogExportStatus}
-                    moduleName="Onyx Collection"
-                    pdfBlobUrl={catalogPdfBlobUrl}
-                />
-            )}
 
         </div>
     );

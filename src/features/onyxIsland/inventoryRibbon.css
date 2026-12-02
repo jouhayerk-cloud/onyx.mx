@@ -1,0 +1,646 @@
+/*
+ * Desktop (>= 1024px) Unified Liquid Glass Ribbon Large Island for Inventory.
+ * Compact, borderless-at-rest, data-dense studio ribbon (~40% less height when deployed).
+ */
+
+.onyx-island.onyx-island--ribbon {
+  top: max(8px, env(safe-area-inset-top, 8px));
+}
+
+.onyx-island--ribbon .onyx-island-surface,
+.onyx-island--rest.onyx-island--ribbon:not(.onyx-island--docked) .onyx-island-surface,
+.onyx-island--rest.onyx-island--ribbon.onyx-island--docked .onyx-island-surface {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 52px !important;
+  border-radius: 20px !important;
+  overflow: hidden;
+  max-width: calc(100vw - 24px);
+}
+
+/* Specular top highlight matching Liquid Glass functional bar */
+.onyx-island--ribbon .onyx-island-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.08) 28%,
+    transparent 60%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  z-index: 6;
+}
+
+.rib-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.rib-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 10px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rib-left,
+.rib-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rib-left {
+  justify-content: flex-start;
+}
+
+.rib-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.rib-right {
+  justify-content: flex-end;
+  margin-left: 0;
+}
+
+.rib-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+/* Chan circular glass medallion inside ribbon */
+.rib-face-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50% !important;
+  padding: 0;
+  cursor: pointer;
+  background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 68%, transparent 100%) !important;
+  border: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.16)) !important;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease !important;
+}
+
+.rib-face-btn:hover {
+  transform: scale(1.06);
+}
+
+.rib-face-btn:active {
+  transform: scale(0.96);
+}
+
+.rib-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--lq-rim-subtle, rgba(255, 255, 255, 0.14));
+  margin-inline: 2px;
+  flex: none;
+}
+
+/* Stacked icon-above-title section tabs & actions (borderless at rest) */
+.rib-tab,
+.rib-action {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 52px;
+  height: 44px;
+  padding: 4px 9px 3px;
+  border-radius: 10px !important;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--lq-ink, #fff);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+}
+
+.rib-tab svg,
+.rib-action svg {
+  flex: none;
+}
+
+.rib-tab[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--main-color, #00aeef);
+  pointer-events: none;
+}
+
+.rib-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--main-color, #00aeef);
+  flex: none;
+}
+
+.rib-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+}
+
+.rib-badge--accent {
+  background: var(--main-color, #00aeef);
+  color: #07131a;
+}
+
+/* Primary Add pill (single tinted CTA per HIG) */
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon button.rib-action--primary {
+  background-color: color-mix(in srgb, var(--main-color, #00aeef) 22%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--main-color, #00aeef) 52%, transparent) !important;
+  color: #fff !important;
+}
+
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon button.rib-action--primary:hover {
+  background-color: color-mix(in srgb, var(--main-color, #00aeef) 32%, transparent) !important;
+}
+
+@media (max-width: 1220px) {
+  .rib-tab,
+  .rib-action {
+    min-width: 46px;
+    padding: 4px 6px 3px;
+  }
+}
+
+.rib-shelf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50% !important;
+  color: var(--isl-ink-2, rgba(255, 255, 255, 0.7));
+  cursor: pointer;
+  flex: none;
+}
+
+/* Deployable internal bands */
+.rib-sections {
+  max-height: min(46dvh, calc(100dvh - 160px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.rib-band-wrap {
+  overflow: hidden;
+}
+
+.rib-band {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.10));
+  background: transparent;
+}
+
+.rib-band--shelf {
+  padding: 0;
+}
+
+.rib-band-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* ── Single-Row Compact Ribbon Shelf (Search + Types/Qty/Total) ───────────────────────── */
+.isl-shelf-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 12px;
+  box-sizing: border-box;
+}
+
+.isl-chan-form--ribbon {
+  flex: 1 1 340px;
+  max-width: 780px;
+  min-width: 0;
+  gap: 6px;
+}
+
+.isl-shelf-ribbon .isl-chan-mode-btn,
+.isl-shelf-ribbon .isl-chan-send {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 8px;
+}
+
+.isl-shelf-ribbon .isl-chan-input {
+  min-height: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 13px;
+  padding: 0 32px 0 14px;
+}
+
+.isl-shelf-ribbon-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex: none;
+}
+
+.isl-shelf-ribbon .isl-chan-figures {
+  gap: 10px;
+}
+
+.isl-shelf-status {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.10em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: color-mix(in srgb, var(--lq-ink, #fff) 72%, transparent);
+}
+
+/* ── Compact View Ribbon ──────────────────────────────────────────────────────────────── */
+.onyx-island--ribbon .utb-view-row {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.onyx-island--ribbon .utb-view-density-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+}
+
+.onyx-island--ribbon .utb-view-density {
+  min-width: 56px;
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 3px 8px !important;
+  border-radius: 10px !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+}
+
+.onyx-island--ribbon .utb-view-slider {
+  flex: 0 1 136px;
+  min-width: 96px;
+  max-width: 148px;
+}
+
+.onyx-island--ribbon .utb-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.20);
+  border: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.10));
+}
+
+.onyx-island--ribbon .utb-seg-group .utb-sort-chip {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  border-radius: 8px !important;
+  border-color: transparent !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+}
+
+.onyx-island--ribbon .utb-view-row .season-toggles {
+  gap: 8px;
+  margin-left: 0;
+}
+
+/* View slider track & thumb */
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon input.utb-view-slider.utb-view-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 2px !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(90deg, var(--main-color, #00aeef) var(--utb-fill, 50%), color-mix(in srgb, currentColor 18%, transparent) var(--utb-fill, 50%)) !important;
+}
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon input.utb-view-slider.utb-view-slider::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  background: transparent !important;
+  height: 4px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon input.utb-view-slider.utb-view-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -7px;
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 50% !important;
+  background: var(--main-color, #00aeef) !important;
+  border: 3px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 0 12px color-mix(in srgb, var(--main-color, #00aeef) 75%, transparent) !important;
+}
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon input.utb-view-slider.utb-view-slider::-moz-range-thumb {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 50% !important;
+  background: var(--main-color, #00aeef) !important;
+  border: 3px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--main-color, #00aeef) 75%, transparent) !important;
+}
+
+/* ── Compact Filter Ribbon (Zero stretched voids) ─────────────────────────────────────── */
+.onyx-island--ribbon .utb-filters-panel {
+  gap: 4px;
+}
+
+.onyx-island--ribbon .utb-filters-panel .utb-scroll-row {
+  gap: 2px;
+}
+
+.onyx-island--ribbon .utb-filters-panel .utb-status-chip {
+  flex: 0 0 auto !important;
+  min-width: 50px;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 4px 8px 3px !important;
+  border-radius: 10px !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+  font-size: 10.5px !important;
+}
+
+.onyx-island--ribbon .utb-filter-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 10px;
+  border-left: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.12));
+  flex: none;
+}
+
+.onyx-island--ribbon .utb-filter-tools .utb-control {
+  min-width: 48px;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 4px 8px 3px !important;
+  border-radius: 10px !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+  font-size: 10.5px !important;
+}
+
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel button.utb-status-chip[aria-pressed="true"] {
+  box-shadow: none !important;
+}
+
+/* Compact Vendor Strip */
+.onyx-island--ribbon .utb-filters-panel > .utb-row:nth-child(2) {
+  padding-top: 4px;
+  margin-top: 2px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.onyx-island--ribbon .utb-vendor-row.utb-scroll-row {
+  padding-block: 4px;
+  gap: 6px;
+  align-items: center;
+}
+
+.onyx-island--ribbon .utb-vendor-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lq-ink, #fff);
+  opacity: 0.48;
+  margin-right: 4px;
+  flex: none;
+}
+
+.onyx-island--ribbon .utb-filters-panel .utb-vendor-row .utb-vendor-chip {
+  flex: 0 0 auto !important;
+  min-width: 32px;
+  max-width: none;
+  padding: 0 8px;
+}
+
+/* Neutral ALL vendors pressed pill + vendor chip colors */
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-all[aria-pressed="true"] {
+  background-color: #ffffff !important;
+  color: #0b1118 !important;
+  border-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-chip:not(.utb-vendor-all) {
+  background-color: transparent !important;
+  color: var(--vc, #ffffff) !important;
+  border-color: color-mix(in srgb, var(--vc, #ffffff) 50%, transparent) !important;
+  box-shadow: none !important;
+}
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-chip:not(.utb-vendor-all)[aria-pressed="true"] {
+  background-color: var(--vc, #ffffff) !important;
+  color: var(--vt, #0b1118) !important;
+  border-color: var(--vc, #ffffff) !important;
+}
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-chip:not(.utb-vendor-all)[data-solo="true"] {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--vc, #ffffff) 60%, transparent) !important;
+}
+html:root:root:root .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-chip:not(.utb-vendor-all) span {
+  color: inherit !important;
+}
+
+/* ── Compact Borderless Batch Ribbon inside OnyxIsland ──────────────────────────────────── */
+.onyx-island--ribbon .utb-batch-group--studio {
+  margin-left: auto;
+  padding-left: 10px;
+  border-left: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.12));
+}
+
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon button.utb-batch-tile {
+  border-radius: 10px !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: var(--lq-ink, #fff) !important;
+}
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon button.utb-batch-tile:not(:disabled):hover {
+  background-color: var(--lq-fill-control-hover, rgba(255, 255, 255, 0.11)) !important;
+  border-color: var(--lq-rim-subtle, rgba(255, 255, 255, 0.16)) !important;
+}
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon .utb-batch-ribbon[data-has-selection="true"] button.utb-batch-tile--primary {
+  background-color: color-mix(in srgb, var(--main-color, #00aeef) 22%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--main-color, #00aeef) 52%, transparent) !important;
+  color: #ffffff !important;
+}
+html.style-slab .onyx-island--ribbon.onyx-island--ribbon .utb-batch-ribbon[data-has-selection="true"] button.utb-batch-tile--primary:hover {
+  background-color: color-mix(in srgb, var(--main-color, #00aeef) 32%, transparent) !important;
+}
+
+/* ── Aqua Light Theme Overrides ───────────────────────────────────────────────────────── */
+html.theme-aqua .onyx-island--ribbon .onyx-island-surface::after {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(11, 42, 51, 0.10) 45%,
+    rgba(11, 42, 51, 0.16) 100%
+  );
+}
+html.theme-aqua .rib-face-btn {
+  background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.20) 68%, transparent 100%) !important;
+  border-color: rgba(11, 42, 51, 0.15) !important;
+}
+html.theme-aqua .rib-sep {
+  background: rgba(11, 42, 51, 0.14);
+}
+html.theme-aqua .rib-band {
+  border-top-color: rgba(11, 42, 51, 0.12);
+}
+html.theme-aqua .isl-shelf-status {
+  background: rgba(11, 42, 51, 0.08);
+  color: #0b2a33;
+}
+html.theme-aqua .onyx-island--ribbon .utb-seg-group {
+  background: rgba(11, 42, 51, 0.05);
+  border-color: rgba(11, 42, 51, 0.14);
+}
+html.theme-aqua .onyx-island--ribbon .utb-filter-tools,
+html.theme-aqua .onyx-island--ribbon .utb-batch-group--studio {
+  border-left-color: rgba(11, 42, 51, 0.14);
+}
+html.theme-aqua .onyx-island--ribbon .utb-filters-panel > .utb-row:nth-child(2) {
+  border-top-color: rgba(11, 42, 51, 0.12);
+}
+html.theme-aqua .onyx-island--ribbon .utb-vendor-eyebrow {
+  color: #0b2a33;
+}
+html.theme-aqua .rib-dot {
+  background: #0094c4;
+}
+html.theme-aqua .rib-badge {
+  background: rgba(11, 42, 51, 0.12);
+  color: #0b2a33;
+}
+html.theme-aqua .rib-badge--accent {
+  background: #0094c4;
+  color: #ffffff;
+}
+html.theme-aqua .rib-tab[aria-pressed="true"]::after {
+  background: #0094c4;
+}
+html.theme-aqua.style-slab .onyx-island--ribbon.onyx-island--ribbon button.rib-action--primary {
+  background-color: color-mix(in srgb, #0094c4 22%, transparent) !important;
+  border-color: color-mix(in srgb, #0094c4 52%, transparent) !important;
+  color: #0b2a33 !important;
+}
+html.theme-aqua.style-slab .onyx-island--ribbon.onyx-island--ribbon button.rib-action--primary span,
+html.theme-aqua.style-slab .onyx-island--ribbon.onyx-island--ribbon button.rib-action--primary svg {
+  color: #0b2a33 !important;
+}
+html:root:root:root html.theme-aqua .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-all[aria-pressed="true"],
+html.theme-aqua .onyx-island--ribbon.onyx-island--ribbon .utb-filters-panel .utb-vendor-chip.utb-vendor-all[aria-pressed="true"] {
+  background-color: #0b2a33 !important;
+  color: #ffffff !important;
+  border-color: #0b2a33 !important;
+}
+html.theme-aqua.style-slab .onyx-island--ribbon.onyx-island--ribbon button.utb-batch-tile {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #0b2a33 !important;
+}
+html.theme-aqua.style-slab .onyx-island--ribbon.onyx-island--ribbon button.utb-batch-tile:not(:disabled):hover {
+  background-color: rgba(11, 42, 51, 0.08) !important;
+  border-color: rgba(11, 42, 51, 0.16) !important;
+}
+html.theme-aqua.style-slab .onyx-island--ribbon.onyx-island--ribbon .utb-batch-ribbon[data-has-selection="true"] button.utb-batch-tile--primary {
+  background-color: color-mix(in srgb, #0094c4 18%, transparent) !important;
+  border-color: color-mix(in srgb, #0094c4 48%, transparent) !important;
+  color: #0b2a33 !important;
+}
+
+/* Dynamic page flow clearance for desktop Inventory Ribbon */
+@media (min-width: 1024px) {
+  .app-content[data-inventory-ribbon="true"] > main {
+    transition: padding-top 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .app-content[data-inventory-ribbon="true"] .inv-scroll-host {
+    padding-top: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rib-face-btn,
+  .rib-tab,
+  .rib-action,
+  .app-content[data-inventory-ribbon="true"] > main {
+    transition: none !important;
+  }
+}

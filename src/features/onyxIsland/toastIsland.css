@@ -1,0 +1,409 @@
+/*
+ * Secondary Liquid Glass Toast Island (.onyx-toast-island-layer).
+ * Dedicated floating island for all toast notifications, independent of primary OnyxIsland / Inventory Ribbon.
+ */
+
+.onyx-toast-island-layer {
+  position: fixed;
+  z-index: 10060;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  padding-inline: 12px;
+  box-sizing: border-box;
+}
+
+.onyx-toast-island-layer--bottom {
+  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+}
+
+.onyx-toast-island-layer--top {
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+}
+
+.oti-pill {
+  --oti-tint: var(--main-color, #00aeef);
+  position: relative;
+  isolation: isolate;
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 24px));
+  max-width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  cursor: pointer;
+
+  background-color: var(--lq-fill-surface, rgba(14, 18, 28, 0.24)) !important;
+  background-image: var(--lq-sheen) !important;
+  -webkit-backdrop-filter: blur(var(--lq-blur, 30px)) saturate(var(--lq-saturate, 1.9)) brightness(var(--lq-brightness, 1.08)) !important;
+  backdrop-filter: blur(var(--lq-blur, 30px)) saturate(var(--lq-saturate, 1.9)) brightness(var(--lq-brightness, 1.08)) !important;
+  border: 1px solid color-mix(in srgb, var(--oti-tint) 38%, rgba(255, 255, 255, 0.16)) !important;
+  box-shadow:
+    var(--lq-highlight),
+    0 18px 42px -12px rgba(0, 0, 0, 0.55),
+    0 0 24px -8px color-mix(in srgb, var(--oti-tint) 32%, transparent),
+    inset 0 0 18px rgba(255, 255, 255, 0.05) !important;
+  color: var(--lq-ink, #fff);
+  transition: border-radius 0.2s cubic-bezier(0.22, 1, 0.36, 1), width 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+
+.oti-pill--expanded {
+  width: min(500px, calc(100vw - 24px));
+  border-radius: 20px;
+}
+
+.oti-pill--success { --oti-tint: #22c55e; }
+.oti-pill--error   { --oti-tint: #ef4444; }
+.oti-pill--warning { --oti-tint: #f59e0b; }
+.oti-pill--info    { --oti-tint: #38bdf8; }
+.oti-pill--agent   { --oti-tint: var(--main-color, #00aeef); }
+.oti-pill--loading { --oti-tint: #94a3b8; }
+
+.oti-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(100% 80% at 10% -20%, rgba(255, 255, 255, 0.24), transparent 55%),
+    radial-gradient(85% 90% at 90% 130%, color-mix(in srgb, var(--oti-tint) 26%, transparent), transparent 64%);
+  opacity: 0.85;
+}
+
+.oti-pill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    transparent 65%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  z-index: 4;
+}
+
+/* Compact Pill Row */
+.oti-compact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 8px 7px 10px;
+}
+
+.oti-icon-orb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  flex: none;
+  color: var(--oti-tint);
+  background: color-mix(in srgb, var(--oti-tint) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--oti-tint) 40%, transparent);
+}
+
+.oti-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.oti-dots span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.oti-text-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.oti-message {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--lq-ink, #fff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.oti-meta-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.oti-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  font-family: monospace;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--lq-ink, #fff);
+}
+
+.oti-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50% !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: color-mix(in srgb, var(--lq-ink, #fff) 65%, transparent) !important;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.oti-dismiss:hover {
+  background: var(--lq-fill-control-hover, rgba(255, 255, 255, 0.14)) !important;
+  color: var(--lq-ink, #fff) !important;
+}
+
+/* Expanded Card Layout */
+.oti-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+}
+
+.oti-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.oti-card-title-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.oti-kind-eyebrow {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--oti-tint);
+}
+
+.oti-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--lq-ink, #fff);
+  overflow-wrap: anywhere;
+}
+
+.oti-card-body {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--lq-ink, #fff) 75%, transparent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.oti-custom {
+  min-width: 0;
+  cursor: default;
+}
+
+.oti-card-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  cursor: default;
+}
+
+.oti-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px !important;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.16)) !important;
+  background: var(--lq-fill-control, rgba(255, 255, 255, 0.08)) !important;
+  color: var(--lq-ink, #fff) !important;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.oti-action-btn:hover {
+  background: var(--lq-fill-control-hover, rgba(255, 255, 255, 0.16)) !important;
+}
+
+.oti-action-btn--primary {
+  background: color-mix(in srgb, var(--oti-tint) 24%, transparent) !important;
+  border-color: color-mix(in srgb, var(--oti-tint) 52%, transparent) !important;
+}
+
+.oti-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--lq-ink, #fff) 48%, transparent);
+}
+
+/* Bottom countdown progress bar */
+.oti-timer {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@keyframes oti-timer-drain {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
+
+.oti-timer-bar {
+  width: 100%;
+  height: 100%;
+  background: var(--oti-tint);
+  opacity: 0.72;
+  transform-origin: left;
+  animation-name: oti-timer-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.oti-pill[data-paused="true"] .oti-timer-bar {
+  animation-play-state: paused;
+}
+
+/* Slab button cleanup inside toast island */
+html.style-slab .onyx-toast-island-layer button.oti-dismiss {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Aqua Light Theme overrides */
+html.theme-aqua .oti-pill {
+  background-color: rgba(255, 255, 255, 0.68) !important;
+  border-color: color-mix(in srgb, var(--oti-tint) 38%, rgba(11, 42, 51, 0.18)) !important;
+  box-shadow:
+    0 18px 40px -14px rgba(11, 42, 51, 0.22),
+    0 0 20px -8px color-mix(in srgb, var(--oti-tint) 28%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+  color: #0b2a33 !important;
+}
+html.theme-aqua .oti-pill::before {
+  background:
+    radial-gradient(100% 80% at 10% -20%, rgba(255, 255, 255, 0.75), transparent 55%),
+    radial-gradient(85% 90% at 90% 130%, color-mix(in srgb, var(--oti-tint) 16%, transparent), transparent 64%);
+}
+html.theme-aqua .oti-message,
+html.theme-aqua .oti-card-title {
+  color: #0b2a33 !important;
+}
+html.theme-aqua .oti-card-body {
+  color: rgba(11, 42, 51, 0.76) !important;
+}
+html.theme-aqua .oti-count-pill {
+  background: rgba(11, 42, 51, 0.08);
+  color: #0b2a33;
+}
+html.theme-aqua .oti-dismiss {
+  color: rgba(11, 42, 51, 0.62) !important;
+}
+html.theme-aqua .oti-dismiss:hover {
+  background: rgba(11, 42, 51, 0.08) !important;
+  color: #0b2a33 !important;
+}
+html.theme-aqua .oti-action-btn {
+  background: rgba(11, 42, 51, 0.06) !important;
+  border-color: rgba(11, 42, 51, 0.16) !important;
+  color: #0b2a33 !important;
+}
+html.theme-aqua .oti-time {
+  color: rgba(11, 42, 51, 0.56);
+}
+html.theme-aqua .oti-timer {
+  background: rgba(11, 42, 51, 0.10);
+}
+
+/* Reduced transparency & reduced motion */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .oti-pill {
+    background-color: var(--lq-solid-surface, rgba(12, 14, 22, 0.94)) !important;
+    background-image: none !important;
+  }
+  html.theme-aqua .oti-pill {
+    background-color: #f0f7f9 !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .oti-pill {
+    background-color: var(--lq-solid-surface, rgba(12, 14, 22, 0.96)) !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html.theme-aqua .oti-pill {
+    background-color: #f0f7f9 !important;
+  }
+  .oti-pill::before,
+  .oti-pill::after {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oti-pill {
+    transition: none;
+  }
+  .oti-timer-bar {
+    animation: none !important;
+    transform: scaleX(0) !important;
+  }
+}

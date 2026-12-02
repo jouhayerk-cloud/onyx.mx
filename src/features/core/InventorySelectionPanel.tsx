@@ -1,0 +1,336 @@
+import React, { useState } from 'react';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
+import {
+    SquareCheckBig,
+    X,
+    Tag,
+    Package,
+    DollarSign,
+    Copy,
+    FileSpreadsheet,
+    BookOpen,
+    Sparkles,
+    Pipette,
+} from 'lucide-react';
+import { ExportWizard } from '../../components/ExportWizard';
+import {
+    activeViewAtom,
+    selectedInventoryIdsAtom,
+    filteredInventoryIdsAtom,
+    inventoryAtom,
+    exchangeRateAtom,
+    liveExchangeRateAtom,
+    workbookVersionAtom,
+    inventoryExportSelectedXLSXTriggerAtom,
+    isBatchWizardOpenAtom,
+    batchWizardItemsAtom,
+    isPackingCrateWizardOpenAtom,
+    isPaymentWizardOpenAtom,
+    isPackingPrintWizardOpenAtom,
+    imageCanvasTargetAtom,
+    imageCanvasItemIdsAtom,
+    userAtom,
+} from '../../lib/atoms';
+import { normalizeInventoryData, calculateCodesAndPrices, collectExportImages, getCleanImageUrl } from '../../lib/utils';
+import toast from '../onyxIsland/notify/toast';
+import { tr } from '../../lib/i18n';
+
+/** Shared Inventory batch-selection Ribbon bar + catalog PDF export wizard. */
+export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ className = '' }) => {
+    const setView = useSetAtom(activeViewAtom);
+    const filteredIds = useAtomValue(filteredInventoryIdsAtom);
+    const [selectedIds, setSelectedIds] = useAtom(selectedInventoryIdsAtom);
+    const allInventory = useAtomValue(inventoryAtom);
+    const liveEx = useAtomValue(liveExchangeRateAtom);
+    const fixedEx = useAtomValue(exchangeRateAtom);
+    const workbookPrefix = useAtomValue(workbookVersionAtom);
+    const user = useAtomValue(userAtom);
+
+    const setPrintWizardOpen = useSetAtom(isPackingPrintWizardOpenAtom);
+    const setPackOpen = useSetAtom(isPackingCrateWizardOpenAtom);
+    const setPayOpen = useSetAtom(isPaymentWizardOpenAtom);
+    const setImageCanvasTarget = useSetAtom(imageCanvasTargetAtom);
+    const setImageCanvasItemIds = useSetAtom(imageCanvasItemIdsAtom);
+    const setExportSelectedXLSX = useSetAtom(inventoryExportSelectedXLSXTriggerAtom);
+    const setIsBatchWizardOpen = useSetAtom(isBatchWizardOpenAtom);
+    const setBatchWizardItems = useSetAtom(batchWizardItemsAtom);
+
+    const [isCatalogExportOpen, setIsCatalogExportOpen] = useState(false);
+    const [catalogExportProgress, setCatalogExportProgress] = useState(0);
+    const [catalogExportStatus, setCatalogExportStatus] = useState('');
+    const [catalogPdfBlobUrl, setCatalogPdfBlobUrl] = useState<string | null>(null);
+
+    const hasSelection = selectedIds.length > 0;
+    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
+    const isAdminOrDev = user?.role === 'Developer' || user?.role === 'Admin';
+
+    const getSelectedItems = () => allInventory.filter(item => selectedIds.includes(item.row));
+
+    const handleSelectAll = () => {
+        if (allSelected) {
+            setSelectedIds([]);
+            toast.success(tr('Selection Cleared'));
+            return;
+        }
+        setSelectedIds(filteredIds);
+        toast.success(`Selected ${filteredIds.length} items`);
+    };
+
+    const handleCopyTags = () => {
+        const items = getSelectedItems();
+        const tags = items.map(item => {
+            const codes = calculateCodesAndPrices(item.data, fixedEx, workbookPrefix);
+            return codes.bookBarcode;
+        }).filter(Boolean).join(' ');
+        if (tags) {
+            navigator.clipboard.writeText(tags);
+            toast.success(`Copied ${items.length} tags to clipboard`);
+        }
+    };
+
+    const handleOpenImageCanvas = () => {
+        const ids = getSelectedItems().map(item => String(item.data.id || item.row));
+        if (!ids.length) return;
+        setImageCanvasItemIds(ids);
+        setImageCanvasTarget({ itemId: ids[0], angleIndex: 0 });
+        setView('image-canvas');
+    };
+
+    const handleOpenAIWizard = () => {
+        setBatchWizardItems(getSelectedItems());
+        setIsBatchWizardOpen(true);
+    };
+
+    const handleExportCatalogPdf = () => {
+        const items = getSelectedItems();
+        if (items.length === 0) {
+            toast.error(tr('Please select items to export'));
+            return;
+        }
+        setIsCatalogExportOpen(true);
+    };
+
+    const handleStartCatalogExport = async (cfg: any) => {
+        try {
+            const selectedItems = getSelectedItems();
+            const currentRate = liveEx || fixedEx || 18.0;
+            const itemsToExport = selectedItems.map(item => {
+                const norm = normalizeInventoryData(item.data || item);
+                const rawCleanPng = norm.generatedPngUrl || norm.generated_png_url || norm.maskUrl;
+                const cleanPng = rawCleanPng ? getCleanImageUrl(rawCleanPng) : null;
+                const exportImgs = collectExportImages(norm);
+                // User requirement: Gallery must show ONLY clean room photos, no PNG or SVG cutouts
+                const imgs = Array.from(new Set(exportImgs.length > 0 ? exportImgs : (cleanPng ? [cleanPng] : [])));
+                const codes = calculateCodesAndPrices(item.data || item, currentRate, workbookPrefix || '1');
+
+                return {
+                    data: {
+                        ...norm,
+                        generatedPngUrl: norm.generatedPngUrl || rawCleanPng
+                    },
+                    codes: {
+                        bookBarcode: codes.bookBarcode || norm.itemId || '',
+                        bookAqCode: codes.bookAqCode,
+                        bookLandCode: codes.bookLandCode,
+                        bookRetail: codes.bookRetail,
+                        primaryPriceLabel: 'USD RETAIL',
+                        primaryPriceValue: `$${codes.bookRetail} USD`
+                    },
+                    images: imgs,
+                    exportType: 'catalog'
+                };
+            });
+
+            const { exportCatalogPdf } = await import('../../lib/pdfExport');
+            const blob = await exportCatalogPdf(itemsToExport as any, {
+                title: cfg.title || 'ONYX COLLECTION',
+                method: cfg.method || 'grid',
+                includeSummary: cfg.includeSummary,
+                exportType: 'catalog'
+            }, (p: number, s: string) => {
+                setCatalogExportProgress(p);
+                setCatalogExportStatus(s);
+            }, 'blob');
+
+            if (blob instanceof Blob) {
+                const url = URL.createObjectURL(blob);
+                setCatalogPdfBlobUrl(url);
+            }
+            toast.success(tr('Catalog PDF generated successfully!'));
+        } catch (err: any) {
+            console.error('PDF Export error:', err);
+            toast.error(tr('Failed to export PDF catalog: ') + (err?.message || ''));
+            setCatalogExportProgress(0);
+            setIsCatalogExportOpen(false);
+        }
+    };
+
+    return (
+        <>
+            <div className={`utb-batch-ribbon ${className}`} data-has-selection={hasSelection ? 'true' : 'false'}>
+                {/* Group 1: Live Selection Scope */}
+                <div className="utb-batch-scope" role="group" aria-label={tr('Selected')}>
+                    <div className="utb-batch-counter" aria-live="polite">
+                        <div className="utb-batch-counter-top">
+                            <span className="utb-batch-counter-num">{selectedIds.length}</span>
+                            <span className="utb-batch-counter-total">/{filteredIds.length}</span>
+                        </div>
+                        <span className="utb-batch-counter-label">{tr('Selected')}</span>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleSelectAll}
+                        aria-pressed={allSelected}
+                        className="utb-batch-tile"
+                        title={tr('Select All')}
+                        aria-label={tr('Select All')}
+                    >
+                        <SquareCheckBig size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>{tr('All')}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => { setSelectedIds([]); toast.success(tr('Selection Cleared')); }}
+                        disabled={!hasSelection}
+                        className="utb-batch-tile"
+                        aria-label={tr('Clear')}
+                        title={tr('Clear')}
+                    >
+                        <X size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>{tr('Clear')}</span>
+                    </button>
+                </div>
+
+                <span className="utb-batch-sep" aria-hidden="true" />
+
+                {/* Command Groups */}
+                <div className="utb-batch-actions">
+                    {/* Group 2: Operations */}
+                    <div className="utb-batch-group" role="group" aria-label={tr('Operations')}>
+                        <button
+                            type="button"
+                            onClick={() => setPackOpen(true)}
+                            className="utb-batch-tile utb-batch-tile--primary"
+                            title={tr('Pack Items')}
+                            aria-label={tr('Pack Items')}
+                        >
+                            <Package size={16} strokeWidth={2.1} aria-hidden="true" />
+                            <span>{tr('Pack')}</span>
+                            {hasSelection && (
+                                <span className="utb-batch-count tabular-nums">{selectedIds.length}</span>
+                            )}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setPrintWizardOpen(true)}
+                            className="utb-batch-tile"
+                            title={tr('Labels')}
+                            aria-label={tr('Labels')}
+                        >
+                            <Tag size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('Labels')}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setPayOpen(true)}
+                            className="utb-batch-tile"
+                            title={tr('Payment Workflow')}
+                            aria-label={tr('Payment Workflow')}
+                        >
+                            <DollarSign size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('Pay')}</span>
+                        </button>
+                    </div>
+
+                    <span className="utb-batch-sep" aria-hidden="true" />
+
+                    {/* Group 3: Export & Share */}
+                    <div className="utb-batch-group" role="group" aria-label={tr('Export')}>
+                        <button
+                            type="button"
+                            onClick={handleCopyTags}
+                            className="utb-batch-tile"
+                            title={tr('Copy Tag IDs')}
+                            aria-label={tr('Copy Tag IDs')}
+                        >
+                            <Copy size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('Copy')}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setExportSelectedXLSX(Date.now())}
+                            className="utb-batch-tile"
+                            title={tr('Export XLSX')}
+                            aria-label={tr('Export XLSX')}
+                        >
+                            <FileSpreadsheet size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>XLSX</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={handleExportCatalogPdf}
+                            className="utb-batch-tile"
+                            title={tr('Export Catalog PDF')}
+                            aria-label={tr('Export Catalog PDF')}
+                        >
+                            <BookOpen size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('Catalog')}</span>
+                        </button>
+                    </div>
+
+                    {/* Group 4: Studio / AI */}
+                    <div className="utb-batch-group utb-batch-group--studio" role="group" aria-label={tr('Studio')}>
+                        <button
+                            type="button"
+                            onClick={handleOpenAIWizard}
+                            className="utb-batch-tile"
+                            title={tr('AI Batch Process')}
+                            aria-label={tr('AI Batch Process')}
+                        >
+                            <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('AI Gen')}</span>
+                        </button>
+
+                        {isAdminOrDev && (
+                            <button
+                                type="button"
+                                onClick={handleOpenImageCanvas}
+                                className="utb-batch-tile"
+                                title={tr('Image Canvas')}
+                                aria-label={tr('Image Canvas')}
+                            >
+                                <Pipette size={16} strokeWidth={2} aria-hidden="true" />
+                                <span>{tr('Canvas')}</span>
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {isCatalogExportOpen && (
+                <ExportWizard
+                    isOpen={isCatalogExportOpen}
+                    onClose={() => {
+                        setIsCatalogExportOpen(false);
+                        setCatalogExportProgress(0);
+                        if (catalogPdfBlobUrl) {
+                            URL.revokeObjectURL(catalogPdfBlobUrl);
+                            setCatalogPdfBlobUrl(null);
+                        }
+                    }}
+                    onStart={handleStartCatalogExport}
+                    progress={catalogExportProgress}
+                    status={catalogExportStatus}
+                    moduleName="Onyx Collection"
+                    pdfBlobUrl={catalogPdfBlobUrl}
+                />
+            )}
+        </>
+    );
+};
