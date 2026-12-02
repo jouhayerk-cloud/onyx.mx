@@ -23,6 +23,7 @@ import { ErrorBoundary } from '../../components/ErrorBoundary';
 // Lazy-load deep-link views — only needed for URL-based tag/truck entry flows
 const TagView         = React.lazy(() => import('../public/TagPublicView').then(m => ({ default: m.TagPublicView })));
 const SentTruckViewer = React.lazy(() => import('../logistics/SentTruckViewer'));
+const CrateLiveView   = React.lazy(() => import('../logistics/CrateLiveView').then(m => ({ default: m.CrateLiveView })));
 const ViewerView      = React.lazy(() => import('../viewer/ViewerView').then(m => ({ default: m.ViewerView })));
 
 export default function App() {
@@ -38,6 +39,8 @@ export default function App() {
   const [tagId, setTagId] = useAtom(tagIdAtom);
   const [sentTruckId, setSentTruckId] = useAtom(sentTruckIdAtom);
   const [view, setView] = useAtom(universalViewAtom);
+  // Crate QR (?crateid=): public live crate catalog page, no sign-in.
+  const [crateLiveId, setCrateLiveId] = useState(() => new URLSearchParams(window.location.search).get('crateid'));
 
   // Initialize sync engine — handles online/offline transitions and change queue
   useSyncEngine();
@@ -306,7 +309,16 @@ export default function App() {
       <ErrorBoundary fallbackTitle="Application Error">
       <PullToRefresh />
       <SyncProgressBar />
-      {view === 'tag' && tagId ? (
+      {crateLiveId ? (
+         <Suspense fallback={null}>
+           <CrateLiveView crateId={crateLiveId} onClose={() => {
+             const params = new URLSearchParams(window.location.search);
+             params.delete('crateid');
+             window.history.replaceState(null, '', window.location.pathname + (params.toString() ? '?' + params.toString() : ''));
+             setCrateLiveId(null);
+           }} />
+         </Suspense>
+      ) : view === 'tag' && tagId ? (
          <Suspense fallback={null}>
            <TagView tagId={tagId} onBack={() => { setView('viewer'); setTagId(null); }} />
          </Suspense>

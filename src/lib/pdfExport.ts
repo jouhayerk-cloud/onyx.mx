@@ -55,29 +55,26 @@ function tagPageUrl(tagId: string): string {
  * QR for PDF pages. Nothing is drawn over the code, so level M (~15% recovery) is
  * enough, and it keeps the grid small: a tag-page URL is 33x33 modules at M vs 41x41
  * at H, i.e. ~24% bigger modules at the same printed size, which is what fast and
- * small-size scans need. margin 2 is the quiet zone.
+ * small-size scans need. margin 4 is the quiet zone the QR spec asks for.
  *
- * The 3x3 centre of each finder (corner) square takes the vendor colour; only modules
- * that are already dark are recoloured, nothing is covered. Scanners binarise those
- * centres, so the colour is darkened until it has >= 4.5:1 contrast with white.
+ * Pure black on white for readability (vendor colour was removed, 2026-12-02).
+ * A bare tag id is turned into the public tag-page link, so every PDF QR opens the
+ * item viewer instead of showing plain text.
  */
-export async function tagQrDataUrl(data: string, vendorArgb?: string): Promise<string> {
-    const qr = QRCode.create(data, { errorCorrectionLevel: 'M' });
+export async function tagQrDataUrl(data: string, _vendorArgb?: string): Promise<string> {
+    const qr = QRCode.create(/^https?:\/\//i.test(data) ? data : tagPageUrl(data), { errorCorrectionLevel: 'M' });
     const n = qr.modules.size;
-    const margin = 2;
+    const margin = 4;
     const px = 12; // pixels per module, keeps edges sharp in print
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = (n + margin * 2) * px;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const eye = vendorArgb ? qrSafeColor(vendorArgb) : '#000000';
-    const isEyeCentre = (r: number, c: number) =>
-        [[0, 0], [0, n - 7], [n - 7, 0]].some(([r0, c0]) => r >= r0 + 2 && r <= r0 + 4 && c >= c0 + 2 && c <= c0 + 4);
     for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
             if (!qr.modules.get(r, c)) continue;
-            ctx.fillStyle = isEyeCentre(r, c) ? eye : '#000000';
+            ctx.fillStyle = '#000000';
             ctx.fillRect((c + margin) * px, (r + margin) * px, px, px);
         }
     }

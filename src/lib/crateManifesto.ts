@@ -78,11 +78,12 @@ export interface ManifestoMeta {
     sortByTagDesc?: boolean;  // NEW: Sort items by itemId descending
 }
 
-// ─── QR Code via free API ────────────────────────────────────────────────────
-// Uses api.qrserver.com to render a tiny QR PNG from a URL string.
+// ─── QR Code (local, qrcode lib) ─────────────────────────────────────────────
+// Black on white with a 4-module quiet zone; level M keeps modules large at small print sizes.
+const LIVE_APP_URL = 'https://jouhayerk-cloud.github.io/onyx.mx/';
 async function loadQrDataUrl(text: string, sizePx = 80): Promise<string | null> {
     try {
-        return await QRCode.toDataURL(text.replace(/\s+/g, ''), { errorCorrectionLevel: 'H', margin: 0, width: sizePx, color: { dark: '#141414', light: '#ffffff' } });
+        return await QRCode.toDataURL(text, { errorCorrectionLevel: 'M', margin: 4, width: sizePx, color: { dark: '#000000', light: '#ffffff' } });
     } catch (e) {
         console.error('QR code err', e);
         return null;
@@ -364,7 +365,9 @@ export async function exportCrateManifesto(
 
             // 2. Draw QR Code and Text
             if (!meta.excludeHeaderQr) {
-                const headerQrUrl = await loadQrDataUrl(meta.dynamicId, 300);
+                // Real crates open the public crate page; trailer/label/batch ids (TRK-, LBL-, ...) are not crates.
+                const isCrate = !!meta.crateId && !/^(TRK|LBL|INTERNAL|BATCH)-?/i.test(meta.crateId);
+                const headerQrUrl = await loadQrDataUrl(isCrate ? `${LIVE_APP_URL}crate.html?crateid=${encodeURIComponent(meta.crateId)}` : meta.dynamicId, 300);
                 if (headerQrUrl) {
                     const qrSize = 18;
                     doc.setFillColor(255, 255, 255);
@@ -856,27 +859,12 @@ export async function exportCrateManifesto(
         doc.line(ML, y + totalRowH, TABLE_END, y + totalRowH);
 
         // 1. SCAN (QR Code with Padding)
-        const qrDataUrl = await loadQrDataUrl(item.itemId, 150);
+        const qrDataUrl = await loadQrDataUrl(`${LIVE_APP_URL}?tagid=${encodeURIComponent(item.itemId.replace(/\s+/g, ''))}`, 300);
         if (qrDataUrl) {
             const qrDrawSize = 18;
             const qrDrawX = COL_QR.x + (COL_QR.w - qrDrawSize) / 2 + xOffset;
             const qrDrawY = y + (ROW_H - qrDrawSize) / 2;
             doc.addImage(qrDataUrl, 'PNG', qrDrawX, qrDrawY, qrDrawSize, qrDrawSize);
-            
-            // VENDOR BUBBLE INSIDE QR CODE
-            const tagVColor = getVendorColor(item.itemId);
-            const tagHexColor = tagVColor.startsWith('FF') ? '#' + tagVColor.substring(2) : '#' + tagVColor;
-            
-            const qrCenterX = qrDrawX + qrDrawSize / 2;
-            const qrCenterY = qrDrawY + qrDrawSize / 2;
-            
-            // Draw white background circle to punch out the QR code pixels
-            doc.setFillColor(255, 255, 255);
-            doc.circle(qrCenterX, qrCenterY, 2.7, 'F');
-            
-            // Draw the vendor color bubble
-            doc.setFillColor(tagHexColor);
-            doc.circle(qrCenterX, qrCenterY, 2.1, 'F');
         }
 
         // 2. PHOTO (Main Item Photo) & AXONOMETRIC
