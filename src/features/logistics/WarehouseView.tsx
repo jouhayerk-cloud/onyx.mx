@@ -14,6 +14,8 @@ import { useDatabase } from '../../lib/hooks';
 import { CratesInventoryView } from './CratesInventoryView';
 import { CrateCutfileStencilView, BED_OPTIONS, MATERIAL_PRESETS } from './CrateCutfileStencilView';
 import { PackagingStudio } from '../packaging/PackagingStudio';
+import { isCrate826, extractCrateVendors, type CrateEraFilter } from '../../lib/crateNaming';
+import './warehousePacked.css';
 import { 
     normalizeInventoryData, 
     getItemPaddedVolume, 
@@ -48,7 +50,9 @@ import {
     Activity,
     Boxes,
     PackageOpen,
-    Sliders
+    Sliders,
+    Archive,
+    Calendar
 } from 'lucide-react';
 import { OnyxMiniLogo } from '../../components/OnyxLogo';
 
@@ -151,6 +155,10 @@ export const WarehouseView: React.FC = () => {
     // Container type filter state ('all' | 'crate' | 'pallet' | 'box' | 'empty')
     const [containerFilter, setContainerFilter] = useState<'all' | 'crate' | 'pallet' | 'box' | 'empty'>('all');
 
+    // Era filter ('826' defaults to showing only crates/pallets packed on or after 10/2026)
+    const [eraFilter, setEraFilter] = useState<CrateEraFilter>('826');
+    const [packedVendorFilter, setPackedVendorFilter] = useState<string | null>(null);
+
     // Sync from global logisticsSubTabAtom if it changes externally
     useEffect(() => {
         setWarehouseTab(getWarehouseTab(subTab));
@@ -196,12 +204,15 @@ export const WarehouseView: React.FC = () => {
         return () => { sub.unsubscribe(); clearTimeout(timer); };
     }, [db, cratesVersion]);
 
-    // Live Warehouse Status Telemetry & Weights
+    // Live Warehouse Status Telemetry & Weights (era-aware for Packed view)
     const {
         packedCratesCount,
         freightPalletsCount,
         boxesCount,
         emptyContainersCount,
+        era826Count,
+        preOct2026Count,
+        packedVendors,
         totalPackedWeightKg,
         truckCapacityKg,
         truckUtilizationPct
@@ -210,14 +221,32 @@ export const WarehouseView: React.FC = () => {
         let freightPallets = 0;
         let boxes = 0;
         let emptyContainers = 0;
+        let count826 = 0;
+        let countPre826 = 0;
         let totalWeight = 0;
+        const vendorCounts = new Map<string, number>();
 
         for (const c of crates) {
             if (c.status === 'Empty') {
                 emptyContainers++;
                 continue;
             }
-            
+
+            // Deployed / In Transit units belong to Trucking/Deployed, not Warehouse Packed.
+            if (c.status === 'Deployed' || c.status === 'In Transit') continue;
+            // Nested units are counted inside their parent container.
+            if (c.parent_id) continue;
+
+            const isPostOct = isCrate826(c);
+            if (isPostOct) count826++;
+            else countPre826++;
+
+            const matchesEra =
+                eraFilter === 'all' ? true :
+                eraFilter === '826' ? isPostOct :
+                !isPostOct;
+            if (!matchesEra) continue;
+
             const isBox = c.type === 'cardboard' || (c.width_cm === 38 && c.length_cm === 41 && c.height_cm === 38);
             const isPallet = c.type === 'pallet' || (!isBox && (c.height_cm || 0) <= 40);
 
@@ -229,8 +258,9 @@ export const WarehouseView: React.FC = () => {
                 packedCrates++;
             }
 
-            // Containers that already left (Deployed / In Transit) are no longer stock waiting for a truck.
-            if (c.status === 'Deployed' || c.status === 'In Transit') continue;
+            extractCrateVendors(c, allInventory).forEach(v => {
+                vendorCounts.set(v, (vendorCounts.get(v) || 0) + 1);
+            });
 
             if (c.brute_weight_kg && Number(c.brute_weight_kg) > 0) {
                 totalWeight += Number(c.brute_weight_kg);
@@ -239,7 +269,15 @@ export const WarehouseView: React.FC = () => {
             }
         }
 
-        const truckCap = truckMaxKg > 0 ? truckMaxKg : 24000; // 24,000 kg only if the setting is missing
+        const vendorList = Array.from(vendorCounts.entries())
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+            .map(([code, count]) => ({
+                code,
+                count,
+                color: vendors[code as keyof typeof vendors]?.color || '#666'
+            }));
+
+        const truckCap = truckMaxKg > 0 ? truckMaxKg : 24000;
         const utilPct = Math.min(100, Math.round((totalWeight / truckCap) * 100));
 
         return {
@@ -247,11 +285,20 @@ export const WarehouseView: React.FC = () => {
             freightPalletsCount: freightPallets,
             boxesCount: boxes,
             emptyContainersCount: emptyContainers,
+            era826Count: count826,
+            preOct2026Count: countPre826,
+            packedVendors: vendorList,
             totalPackedWeightKg: totalWeight,
             truckCapacityKg: truckCap,
             truckUtilizationPct: utilPct
         };
-    }, [crates, truckMaxKg]);
+    }, [crates, truckMaxKg, eraFilter, allInventory]);
+
+    useEffect(() => {
+        if (packedVendorFilter && !packedVendors.some(v => v.code === packedVendorFilter)) {
+            setPackedVendorFilter(null);
+        }
+    }, [packedVendorFilter, packedVendors]);
 
     // Inventory items available to pack
     const availableItems = useMemo(() => {
@@ -463,55 +510,49 @@ export const WarehouseView: React.FC = () => {
     }, [activeStencilCrate, allInventory, stencilWidth]);
 
     return (
-        <div className="ui-root flex flex-col h-full w-full min-h-0 bg-(--sidebar-bg) relative select-none text-[var(--lq-ink)]">
-            {/* ── Apple HIG Compact Single Top Navigation Bar ── */}
-            <header className="sticky top-0 z-40 w-full border-b border-[var(--lq-rim)] bg-[var(--lq-fill-surface)] backdrop-blur-3xl shadow-md liquid-surface rounded-none border-x-0 border-t-0 px-4 sm:px-6 py-2.5 shrink-0">
-                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-                    {/* Primary Section Switcher: Packed, To Pack, Packaging Studio */}
-                    <div className="ps-seg-group liquid-panel inline-flex items-center gap-1 p-1 rounded-xl">
+        <div className="wh-root wh-stage ui-root flex flex-col h-full w-full min-h-0 relative select-none">
+            {/* ── Top Navigation Bar (Center Kept Clear for Floating Dynamic Island) ── */}
+            <header className="wh-topbar sticky top-0 z-40 w-full px-4 sm:px-6 py-2.5 shrink-0">
+                <div className="wh-topbar-inner">
+                    {/* Left: Primary Section Switcher */}
+                    <div className="wh-seg-group" role="tablist" aria-label={tr("Warehouse sections")}>
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={warehouseTab === 'packed'}
                             data-warehouse-tab="packed"
                             onClick={() => handleTabChange('packed')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                                warehouseTab === 'packed'
-                                    ? 'bg-emerald-500/25 text-emerald-400 border border-emerald-400/40 shadow-xs'
-                                    : 'text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] hover:bg-white/5 border border-transparent'
-                            }`}
+                            className={`wh-seg-btn ${warehouseTab === 'packed' ? 'is-active' : ''}`}
                         >
                             <Package size={14} />
                             <span>{tr("Packed")}</span>
-                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-[10px] font-mono text-emerald-300 font-bold border border-emerald-400/30">
+                            <span className="wh-seg-count">
                                 {packedCratesCount + freightPalletsCount + boxesCount}
                             </span>
                         </button>
 
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={warehouseTab === 'available'}
                             data-warehouse-tab="empty"
                             onClick={() => handleTabChange('available')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                                warehouseTab === 'available'
-                                    ? 'bg-white/20 text-[var(--lq-ink)] border border-[var(--lq-rim)] shadow-xs'
-                                    : 'text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] hover:bg-white/5 border border-transparent'
-                            }`}
+                            className={`wh-seg-btn ${warehouseTab === 'available' ? 'is-active' : ''}`}
                         >
                             <Boxes size={14} />
                             <span>{tr("To Pack")}</span>
-                            <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-[10px] font-mono text-[var(--lq-ink)] font-bold border border-[var(--lq-rim-subtle)]">
+                            <span className="wh-seg-count">
                                 {totalUnpackedUnits}
                             </span>
                         </button>
 
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={warehouseTab === 'stencils'}
                             data-warehouse-tab="boxes"
                             onClick={() => handleTabChange('stencils')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                                warehouseTab === 'stencils'
-                                    ? 'bg-amber-500/25 text-amber-400 border border-amber-400/40 shadow-xs'
-                                    : 'text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] hover:bg-white/5 border border-transparent'
-                            }`}
+                            className={`wh-seg-btn ${warehouseTab === 'stencils' ? 'is-active' : ''}`}
                             title={tr("Packaging Studio")}
                         >
                             <Sliders size={14} />
@@ -519,99 +560,32 @@ export const WarehouseView: React.FC = () => {
                         </button>
                     </div>
 
-                    {/* Compact Filter Control with Counts (Only in list section) */}
-                    {warehouseTab === 'packed' && (
-                        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                            <button
-                                type="button"
-                                onClick={() => setContainerFilter('all')}
-                                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                                    containerFilter === 'all'
-                                        ? 'bg-white/20 text-[var(--lq-ink)] border border-[var(--lq-rim)] shadow-xs'
-                                        : 'bg-[var(--lq-fill-control)] text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] border border-[var(--lq-rim-subtle)]'
-                                }`}
-                            >
-                                <span>{tr("All")}</span>
-                                <span className="font-mono text-[10px] font-bold">
-                                    {packedCratesCount + freightPalletsCount + boxesCount}
-                                </span>
-                            </button>
+                    {/* Open center spacer so the centered Onyx Dynamic Island never covers controls */}
+                    <div className="flex-1 hidden md:block" aria-hidden="true" />
 
-                            <button
-                                type="button"
-                                onClick={() => setContainerFilter(containerFilter === 'crate' ? 'all' : 'crate')}
-                                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                                    containerFilter === 'crate'
-                                        ? 'bg-amber-500/25 text-amber-300 border border-amber-400/50 shadow-xs'
-                                        : 'bg-[var(--lq-fill-control)] text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] border border-[var(--lq-rim-subtle)]'
-                                }`}
-                            >
-                                <Box size={12} className="text-amber-400" />
-                                <span>{tr("Crates")}</span>
-                                <span className="font-mono text-[10px] font-bold text-amber-300">{packedCratesCount}</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setContainerFilter(containerFilter === 'pallet' ? 'all' : 'pallet')}
-                                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                                    containerFilter === 'pallet'
-                                        ? 'bg-sky-500/25 text-sky-300 border border-sky-400/50 shadow-xs'
-                                        : 'bg-[var(--lq-fill-control)] text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] border border-[var(--lq-rim-subtle)]'
-                                }`}
-                            >
-                                <Layers size={12} className="text-sky-400" />
-                                <span>{tr("Pallets")}</span>
-                                <span className="font-mono text-[10px] font-bold text-sky-300">{freightPalletsCount}</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setContainerFilter(containerFilter === 'box' ? 'all' : 'box')}
-                                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                                    containerFilter === 'box'
-                                        ? 'bg-cyan-500/25 text-cyan-300 border border-cyan-400/50 shadow-xs'
-                                        : 'bg-[var(--lq-fill-control)] text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] border border-[var(--lq-rim-subtle)]'
-                                }`}
-                            >
-                                <Scissors size={12} className="text-cyan-400" />
-                                <span>{tr("Boxes")}</span>
-                                <span className="font-mono text-[10px] font-bold text-cyan-300">{boxesCount}</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setContainerFilter(containerFilter === 'empty' ? 'all' : 'empty')}
-                                className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                                    containerFilter === 'empty'
-                                        ? 'bg-white/25 text-[var(--lq-ink)] border border-[var(--lq-rim)] shadow-xs'
-                                        : 'bg-[var(--lq-fill-control)] text-[var(--lq-ink)]/70 hover:text-[var(--lq-ink)] border border-[var(--lq-rim-subtle)]'
-                                }`}
-                            >
-                                <PackageOpen size={12} className="text-slate-300" />
-                                <span>{tr("Empty")}</span>
-                                <span className="font-mono text-[10px] font-bold">{emptyContainersCount}</span>
-                            </button>
-                        </div>
-                    )}
-
-                    {/* Small Inline Truck Load Meter */}
+                    {/* Right: Inline Truck Load Meter */}
                     <div
-                        className="flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--lq-fill-control)] border border-[var(--lq-rim-subtle)] text-[11px] font-mono shadow-xs shrink-0"
+                        className="wh-truck-meter shrink-0"
                         title={tr("Truck weight capacity utilization")}
                     >
-                        <Truck size={13} className="text-amber-400 shrink-0" />
-                        <span className="text-[var(--lq-ink)]/60 text-[10px] hidden sm:inline">{tr("Truck Load:")}</span>
-                        <span className="font-bold text-[var(--lq-ink)] text-[10px] sm:text-[11px]">
+                        <Truck size={14} style={{ color: 'var(--wh-warn-fg)' }} className="shrink-0" />
+                        <span className="hidden sm:inline" style={{ color: 'var(--ui-dim)' }}>{tr("Truck Load:")}</span>
+                        <span className="font-bold">
                             {totalPackedWeightKg.toLocaleString()} / {truckCapacityKg.toLocaleString()} kg
                         </span>
-                        <div className="w-12 sm:w-16 h-1.5 bg-black/40 rounded-full overflow-hidden border border-[var(--lq-rim-subtle)]">
-                            <div 
-                                className={`h-full transition-all ${truckUtilizationPct > 90 ? 'bg-rose-500' : truckUtilizationPct > 70 ? 'bg-amber-400' : 'bg-emerald-400'}`} 
-                                style={{ width: `${truckUtilizationPct}%` }}
+                        <div className="wh-truck-bar">
+                            <div
+                                className="h-full transition-all"
+                                style={{
+                                    width: `${truckUtilizationPct}%`,
+                                    background: truckUtilizationPct > 90 ? 'var(--wh-bad-fg)' : truckUtilizationPct > 70 ? 'var(--wh-warn-fg)' : 'var(--wh-ok-fg)'
+                                }}
                             />
                         </div>
-                        <span className={`text-[10px] font-bold ${truckUtilizationPct > 90 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        <span
+                            className="font-bold"
+                            style={{ color: truckUtilizationPct > 90 ? 'var(--wh-bad-fg)' : 'var(--wh-ok-fg)' }}
+                        >
                             {truckUtilizationPct}%
                         </span>
                     </div>
@@ -622,11 +596,132 @@ export const WarehouseView: React.FC = () => {
             <main className="flex-1 min-h-0 overflow-y-auto relative custom-scrollbar">
                 {/* ── TAB 1: PACKED CRATES ── */}
                 {warehouseTab === 'packed' && (
-                    <div className="w-full h-full pb-16">
-                        <CratesInventoryView 
-                            forcedTab="packed" 
+                    <div className="w-full pb-16">
+                        {/* Below-header Filter Ribbon (Era 826 Cutoff + Container Type + Vendor) */}
+                        <div className="wh-filter-ribbon">
+                            <div className="wh-filter-row">
+                                {/* Era Filter: 826 (Oct 2026+) vs All vs Pre-10/26 */}
+                                <div className="wh-seg-group shrink-0" role="group" aria-label={tr("Crate season filter")}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEraFilter('826')}
+                                        className={`wh-seg-btn ${eraFilter === '826' ? 'is-active' : ''}`}
+                                        title={tr("Show crates and pallets packed from October 2026 onward")}
+                                    >
+                                        <Calendar size={13} />
+                                        <span>826 · Oct 26+</span>
+                                        <span className="wh-seg-count">{era826Count}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEraFilter('all')}
+                                        className={`wh-seg-btn ${eraFilter === 'all' ? 'is-active' : ''}`}
+                                        title={tr("Show all packed crates and pallets")}
+                                    >
+                                        <span>{tr("All")}</span>
+                                        <span className="wh-seg-count">{era826Count + preOct2026Count}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEraFilter('pre826')}
+                                        className={`wh-seg-btn ${eraFilter === 'pre826' ? 'is-active' : ''}`}
+                                        title={tr("Show archived crates and pallets packed before October 2026")}
+                                    >
+                                        <Archive size={13} />
+                                        <span>{tr("Pre-10/26")}</span>
+                                        <span className="wh-seg-count">{preOct2026Count}</span>
+                                    </button>
+                                </div>
+
+                                {/* Container Type Filter Pills */}
+                                <div className="wh-filter-group" role="group" aria-label={tr("Container type filter")}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContainerFilter('all')}
+                                        className={`wh-chip ${containerFilter === 'all' ? 'is-active' : ''}`}
+                                    >
+                                        <span>{tr("All")}</span>
+                                        <span className="wh-chip-count">{packedCratesCount + freightPalletsCount + boxesCount}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContainerFilter(containerFilter === 'crate' ? 'all' : 'crate')}
+                                        className={`wh-chip ${containerFilter === 'crate' ? 'is-active' : ''}`}
+                                    >
+                                        <Box size={13} style={{ color: 'var(--wh-kind-crate)' }} />
+                                        <span>{tr("Crates")}</span>
+                                        <span className="wh-chip-count">{packedCratesCount}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContainerFilter(containerFilter === 'pallet' ? 'all' : 'pallet')}
+                                        className={`wh-chip ${containerFilter === 'pallet' ? 'is-active' : ''}`}
+                                    >
+                                        <Layers size={13} style={{ color: 'var(--wh-kind-pallet)' }} />
+                                        <span>{tr("Pallets")}</span>
+                                        <span className="wh-chip-count">{freightPalletsCount}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContainerFilter(containerFilter === 'box' ? 'all' : 'box')}
+                                        className={`wh-chip ${containerFilter === 'box' ? 'is-active' : ''}`}
+                                    >
+                                        <Scissors size={13} style={{ color: 'var(--wh-kind-box)' }} />
+                                        <span>{tr("Boxes")}</span>
+                                        <span className="wh-chip-count">{boxesCount}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContainerFilter(containerFilter === 'empty' ? 'all' : 'empty')}
+                                        className={`wh-chip ${containerFilter === 'empty' ? 'is-active' : ''}`}
+                                    >
+                                        <PackageOpen size={13} />
+                                        <span>{tr("Empty")}</span>
+                                        <span className="wh-chip-count">{emptyContainersCount}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Vendor Filter Strip */}
+                            {containerFilter !== 'empty' && packedVendors.length > 0 && (
+                                <div className="wh-vendor-row" role="group" aria-label={tr("Vendor filter")}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPackedVendorFilter(null)}
+                                        className={`wh-vendor-pill ${!packedVendorFilter ? 'is-active' : ''}`}
+                                    >
+                                        <span>{tr("All Vendors")}</span>
+                                    </button>
+                                    {packedVendors.map(v => {
+                                        const isActive = packedVendorFilter === v.code;
+                                        return (
+                                            <button
+                                                key={v.code}
+                                                type="button"
+                                                onClick={() => setPackedVendorFilter(isActive ? null : v.code)}
+                                                className={`wh-vendor-pill ${isActive ? 'is-active' : ''}`}
+                                            >
+                                                <span
+                                                    className="w-2 h-2 rounded-full shrink-0"
+                                                    style={{ backgroundColor: v.color }}
+                                                />
+                                                <span>{v.code}</span>
+                                                <span className="wh-chip-count">{v.count}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        <CratesInventoryView
+                            forcedTab="packed"
                             hideSummaryBar={true}
                             containerTypeFilter={containerFilter}
+                            eraFilter={eraFilter}
+                            vendorFilter={packedVendorFilter}
+                            onEraFilterChange={setEraFilter}
+                            legacyCount={preOct2026Count}
                         />
                     </div>
                 )}

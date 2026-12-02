@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useAtomValue } from 'jotai';
 import { 
-    X, Package, Download, FileText, FileSpreadsheet, Globe, Plus, Trash2, Scissors 
+    X, Package, Download, FileText, FileSpreadsheet, Globe, Plus, Trash2, Scissors, BookOpen, Eye 
 } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
 
@@ -12,6 +12,9 @@ import { exportCombinedTruckManifesto } from '../../lib/crateManifesto';
 import { generateCratesListHtml } from './generateCratesListHtml';
 import { generateMasterPackingListXlsx } from '../../lib/xlsxRenderer';
 import { findInventoryByRow } from '../../lib/inventoryIndex';
+import { parseCrateBruteWeight } from '../../lib/crateNaming';
+import { exportCrateCatalogPdf } from '../../lib/crateCatalogPdf';
+import { CrateCatalogModal } from './CrateCatalogModal';
 import { tr, trf } from '../../lib/i18n';
 import { trackDocumentJob, recordExport } from '../print/jobTracking';
 import { laserJobKind } from '../print/templateCatalogue';
@@ -73,8 +76,9 @@ export const ExportCratesWizard: React.FC<{
     onClose: () => void;
 }> = ({ selectedCrates, allCrates, allInventory, onClose }) => {
     const bookRate = useAtomValue(exchangeRateAtom);
-    const [progress, setProgress] = useState({ allCrates: -1, xlsx: -1, html: -1, laserCut: -1 });
-    const [urls, setUrls] = useState({ allCrates: '', xlsx: '', html: '', laserCut: '' });
+    const [progress, setProgress] = useState({ crateCatalog: -1, allCrates: -1, xlsx: -1, html: -1, laserCut: -1 });
+    const [urls, setUrls] = useState({ crateCatalog: '', allCrates: '', xlsx: '', html: '', laserCut: '' });
+    const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
     const [laserSvgContent, setLaserSvgContent] = useState('');
     const exportTimestamp = useRef(new Date().getTime());
 
@@ -125,6 +129,31 @@ export const ExportCratesWizard: React.FC<{
         }
     });
 
+    const generateCrateCatalog = async () => {
+        if (selectedCrates.length === 0) {
+            toast.error(tr("No valid crates to export"));
+            return;
+        }
+        const tid = toast.loading(tr("Generating Crate Catalog PDF..."));
+        setProgress(p => ({ ...p, crateCatalog: 5 }));
+        try {
+            const res = await exportCrateCatalogPdf(selectedCrates, allCrates, allInventory, {
+                title: fields.shipmentRef || 'Crate Catalog',
+                shipmentNotes: fields.notes,
+                includeAxoSummary: true,
+                includeManifest: true,
+                mode: 'blob',
+                onProgress: (pct) => setProgress(p => ({ ...p, crateCatalog: Math.round(pct) }))
+            });
+            setUrls(u => ({ ...u, crateCatalog: res.blobUrl }));
+            setProgress(p => ({ ...p, crateCatalog: 100 }));
+            toast.success(tr("Crate Catalog ready"), { id: tid });
+        } catch (err: any) {
+            setProgress(p => ({ ...p, crateCatalog: -1 }));
+            toast.error(err?.message || tr("Failed to generate Crate Catalog"), { id: tid });
+        }
+    };
+
     const generateAllManifestos = async () => {
         setProgress(p => ({ ...p, allCrates: 5 }));
         try {
@@ -151,7 +180,8 @@ export const ExportCratesWizard: React.FC<{
                     dynamicId: label, subtitle, crateId: crate.id, crateDims: `${crate.width_cm}×${crate.length_cm}×${crate.height_cm||'?'} cm`,
                     crateType: crate.type, fillPct: 100, exportedAt: new Date().toLocaleString(),
                     excludeImages: true, crateColor: (vendors as any)[vendorList[0]]?.color || '#6b7280',
-                    excludeHeaderQr: false, excludeHeaderWireframe: false, exportBruteWeight: crate.brute_weight_kg,
+                    excludeHeaderQr: false, excludeHeaderWireframe: false,
+                    exportBruteWeight: (() => { const bw = parseCrateBruteWeight(crate); return bw !== undefined ? String(bw) : undefined; })(),
                     truckPlates: fields.truckPlates, senders: fields.senders
                 };
                 return { items, meta };
@@ -180,7 +210,8 @@ export const ExportCratesWizard: React.FC<{
                     dynamicId: label, subtitle, crateId: crate.id, crateDims: `${crate.width_cm}×${crate.length_cm}×${crate.height_cm||'?'} cm`,
                     crateType: crate.type, fillPct: 100, exportedAt: new Date().toLocaleString(),
                     excludeImages: true, crateColor: (vendors as any)[vendorList[0]]?.color || '#6b7280',
-                    excludeHeaderQr: false, excludeHeaderWireframe: false, exportBruteWeight: crate.brute_weight_kg,
+                    excludeHeaderQr: false, excludeHeaderWireframe: false,
+                    exportBruteWeight: (() => { const bw = parseCrateBruteWeight(crate); return bw !== undefined ? String(bw) : undefined; })(),
                     truckPlates: fields.truckPlates, senders: fields.senders
                 };
                 return { items, meta };
@@ -205,7 +236,7 @@ export const ExportCratesWizard: React.FC<{
             const dateStr = new Date().toLocaleDateString('en-US', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
             const manifestId = `ONYX MX - EXPORT ${dateStr}`;
             
-            const totalWeight = selectedCrates.reduce((sum, c) => sum + (parseFloat(c.brute_weight_kg) || 0), 0);
+            const totalWeight = selectedCrates.reduce((sum, c) => sum + (parseCrateBruteWeight(c) || 0), 0);
             
             const shipmentPayload = {
                 crates: selectedCrates.map(c => {
@@ -384,7 +415,18 @@ export const ExportCratesWizard: React.FC<{
 
                     {/* Exporters */}
                     <div className="flex flex-col gap-3">
-                        <label className="text-[9px] font-black uppercase tracking-widest text-white/30 ml-1">{tr("Documentation Engine")}</label>
+                        <div className="flex items-center justify-between">
+                            <label className="text-[9px] font-black uppercase tracking-widest text-white/30 ml-1">{tr("Documentation Engine")}</label>
+                            <button
+                                type="button"
+                                onClick={() => setIsCatalogModalOpen(true)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-[10px] font-bold text-cyan-300 transition cursor-pointer"
+                            >
+                                <Eye size={12} />
+                                <span>{tr("Edit Weights & Preview Catalog")}</span>
+                            </button>
+                        </div>
+                        <ExportCard id="crateCatalog" title={tr("Crate Catalog (Axo + Cutouts)")} type="PDF" desc={tr("Hairline axo summary + PNG cutouts manifest · Zero financial data")} color="#06b6d4" icon={BookOpen} prog={progress.crateCatalog} url={urls.crateCatalog} onGenerate={generateCrateCatalog} onDownload={triggerDownload} filename={`Crate_Catalog_${exportTimestamp.current}.pdf`} />
                         <ExportCard id="html" title={tr("Interactive HTML Manifest")} type="HTML" color="#3b82f6" icon={Globe} prog={progress.html} url={urls.html} onGenerate={generateHtml} onDownload={triggerDownload} filename={`Manifesto_${exportTimestamp.current}.html`} />
                         <ExportCard id="xlsx" title={tr("Master Packing List")} type="XLSX" color="#10b981" icon={FileSpreadsheet} prog={progress.xlsx} url={urls.xlsx} onGenerate={generatePackingListXlsx} onDownload={triggerDownload} filename={`Master_Packing_List_${exportTimestamp.current}.xlsx`} />
                         <ExportCard id="allCrates" title={tr("All Crates Manifesto")} type="PDF" color="#f97316" icon={FileText} prog={progress.allCrates} url={urls.allCrates} onGenerate={generateAllManifestos} onDownload={triggerDownload} filename={`All_Crates_Manifesto_${exportTimestamp.current}.pdf`} />
@@ -411,6 +453,16 @@ export const ExportCratesWizard: React.FC<{
                 </div>
 
             </div>
+
+            <CrateCatalogModal
+                isOpen={isCatalogModalOpen}
+                crates={selectedCrates}
+                allCrates={allCrates}
+                allInventory={allInventory}
+                initialShipmentTitle={fields.shipmentRef}
+                initialShipmentNotes={fields.notes}
+                onClose={() => setIsCatalogModalOpen(false)}
+            />
         </div>
     );
 };

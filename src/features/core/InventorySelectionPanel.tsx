@@ -113,6 +113,39 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
     const handleStartCatalogExport = async (cfg: any) => {
         try {
             const selectedItems = getSelectedItems();
+            if (cfg.method === 'crateCatalog') {
+                const { exportCrateCatalogPdf } = await import('../../lib/crateCatalogPdf');
+                const virtualCrate = {
+                    id: 'SEL-CATALOG',
+                    type: 'crate',
+                    status: 'Packed',
+                    width_cm: 120,
+                    length_cm: 120,
+                    height_cm: 120,
+                    inventory_ids: selectedItems.map(item => `${item.row}:1`).join(','),
+                    description: cfg.notes || '',
+                    updated_at: new Date().toISOString()
+                };
+                const rawBw = cfg.bruteWeight ? parseFloat(String(cfg.bruteWeight).trim()) : NaN;
+                const result = await exportCrateCatalogPdf([virtualCrate], [virtualCrate], allInventory, {
+                    title: cfg.title || 'Crate Catalog · Selection',
+                    shipmentNotes: cfg.notes,
+                    branding: cfg.branding,
+                    includeAxoSummary: cfg.includeSummary !== false,
+                    includeManifest: true,
+                    mode: 'blob',
+                    overrides: Number.isFinite(rawBw) && rawBw > 0
+                        ? { 'SEL-CATALOG': { bruteWeight: rawBw, notes: cfg.notes || '' } }
+                        : undefined,
+                    onProgress: (p: number, s?: string) => {
+                        setCatalogExportProgress(p);
+                        if (s) setCatalogExportStatus(s);
+                    }
+                });
+                setCatalogPdfBlobUrl(result.blobUrl);
+                toast.success(tr('Crate Catalog ready'));
+                return;
+            }
             const currentRate = liveEx || fixedEx || 18.0;
             const itemsToExport = selectedItems.map(item => {
                 const norm = normalizeInventoryData(item.data || item);
