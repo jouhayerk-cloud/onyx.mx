@@ -61,7 +61,7 @@ function tagPageUrl(tagId: string): string {
  * that are already dark are recoloured, nothing is covered. Scanners binarise those
  * centres, so the colour is darkened until it has >= 4.5:1 contrast with white.
  */
-async function tagQrDataUrl(data: string, vendorArgb?: string): Promise<string> {
+export async function tagQrDataUrl(data: string, vendorArgb?: string): Promise<string> {
     const qr = QRCode.create(data, { errorCorrectionLevel: 'M' });
     const n = qr.modules.size;
     const margin = 2;
@@ -218,7 +218,7 @@ async function rotateCcw(src: string | HTMLCanvasElement, cw = false): Promise<{
 interface ImgData { dataUrl: string; w: number; h: number; }
 
 /** A label/page cutout. Canoe top views always lie horizontal (2026-11-25): a portrait cutout turns 90 degrees. */
-async function loadCutout(item: any, url: string, maxSize: number): Promise<ImgData | null> {
+export async function loadCutout(item: any, url: string, maxSize: number): Promise<ImgData | null> {
     const c = await loadImgData(url, maxSize, true);
     if (!c || c.h <= c.w) return c;
     const n = normalizeInventoryData(item?.data || item);
@@ -441,7 +441,7 @@ async function loadExternalImageAsDataUrl(cleanUrl: string): Promise<HTMLImageEl
     });
 }
 
-function drawContain(doc: any, img: ImgData, cx: number, cy: number, cw: number, ch: number, scale = 1.0, overrideBgColor?: string) {
+export function drawContain(doc: any, img: ImgData, cx: number, cy: number, cw: number, ch: number, scale = 1.0, overrideBgColor?: string) {
     if (!img || !img.dataUrl || !img.w || !img.h) return;
 
     // 1. Optional background plate. Catalogue pages pass nothing and get none:
@@ -482,7 +482,7 @@ function drawContain(doc: any, img: ImgData, cx: number, cy: number, cw: number,
  * Draws an axonometric wireframe data URL strictly aspect-contained (1:1 square)
  * inside a container box of (cx, cy, cw, ch), with symmetric centering and zero deformation.
  */
-function drawAxoContain(
+export function drawAxoContain(
     doc: any,
     axoDataUrl: string,
     cx: number,
@@ -923,7 +923,7 @@ interface LogoData {
     aspectRatio: number;
 }
 
-async function loadLogoData(logoBase64Url: string): Promise<LogoData | null> {
+export async function loadLogoData(logoBase64Url: string): Promise<LogoData | null> {
     if (!logoBase64Url) return null;
     try {
         const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -2779,7 +2779,7 @@ export async function prewarmCatalogImages(
     try { await prefetchImgData(wanted); } catch { /* the export will retry and report */ }
 }
 
-async function loadImgData(url: string, maxSize = 800, keepPng = true, bgColor = '#FFFFFF', padding = 4): Promise<ImgData | null> {
+export async function loadImgData(url: string, maxSize = 800, keepPng = true, bgColor = '#FFFFFF', padding = 4): Promise<ImgData | null> {
     if (!url) return null;
     const key = [url, maxSize, keepPng, bgColor, padding].join('|');
     const hit = imgDataCache.get(key);
@@ -2803,7 +2803,7 @@ async function loadImgData(url: string, maxSize = 800, keepPng = true, bgColor =
  * slots while holding a decode buffer each, so it buys throughput at the cost
  * of memory only.
  */
-async function prefetchImgData(
+export async function prefetchImgData(
     urls: string[],
     onProgress?: (done: number, total: number, failed: number) => void,
 ): Promise<CatalogExportStats> {
@@ -2878,7 +2878,7 @@ function paintYield(): Promise<void> {
 
 /** Yields at most ~16x/sec: smooth enough for a bar, cheap enough per page. */
 let lastYieldAt = 0;
-async function yieldToUi(force = false): Promise<void> {
+export async function yieldToUi(force = false): Promise<void> {
     const now = Date.now();
     if (!force && now - lastYieldAt < 60) return;
     lastYieldAt = now;
@@ -3592,7 +3592,7 @@ function compactTitleChunks(norm: any, itemDataObj: any, unit?: { k: number; n: 
  * The item's stone shades as equal swatches: its own hex map when it has one, else the canonical palette
  * (unboosted). A hairline keeps white stones visible on white paper.
  */
-function drawStoneBand(doc: any, norm: any, itemDataObj: any, x: number, y: number, w: number, h: number, dir: 'horizontal' | 'vertical') {
+export function drawStoneBand(doc: any, norm: any, itemDataObj: any, x: number, y: number, w: number, h: number, dir: 'horizontal' | 'vertical') {
     const bandItem = {
         ...norm,
         ...itemDataObj,

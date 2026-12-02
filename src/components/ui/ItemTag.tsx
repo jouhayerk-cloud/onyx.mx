@@ -117,7 +117,7 @@ export interface ItemTagProps {
 /** Vendor + book on the vendor's colour, then number and landed code. */
 export function ItemTag({ item, exchangeRate, workbook, size = 'md', hideCode = false, className }: ItemTagProps) {
     const t = useMemo(() => resolveItemTag(item, { exchangeRate, workbook }), [item, exchangeRate, workbook]);
-    const title = [t.barcode || `${t.head} ${t.number}`, t.vendorName, t.stored ? tr('Printed barcode') : '']
+    const title = [hideCode ? `${t.head} ${t.number}` : (t.barcode || `${t.head} ${t.number}`), t.vendorName, t.stored ? tr('Printed barcode') : '']
         .filter(Boolean).join(' · ');
     return (
         <span

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, memo } from 'react';
 import { createPortal } from 'react-dom';
 import type { Database } from '../../lib/database.types';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
-import { Box, Plus, Search, Package, ArrowLeft, ArrowRight, X, CheckCircle2, Loader2, FileText, ChevronDown, ChevronUp, LayoutGrid, ImageOff, Download, Trash2, RotateCcw, Truck, Pencil, Save, Hash, Ruler, Shield, Check, FolderUp, Printer } from 'lucide-react';
+import { Box, Plus, Search, Package, ArrowLeft, ArrowRight, X, CheckCircle2, Loader2, FileText, ChevronDown, ChevronUp, LayoutGrid, ImageOff, Download, Trash2, RotateCcw, Truck, Pencil, Save, Hash, Ruler, Shield, Check, FolderUp, Printer, Cuboid, Layers, Scissors, Archive, BookOpen } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
 import { supabase } from '../../lib/supabase';
 import { unpackItems } from './packItems';
@@ -11,13 +11,39 @@ import { cratesVersionAtom, logisticsSubTabAtom, isDummyModeAtom, inventoryAtom,
 import { computeCutTelemetry, generateProceduralCrateSvg, type PackedItemSpec } from '../../lib/logistics/boxesBridge';
 import { downloadLaserCutfileSvg, downloadLightBurnProject, generateLightBurnProjectXml } from '../../lib/logistics/boxesCliBridge';
 import { getCrateInternalVolume, getItemPaddedVolume, getCleanImageUrl, normalizeInventoryData, calculateCodesAndPrices, getCrateDisplayName } from '../../lib/utils';
+import {
+    getDynamicCrateIdComponents,
+    generateDynamicCrateId,
+    getSafeCrateFilename,
+    isCrate826,
+    extractCrateVendors,
+    parseCrateSummaryMeta,
+    serializeCrateSummaryMeta,
+    parseCrateIndex,
+    parseCrateBruteWeight,
+    type CrateEraFilter
+} from '../../lib/crateNaming';
+import { persistCrateMetadata } from '../../lib/cratePersistence';
+import { ItemTag } from '../../components/ui/ItemTag';
 import { exportCrateManifesto, type ManifestoItem, type ManifestoMeta } from '../../lib/crateManifesto';
+import { exportCrateCatalogPdf } from '../../lib/crateCatalogPdf';
+import { CrateCatalogModal } from './CrateCatalogModal';
 import { ExportWizard } from '../../components/ExportWizard';
 import { ExportCratesWizard } from './ExportCratesWizard';
 import { vendors } from '../../lib/consts';
 import { findInventoryByRow } from '../../lib/inventoryIndex';
 import { tr } from '../../lib/i18n';
 import { el } from '../../lib/i18nEnums';
+import './warehousePacked.css';
+
+function contrastInk(hex: string): string {
+    const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+    if (!m) return '#ffffff';
+    const [r, g, b] = [0, 2, 4]
+        .map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.22 ? '#0b0908' : '#ffffff';
+}
 
 // ─── Container Kind Classifier ────────────────────────────────────────────────
 export function getCrateKind(crate: { type?: string; width_cm?: number; length_cm?: number; height_cm?: number }): 'crate' | 'pallet' | 'box' {
@@ -108,11 +134,10 @@ export const WireframeCrate: React.FC<{ w?: number; l?: number; h?: number; stat
                                 x={x0 + 1.5} 
                                 y={y0 + dh - (dh * (fillPct / 100)) + 1.5} 
                                 width={dw - 3} 
-                                height={(dh * (fillPct / 100)) - 3}
+                                height={Math.max(0, (dh * (fillPct / 100)) - 3)}
                                 fill={accentColor}
-                                fillOpacity="0.3"
+                                fillOpacity="0.28"
                                 rx="1"
-                                className="animate-pulse"
                             />
                         )}
 
@@ -149,8 +174,15 @@ export const WireframeCrate: React.FC<{ w?: number; l?: number; h?: number; stat
                                 x={x0 + dw/2} 
                                 y={y0 + dh/2 + 2} 
                                 textAnchor="middle" 
-                                className="text-[10px] font-black fill-white pointer-events-none drop-shadow-md"
-                                style={{ fontSize: '7px' }}
+                                fill="var(--ui-ink, #ffffff)"
+                                className="font-black pointer-events-none"
+                                style={{
+                                    fontSize: '7.5px',
+                                    paintOrder: 'stroke',
+                                    stroke: 'var(--ui-well, #0b0e12)',
+                                    strokeWidth: '2.5px',
+                                    strokeLinejoin: 'round'
+                                }}
                             >
                                 {Math.round(fillPct)}%
                             </text>
@@ -188,101 +220,47 @@ export interface CrateRecord extends Partial<Omit<LogisticsRow, 'id' | 'status'>
 }
 
 // --- Extract item number from workbook barcode ---
-// Barcode format: VendorCode + '326' + ItemCount + LdCode  (e.g. EM32612HMF)
-// Strip vendor prefix, then strip '326', then grab leading digits.
+// Barcode format: VendorCode + ('826'|'326') + ItemCount + LdCode  (e.g. EM82612HMF)
+// Strip vendor prefix, then strip book version, then grab leading digits.
 function extractItemNumFromBarcode(barcode: string, vendorPrefix: string): number {
     if (!barcode) return 0;
     let s = barcode.startsWith(vendorPrefix) ? barcode.slice(vendorPrefix.length) : barcode;
-    if (s.startsWith('326')) s = s.slice(3);  // strip book version
+    if (s.startsWith('826') || s.startsWith('326')) s = s.slice(3);  // strip book version
     const m = s.match(/^(\d+)/);
     return m ? parseInt(m[1], 10) : 0;
-}
-
-// Format components for space-separated tags
-function getDynamicCrateIdComponents(crate: CrateRecord, allCrates: CrateRecord[], allInventory: any[]) {
-    if (!crate.inventory_ids || crate.status === 'Empty') return { date: '', vendors: [], sequence: crate.id.slice(0, 8).toUpperCase() };
-    
-    const d = crate.updated_at ? new Date(crate.updated_at) : (crate.date ? new Date(crate.date) : new Date());
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const datePrefix = `${months[d.getMonth()]}${String(d.getFullYear()).slice(-2)}`;
-    
-    const vSet = new Set<string>();
-    crate.inventory_ids.split(',').filter(Boolean).forEach(entry => {
-        const [id] = entry.split(':');
-        const inv = findInventoryByRow(allInventory, id);
-        if (inv?.data) {
-            const p = (inv.data.vendor_id || inv.data.itemId || '').split('-')[0];
-            if (p) vSet.add(p.toUpperCase());
-        }
-    });
-    const vendorsList = Array.from(vSet).sort();
-    const vendorsStr = vendorsList.join('');
-    
-    const matchingCrates = allCrates.filter(c => {
-        if (c.status === 'Empty' || !c.inventory_ids) return false;
-        const cVSet = new Set<string>();
-        c.inventory_ids.split(',').filter(Boolean).forEach(entry => {
-            const [id] = entry.split(':');
-            const inv = findInventoryByRow(allInventory, id);
-            if (inv?.data) {
-                const p = (inv.data.vendor_id || inv.data.itemId || '').split('-')[0];
-                if (p) cVSet.add(p.toUpperCase());
-            }
-        });
-        return Array.from(cVSet).sort().join('') === vendorsStr;
-    });
-
-    matchingCrates.sort((a, b) => {
-        const tA = (a.updated_at || a.date) ? new Date(a.updated_at || a.date!).getTime() : 0;
-        const tB = (b.updated_at || b.date) ? new Date(b.updated_at || b.date!).getTime() : 0;
-        return tA === tB ? a.id.localeCompare(b.id) : tA - tB;
-    });
-
-    const index = matchingCrates.findIndex(c => c.id === crate.id);
-    const sequence = index >= 0 ? index + 1 : 1;
-
-    return { date: datePrefix, vendors: vendorsList, sequence: String(sequence) };
-}
-
-// Format: [Month(1-12)][Year(2 digits)][Vendors Combined][Sequence #] 
-// e.g., April 2026, EM + GE, 1st crate -> 426EMGE1
-function generateDynamicCrateId(crate: CrateRecord, allCrates: CrateRecord[], allInventory: any[]): string {
-    const { date, vendors, sequence } = getDynamicCrateIdComponents(crate, allCrates, allInventory);
-    if (!date) return sequence;
-    return `${date}${vendors.join('')}${sequence}`;
 }
 
 // --- Status Badge ---
 export const StatusBadge = ({ status, itemCount = 0 }: { status: CrateRecord['status']; itemCount?: number }) => {
     if (status === 'Empty') {
         return (
-            <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-white/5 text-white/50 border border-dashed border-white/25 flex items-center gap-1.5 shadow-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/40" />
-                {tr("AVAILABLE · EMPTY")}
+            <span className="wh-badge wh-badge--muted">
+                <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60" />
+                <span>{tr("Empty")}</span>
             </span>
         );
     }
     if (status === 'Partial') {
         return (
-            <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/35 flex items-center gap-1.5 shadow-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                {tr("PARTIAL")} {itemCount > 0 ? `· ${itemCount} ${tr("UNITS")}` : ''}
+            <span className="wh-badge wh-badge--warn">
+                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                <span>{tr("Partial")}{itemCount > 0 ? ` · ${itemCount}` : ''}</span>
             </span>
         );
     }
     if (status === 'In Transit' || status === 'Deployed') {
         return (
-            <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-blue-500/15 text-blue-300 border border-blue-400/35 flex items-center gap-1.5 shadow-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-                {tr("IN TRANSIT")}
+            <span className="wh-badge wh-badge--info">
+                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                <span>{tr("In Transit")}</span>
             </span>
         );
     }
     // Packed
     return (
-        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-400/35 flex items-center gap-1.5 shadow-sm">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            {tr("PACKED")} {itemCount > 0 ? `· ${itemCount} ${tr("UNITS")}` : ''}
+        <span className="wh-badge wh-badge--ok">
+            <span className="w-1.5 h-1.5 rounded-full bg-current" />
+            <span>{tr("Packed")}{itemCount > 0 ? ` · ${itemCount} ${tr("units")}` : ''}</span>
         </span>
     );
 };
@@ -292,30 +270,30 @@ export const ContainerTypeBadge = ({ crate }: { crate: CrateRecord }) => {
     const kind = getCrateKind(crate);
     if (kind === 'pallet') {
         return (
-            <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-400/30 flex items-center gap-1 shadow-sm">
-                <span>📦</span>
-                <span>{tr("FREIGHT PALLET")}</span>
+            <span className="wh-badge wh-badge--info">
+                <Layers size={10} />
+                <span>{tr("Freight Pallet")}</span>
             </span>
         );
     }
     if (kind === 'box') {
         return (
-            <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 flex items-center gap-1 shadow-sm">
-                <span>📐</span>
-                <span>{tr("BOX / LASER")}</span>
+            <span className="wh-badge wh-badge--cyan">
+                <Scissors size={10} />
+                <span>{tr("Box / Laser")}</span>
             </span>
         );
     }
     return (
-        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1 shadow-sm">
-            <span>🪵</span>
-            <span>{tr("WOODEN CRATE")}</span>
+        <span className="wh-badge wh-badge--warn">
+            <Box size={10} />
+            <span>{tr("Wooden Crate")}</span>
         </span>
     );
 };
 
 // --- Crate Card ---
-const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, onEdit, isDeployedView = false, isPackedView = false, selectionMode = false, isSelected = false, onSelect }: { 
+const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, onEdit, onRefresh, isDeployedView = false, isPackedView = false, selectionMode = false, isSelected = false, onSelect }: { 
     crate: CrateRecord; 
     allCrates: CrateRecord[]; 
     allInventory: any[]; 
@@ -323,6 +301,7 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
     onDelete: (c: CrateRecord) => void; 
     onNest: (c: CrateRecord) => void;
     onEdit: (c: CrateRecord) => void;
+    onRefresh?: () => void;
     isDeployedView?: boolean; 
     isPackedView?: boolean;
     selectionMode?: boolean;
@@ -339,11 +318,43 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
     const [exportProgress, setExportProgress] = useState(0);
     const [exportStatus, setExportStatus] = useState('');
     const [isExportProgressOpen, setIsExportProgressOpen] = useState(false);
+    const [exportPdfUrl, setExportPdfUrl] = useState<string | null>(null);
+    const [isCatalogModalOpen, setIsCatalogModalOpen] = useState(false);
+    const [isEditingIndex, setIsEditingIndex] = useState(false);
+    const [indexDraft, setIndexDraft] = useState('');
+    useEffect(() => {
+        return () => {
+            if (exportPdfUrl) URL.revokeObjectURL(exportPdfUrl);
+        };
+    }, [exportPdfUrl]);
     const liveRate = useAtomValue(liveExchangeRateAtom) || 18.0;
     const setIsPackingManagerOpen = useSetAtom(isCratePackingManagerOpenAtom);
     const setTargetCrateId = useSetAtom(packingManagerTargetCrateIdAtom);
 
-    const dynamicId = useMemo(() => generateDynamicCrateId(crate, allCrates, allInventory), [crate, allCrates, allInventory]);
+    const idParts = useMemo(() => getDynamicCrateIdComponents(crate, allCrates, allInventory), [crate, allCrates, allInventory]);
+    const dynamicId = idParts.formatted;
+    const summaryMeta = useMemo(
+        () => parseCrateSummaryMeta(crate.contents_summary, crate.brute_weight_kg),
+        [crate.contents_summary, crate.brute_weight_kg]
+    );
+    const [bruteInput, setBruteInput] = useState(() =>
+        summaryMeta.bruteWeight !== undefined ? String(summaryMeta.bruteWeight) : ''
+    );
+    const [notesInput, setNotesInput] = useState(() => crate.description || '');
+    useEffect(() => {
+        setBruteInput(summaryMeta.bruteWeight !== undefined ? String(summaryMeta.bruteWeight) : '');
+    }, [crate.id, summaryMeta.bruteWeight]);
+    useEffect(() => {
+        setNotesInput(crate.description || '');
+    }, [crate.id, crate.description]);
+    const kind = useMemo(() => getCrateKind(crate), [crate.type, crate.width_cm, crate.length_cm, crate.height_cm]);
+    const packedDateLabel = useMemo(() => {
+        const raw = crate.updated_at || crate.date;
+        if (!raw) return '';
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }, [crate.updated_at, crate.date]);
     
     const payStatus = useMemo(() => {
         const v = (crate.vendors || '').toUpperCase();
@@ -383,10 +394,11 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
                     if (inv) {
                         const norm = normalizeInventoryData(inv.data);
                         const urls = norm.mediaUrls ? String(norm.mediaUrls).split(',').map(u => u.trim()).filter(Boolean) : [];
-                        const barcode = calculateCodesAndPrices(norm, liveRate, '326').bookBarcode || norm.book_barcode || norm.itemId || 'UNK';
+                        const itemWb = String(norm.workbook || (isCrate826(c) ? '826' : '326')).replace(/^v/i, '');
+                        const barcode = calculateCodesAndPrices(norm, liveRate, itemWb).bookBarcode || norm.book_barcode || norm.itemId || 'UNK';
                         const weight = (parseFloat(norm.weightKg || norm.weight_kg) || 0);
                         res.push({
-                            id, qty, norm, packetIn: parentLabel,
+                            id, qty, norm, raw: inv.data, workbook: itemWb, packetIn: parentLabel,
                             mainImage: getCleanImageUrl(norm.generatedPngUrl || (urls.length > 0 ? urls[0] : null)),
                             barcode,
                             weight,
@@ -492,12 +504,60 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
 
     const handleStartExport = async (cfg: any) => {
         if (packedItems.length === 0) return toast.error(tr("Crate is empty"));
-        const tid = toast.loading(tr("Generating Manifesto PDF..."));
+        const tid = toast.loading(cfg.method === 'crateCatalog' ? tr("Generating Crate Catalog PDF...") : tr("Generating Manifesto PDF..."));
         setIsExporting(true);
+        let openedViewer = false;
         try {
+            // Save edited brute weight & notes without mutating crate date/era
+            const rawBw = cfg.bruteWeight !== undefined ? String(cfg.bruteWeight).trim() : undefined;
+            const parsedBw = rawBw === undefined ? undefined : (rawBw === '' ? null : parseFloat(rawBw));
+            const validBw = parsedBw === undefined || parsedBw === null || (Number.isFinite(parsedBw) && parsedBw >= 0) ? parsedBw : undefined;
+            const nextNotes = cfg.notes !== undefined ? String(cfg.notes).trim() : undefined;
+            const bwChanged = validBw !== undefined && validBw !== (summaryMeta.bruteWeight ?? null);
+            const notesChanged = nextNotes !== undefined && nextNotes !== (crate.description || '').trim();
+            if (bwChanged || notesChanged) {
+                const db = (window as any).onyxDb;
+                await persistCrateMetadata({
+                    crate,
+                    bruteWeight: bwChanged ? validBw : undefined,
+                    description: notesChanged ? nextNotes : undefined,
+                    db,
+                    supabase
+                }).catch(() => {});
+                onRefresh?.();
+            }
+
+            if (cfg.method === 'crateCatalog') {
+                const result = await exportCrateCatalogPdf([crate], allCrates, allInventory, {
+                    title: cfg.title,
+                    shipmentNotes: nextNotes,
+                    branding: cfg.branding,
+                    includeAxoSummary: cfg.includeSummary !== false,
+                    includeManifest: true,
+                    mode: 'blob',
+                    overrides: {
+                        [crate.id]: {
+                            bruteWeight: validBw !== undefined ? validBw : summaryMeta.bruteWeight,
+                            notes: nextNotes ?? crate.description ?? ''
+                        }
+                    },
+                    onProgress: (pct, msg) => {
+                        setExportProgress(pct);
+                        setExportStatus(msg || `Assembling Crate Catalog: ${pct}%`);
+                    }
+                });
+                setExportPdfUrl(prev => {
+                    if (prev) URL.revokeObjectURL(prev);
+                    return result.blobUrl;
+                });
+                openedViewer = true;
+                toast.success(tr("Crate Catalog ready"), { id: tid });
+                return;
+            }
+
             const manifestoItems: ManifestoItem[] = packedItems.map((item, idx) => {
                 const d = normalizeInventoryData(item.norm);
-                const c = calculateCodesAndPrices(d, liveRate, '326');
+                const c = calculateCodesAndPrices(d, liveRate, item.workbook || (idParts.is826 ? '826' : '326'));
                 const vendorPrefix = String(d.vendor_id || d.itemId || '').split('-')[0] || 'UNK';
                 const rawUrls = d.mediaUrls ? String(d.mediaUrls).split(',').map((u: string) => u.trim()).filter(Boolean) : [d.generatedPngUrl];
                 const imageUrls = rawUrls.map(u => getCleanImageUrl(u));
@@ -533,7 +593,7 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
                 exportBruteWeight: cfg.bruteWeight?.trim() || undefined,
                 branding: cfg.branding,
                 excludeImages: !cfg.includeImages,
-                crateColor: (vendors as any)[dynamicId.split('-')[0]]?.color,
+                crateColor: (vendors as any)[idParts.vendors[0] || dynamicId.split('-')[0]]?.color,
                 customTitle: cfg.title
             }, (pct) => {
                 setExportProgress(pct);
@@ -541,41 +601,82 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
             });
             
             toast.success(tr("Manifesto PDF Downloaded"), { id: tid });
-        } catch (e) {
+        } catch (e: any) {
             console.error('Manifesto Export Error:', e);
-            toast.error(tr("Failed to generate PDF"), { id: tid });
+            toast.error(e?.message || tr("Failed to generate PDF"), { id: tid });
         } finally {
             setIsExporting(false);
-            setIsExportProgressOpen(false);
-            setExportProgress(0);
+            if (!openedViewer) {
+                setIsExportProgressOpen(false);
+                setExportProgress(0);
+            }
+        }
+    };
+
+    const commitCrateIndex = async (rawValue: string) => {
+        setIsEditingIndex(false);
+        const trimmed = rawValue.trim();
+        const parsed = trimmed === '' ? null : parseInt(trimmed, 10);
+        if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1 || parsed > 999)) {
+            toast.error(tr("Crate index must be a positive number"));
+            return;
+        }
+        const currentExplicit = parseCrateIndex(crate) ?? null;
+        if (parsed === null && currentExplicit === null) return;
+        if (parsed !== null && parsed === idParts.seqNumber && currentExplicit === parsed) return;
+
+        const tid = toast.loading(tr("Updating crate index..."));
+        try {
+            const db = (window as any).onyxDb;
+            await persistCrateMetadata({
+                crate,
+                crateIndex: parsed,
+                allCrates,
+                allInventory,
+                db,
+                supabase
+            });
+            onRefresh?.();
+            toast.success(parsed === null ? tr("Crate index reset to auto") : tr("Crate index updated"), { id: tid });
+        } catch (err) {
+            toast.error(tr("Failed to update crate index"), { id: tid });
         }
     };
 
     return (
-        <div 
+        <div
+            data-kind={kind}
+            data-era={idParts.is826 ? '826' : 'legacy'}
             onClick={() => {
                 if (selectionMode && onSelect) {
                     onSelect();
                 }
             }}
-            className={`crate-card ui-root liquid-glass group relative transition-all duration-300 w-full flex flex-col p-5 sm:p-6 mb-4 rounded-3xl border border-white/12 bg-[#121617]/90 hover:bg-[#181e20]/95 hover:border-white/25 backdrop-blur-2xl shadow-xl ${selectionMode ? 'cursor-pointer' : ''} ${isSelected ? 'is-selected ring-2 ring-emerald-400/50 z-10' : ''}`}
+            className={`wh-crate-card ui-root group w-full flex flex-col p-4 sm:p-5 mb-3 ${selectionMode ? 'cursor-pointer' : ''} ${isSelected ? 'is-selected z-10' : ''}`}
         >
             {/* Selection Checkbox Overlay */}
             {selectionMode && (
-                <div className={`absolute top-2 right-2 z-20 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-white/20 bg-black/20 group-hover:border-emerald-500/50'}`}>
-                    {isSelected && <Check size={16} strokeWidth={4} />}
+                <div
+                    className="absolute top-3 right-3 z-20 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all"
+                    style={{
+                        background: isSelected ? 'var(--wh-ok-fg)' : 'var(--ui-well)',
+                        borderColor: isSelected ? 'var(--wh-ok-fg)' : 'var(--ui-edge-hi)',
+                        color: isSelected ? '#0b0908' : 'transparent'
+                    }}
+                >
+                    {isSelected && <Check size={15} strokeWidth={3.5} />}
                 </div>
             )}
 
             {/* Main Row */}
-            <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-3 xl:gap-4 relative">
-                {/* Wireframe preview window */}
-                <div className="crate-wire relative w-full xl:w-40 h-32 xl:h-28 shrink-0 flex items-center justify-center overflow-hidden cursor-pointer group/wire" onClick={() => setIsExpanded(!isExpanded)}>
-                    <div className="absolute inset-0 opacity-[0.04]" style={{
-                        backgroundImage: 'linear-gradient(rgba(255,255,255,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.8) 1px, transparent 1px)',
-                        backgroundSize: '20px 20px'
-                    }} />
-                    <div className="scale-110">
+            <div className="flex flex-col xl:flex-row items-stretch xl:items-center gap-4 xl:gap-5 relative">
+                {/* Left: Wireframe preview well */}
+                <div
+                    className="wh-wire-well relative w-full xl:w-44 h-36 xl:h-32 shrink-0 flex items-center justify-center overflow-hidden cursor-pointer select-none"
+                    onClick={(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}
+                    title={crate.status !== 'Empty' ? tr("Click to toggle packed contents") : undefined}
+                >
+                    <div className="scale-105">
                         <WireframeCrate
                             w={crate.width_cm}
                             l={crate.length_cm}
@@ -586,64 +687,153 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
                             fillPct={fillPct}
                         />
                     </div>
-                    <div className="absolute top-0 left-0 flex flex-col gap-1 items-start">
+                    <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
                         <StatusBadge status={crate.status} itemCount={itemCount} />
                         <ContainerTypeBadge crate={crate} />
                         {payStatus && (
-                            <div className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-widest border ${
-                                payStatus === 'Paid' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
-                                payStatus === 'Requested' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
-                                'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                            }`}>
-                                {tr("PAY:")} {payStatus}
-                            </div>
+                            <span
+                                className={`wh-badge ${
+                                    payStatus === 'Paid' ? 'wh-badge--ok' :
+                                    payStatus === 'Requested' ? 'wh-badge--warn' :
+                                    'wh-badge--bad'
+                                }`}
+                            >
+                                {tr("Pay:")} {payStatus}
+                            </span>
                         )}
                     </div>
+                    {crate.status !== 'Empty' && packedItems.length > 0 && (
+                        <div
+                            className="absolute bottom-1.5 right-2 flex items-center gap-1 text-[10px] font-semibold"
+                            style={{ color: 'var(--ui-dim)' }}
+                        >
+                            <span>{isExpanded ? tr("Hide") : `${packedItems.length} ${tr("SKUs")}`}</span>
+                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </div>
+                    )}
                 </div>
 
-                {/* Info & Stats */}
-                <div className="flex-1 min-w-0 flex flex-col xl:flex-row items-stretch xl:items-center gap-6 xl:gap-12">
-                    {/* Crate ID — barcode for packed crates, text for empty */}
-                    <div className="min-w-0 xl:min-w-[160px] flex flex-row xl:flex-col items-center xl:items-start justify-between xl:justify-start gap-2">
-                        <div className="flex items-center gap-6">
+                {/* Center: Identity, Dimensions, Notes & Telemetry */}
+                <div className="flex-1 min-w-0 flex flex-col gap-3">
+                    {/* Top identity & dimensions row */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                             {crate.status !== 'Empty' ? (
-                                <div className="mb-0 xl:mb-0 flex items-center shrink-0">
-                                    <div className="flex items-center">
-                                        {(() => {
-                                            const { date, vendors: vList, sequence } = getDynamicCrateIdComponents(crate, allCrates, allInventory);
-                                            return (
-                                                <>
-                                                    {date && (
-                                                        <div className="bg-white/10 px-2 py-1">
-                                                            <span className="text-[16px] font-black text-white tracking-[0.1em] leading-none block">{date}</span>
-                                                        </div>
-                                                    )}
-                                                    {vList.map((v, idx) => (
-                                                        <div 
-                                                            key={v} 
-                                                            className="px-2 py-1"
-                                                            style={{ backgroundColor: vendors[v as keyof typeof vendors]?.color || '#555' }}
-                                                        >
-                                                            <span className="text-[16px] font-black tracking-[0.1em] leading-none block text-black">{v}</span>
-                                                        </div>
-                                                    ))}
-                                                    {sequence && (
-                                                        <div className="px-3 py-1 bg-white/5">
-                                                            <span className="text-[16px] font-black tracking-[0.1em] leading-none block text-white/90">{sequence}</span>
-                                                        </div>
-                                                    )}
-                                                </>
-                                            );
-                                        })()}
-                                    </div>
+                                <div className="wh-id-strip shrink-0">
+                                    {idParts.date && (
+                                        <span className="wh-id-date">{idParts.date}</span>
+                                    )}
+                                    {idParts.vendors.map((v) => {
+                                        const bg = vendors[v as keyof typeof vendors]?.color || '#555555';
+                                        return (
+                                            <span
+                                                key={v}
+                                                className="wh-id-vendor"
+                                                style={{ backgroundColor: bg, color: contrastInk(bg) }}
+                                            >
+                                                {v}
+                                            </span>
+                                        );
+                                    })}
+                                    {idParts.seqNumber > 0 && (
+                                        isEditingIndex ? (
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={999}
+                                                autoFocus
+                                                value={indexDraft}
+                                                onClick={(e) => e.stopPropagation()}
+                                                onChange={(e) => setIndexDraft(e.target.value)}
+                                                onFocus={(e) => e.target.select()}
+                                                onBlur={() => commitCrateIndex(indexDraft)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        e.currentTarget.blur();
+                                                    } else if (e.key === 'Escape') {
+                                                        e.preventDefault();
+                                                        setIsEditingIndex(false);
+                                                    }
+                                                }}
+                                                className="wh-id-seq-input"
+                                                aria-label={tr("Crate Index")}
+                                            />
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setIndexDraft(String(idParts.seqNumber));
+                                                    setIsEditingIndex(true);
+                                                }}
+                                                className={`wh-id-seq-btn ${idParts.isCustomIndex ? 'is-custom' : ''}`}
+                                                title={idParts.isCustomIndex
+                                                    ? tr("Custom index active — click to edit or clear for auto")
+                                                    : tr("Click to reassign crate index")}
+                                            >
+                                                <span>{idParts.seqNumber}</span>
+                                                <Pencil size={10} className="opacity-50" />
+                                            </button>
+                                        )
+                                    )}
+                                    {idParts.is826 ? (
+                                        <span className="wh-id-era--826">-826</span>
+                                    ) : (
+                                        <span className="wh-id-era--legacy">Pre-826</span>
+                                    )}
                                 </div>
                             ) : (
-                                <p className="text-[11px] font-mono font-black tracking-[0.3em] text-white/40 uppercase">
+                                <span
+                                    className="px-2.5 py-1 rounded-lg text-[12px] font-bold uppercase tracking-wider"
+                                    style={{
+                                        fontFamily: 'var(--ui-font-mono)',
+                                        background: 'var(--ui-well)',
+                                        border: '1px solid var(--ui-edge)',
+                                        color: 'var(--ui-dim)'
+                                    }}
+                                >
                                     {crate.id?.slice(0, 8).toUpperCase()}
-                                </p>
+                                </span>
+                            )}
+
+                            <h3
+                                className="text-[18px] font-extrabold tracking-tight leading-none tabular-nums"
+                                style={{ color: 'var(--ui-ink)' }}
+                            >
+                                {crate.width_cm}<span className="mx-0.5" style={{ color: 'var(--ui-faint)' }}>×</span>{crate.length_cm}<span className="mx-0.5" style={{ color: 'var(--ui-faint)' }}>×</span>{crate.height_cm}
+                                <span className="text-[11px] font-semibold ml-1" style={{ color: 'var(--ui-dim)' }}>cm</span>
+                            </h3>
+
+                            {packedDateLabel && (
+                                <span className="text-[11px] font-medium" style={{ color: 'var(--ui-dim)' }}>
+                                    · {packedDateLabel}
+                                </span>
+                            )}
+
+                            {crate.groupedCount && crate.groupedCount > 1 && (
+                                <span className="wh-badge wh-badge--info">
+                                    {crate.groupedCount} {tr("units available")}
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            {crate.parent_id && (
+                                <span className="wh-badge wh-badge--info">
+                                    <Package size={11} />
+                                    <span>
+                                        {tr("Inside:")} {(() => {
+                                            const p = allCrates.find(pc => pc.id === crate.parent_id);
+                                            if (!p) return tr("Parent");
+                                            return generateDynamicCrateId(p, allCrates, allInventory);
+                                        })()}
+                                    </span>
+                                </span>
                             )}
 
                             <button
+                                type="button"
                                 onClick={async (e) => {
                                     e.stopPropagation();
                                     if (isPackedView) {
@@ -663,368 +853,465 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
                                         onPack(crate);
                                     }
                                 }}
-                                className={`p-2 transition-all duration-300 cursor-pointer hover:scale-125 ${
-                                    isDeployedView
-                                        ? 'text-blue-400 hover:text-blue-300'
-                                        : isPackedView
-                                        ? 'text-amber-400 hover:text-amber-300'
-                                        : 'text-white/40 hover:text-white'
-                                }`}
-                                title={isDeployedView ? 'Return to Packing' : isPackedView ? 'Mark as Partial' : 'Pack Items'}
+                                className="wh-icon-key"
+                                title={isDeployedView ? tr('Return to Packing') : isPackedView ? tr('Mark as Partial') : tr('Pack Items')}
+                                aria-label={isDeployedView ? tr('Return to Packing') : isPackedView ? tr('Mark as Partial') : tr('Pack Items')}
                             >
                                 {isDeployedView || isPackedView ? (
-                                    <RotateCcw size={18} />
+                                    <RotateCcw size={15} />
                                 ) : (
-                                    <ArrowRight size={18} />
+                                    <ArrowRight size={15} />
                                 )}
                             </button>
                         </div>
-                        <div className="flex flex-col items-end xl:items-start text-right xl:text-left">
-                            <h3 className="crate-dims text-[19px] font-black uppercase tracking-tighter leading-none tabular-nums">
-                                {crate.width_cm}<span className="text-white/40 mx-0.5">×</span>{crate.length_cm}<span className="text-white/40 mx-0.5">×</span>{crate.height_cm}
-                                <span className="text-[10px] text-white/40 font-black ml-1.5 tracking-widest">CM</span>
-                            </h3>
-                            {crate.groupedCount && crate.groupedCount > 1 && (
-                                <p className="text-[10px] font-black text-(--main-color) mt-2 uppercase tracking-[0.2em]">
-                                    {crate.groupedCount} {tr("UNITS AVAILABLE")}
-                                </p>
-                            )}
+                    </div>
 
-                            {crate.parent_id && (
-                                <div className="flex items-center gap-1.5 mt-2 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-lg self-end xl:self-start">
-                                    <Package size={11} className="text-blue-400" />
-                                    <span className="text-[9px] font-black text-blue-400 uppercase tracking-[0.2em]">
-                                        {tr("Packed Inside:")} {(() => {
-                                            const p = allCrates.find(pc => pc.id === crate.parent_id);
-                                            if (!p) return tr("Parent Unit");
-                                            const { date, vendors: vList, sequence } = getDynamicCrateIdComponents(p, allCrates, allInventory);
-                                            return `${date}${vList.join('')}${sequence}`;
-                                        })()}
-                                    </span>
-                                </div>
-                            )}
-
-                            {/* Repositioned Description / Summary */}
-                            <div className="mt-4 hidden lg:block max-w-[280px]">
-                                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-white/40 mb-1.5">{tr("Contents / Notes")}</p>
-                                <div className="flex flex-col gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <input 
-                                            type="number" 
-                                            placeholder={tr("BRUTE KG")} 
-                                            defaultValue={crate.brute_weight_kg || ''}
-                                            onBlur={async (e) => {
-                                                const val = parseFloat(e.target.value);
-                                                if (isNaN(val)) return;
-                                                const tid = toast.loading(tr("Saving weight..."));
-                                                try {
-                                                    const db = (window as any).onyxDb;
-                                                    if (db) {
-                                                        const lDoc = await db.logistics.findOne({ selector: { id: crate.id } }).exec();
-                                                        if (lDoc) await lDoc.patch({ brute_weight_kg: val, updated_at: new Date().toISOString() });
-                                                    }
-                                                    // Also persist in contents_summary so it survives Supabase syncs
-                                                    const summary = crate.contents_summary || '';
-                                                    const cleaned = summary.replace(/\[BW:\d+\.?\d*\]/g, '').trim();
-                                                    const newSummary = `${cleaned} [BW:${val}]`.trim();
-                                                    await supabase.from('logistics').update({ contents_summary: newSummary, updated_at: new Date().toISOString() }).eq('id', crate.id);
-                                                    toast.success(tr("Weight recorded"), { id: tid });
-                                                } catch (err) {
-                                                    toast.error(tr("Failed to save"), { id: tid });
-                                                }
-                                            }}
-                                            className="w-20 bg-white/5 border border-white/10 px-2 py-1 text-[10px] font-mono text-(--main-color) focus:outline-none focus:border-(--main-color)/50 transition"
-                                        />
-                                        <span className="text-[8px] font-black text-white/20 uppercase tracking-widest">{tr("BRUTE WEIGHT")}</span>
-                                    </div>
-                                    {crate.contents_summary ? (
-                                        <p className="text-[11px] text-white/80 font-medium italic line-clamp-2 leading-relaxed">{crate.contents_summary}</p>
-                                    ) : crate.description ? (
-                                        <p className="text-[11px] text-white/60 line-clamp-2 font-mono italic leading-relaxed">{crate.description}</p>
-                                    ) : (
-                                        <p className="text-[11px] text-white/20 italic">{tr("No notes provided")}</p>
-                                    )}
-                                </div>
+                    {/* Telemetry Tiles + CNC Strip */}
+                    <div className="wh-metrics-strip">
+                        <div className="wh-metric-tile">
+                            <span className="wh-metric-label">{tr("Volume")}</span>
+                            <span className="wh-metric-value">
+                                {vol}<span className="wh-metric-unit">m³</span>
+                            </span>
+                        </div>
+                        <div className="wh-metric-tile">
+                            <span className="wh-metric-label">{tr("Net Weight")}</span>
+                            <span className="wh-metric-value" style={{ color: netWeight > 0 ? 'var(--ui-accent-text)' : 'var(--ui-ink)' }}>
+                                {netWeight > 0 ? netWeight.toFixed(1) : '—'}<span className="wh-metric-unit">kg</span>
+                            </span>
+                        </div>
+                        <div className="wh-metric-tile">
+                            <span className="wh-metric-label">{tr("Utilization")}</span>
+                            <span
+                                className="wh-metric-value"
+                                style={{ color: fillPct > 90 ? 'var(--wh-bad-fg)' : fillPct > 70 ? 'var(--wh-warn-fg)' : 'var(--wh-ok-fg)' }}
+                            >
+                                {fillPct.toFixed(1)}<span className="wh-metric-unit">%</span>
+                            </span>
+                            <div className="wh-util-track">
+                                <div
+                                    className="h-full"
+                                    style={{
+                                        width: `${Math.min(100, Math.round(fillPct))}%`,
+                                        background: fillPct > 90 ? 'var(--wh-bad-fg)' : fillPct > 70 ? 'var(--wh-warn-fg)' : 'var(--wh-ok-fg)'
+                                    }}
+                                />
                             </div>
                         </div>
+                        <div className="wh-metric-tile">
+                            <span className="wh-metric-label">{nestedCount > 0 ? tr("Inventory / Nested") : tr("Inventory")}</span>
+                            <span className="wh-metric-value">
+                                {itemCount}<span className="wh-metric-unit">{tr("items")}</span>
+                                {nestedCount > 0 && (
+                                    <span className="wh-metric-unit">· {nestedCount} {tr("boxes")}</span>
+                                )}
+                            </span>
+                        </div>
                     </div>
 
-                    {/* Stats */}
-                    {/* Stat tiles. Each figure sits in its own pressed well so the
-                        row reads as a set of readouts rather than loose text, and the
-                        grid reflows 2 -> 4 -> 2 -> 4 across breakpoints so the block
-                        stays dense whether it is stacked under the crate or beside it. */}
-                    <div className="crate-stats grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4 gap-1.5 w-full xl:w-auto xl:min-w-[236px] mt-2 xl:mt-0">
-                        <div className="crate-stat">
-                            <p className="crate-stat__label">{tr("Volume")}</p>
-                            <p className="crate-stat__value">{vol}<span className="crate-stat__unit">M³</span></p>
+                    {/* Inline Brute Weight + Notes + Laser Telemetry */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
+                            <label className="flex items-center gap-1.5 text-[11px] font-semibold shrink-0" style={{ color: 'var(--ui-dim)' }} onClick={(e) => e.stopPropagation()}>
+                                <span>{tr("Brute kg")}</span>
+                                <input
+                                    type="number"
+                                    step="0.1"
+                                    placeholder="—"
+                                    value={bruteInput}
+                                    onChange={(e) => setBruteInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            e.currentTarget.blur();
+                                        }
+                                    }}
+                                    onBlur={async () => {
+                                        const raw = bruteInput.trim();
+                                        const val = raw === '' ? null : parseFloat(raw);
+                                        if (val !== null && (isNaN(val) || val < 0)) {
+                                            setBruteInput(summaryMeta.bruteWeight !== undefined ? String(summaryMeta.bruteWeight) : '');
+                                            return;
+                                        }
+                                        const prev = summaryMeta.bruteWeight ?? null;
+                                        if (val === prev) return;
+                                        const tid = toast.loading(tr("Saving weight..."));
+                                        try {
+                                            const db = (window as any).onyxDb;
+                                            await persistCrateMetadata({
+                                                crate,
+                                                bruteWeight: val,
+                                                db,
+                                                supabase
+                                            });
+                                            onRefresh?.();
+                                            toast.success(tr("Weight recorded"), { id: tid });
+                                        } catch (err) {
+                                            toast.error(tr("Failed to save"), { id: tid });
+                                        }
+                                    }}
+                                    className="wh-brute-input"
+                                />
+                            </label>
+                            <input
+                                type="text"
+                                placeholder={tr("Add crate notes...")}
+                                value={notesInput}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => setNotesInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        e.currentTarget.blur();
+                                    }
+                                }}
+                                onBlur={async () => {
+                                    const nextDesc = notesInput.trim();
+                                    const prevDesc = (crate.description || '').trim();
+                                    if (nextDesc === prevDesc) return;
+                                    const tid = toast.loading(tr("Saving notes..."));
+                                    try {
+                                        const db = (window as any).onyxDb;
+                                        await persistCrateMetadata({
+                                            crate,
+                                            description: nextDesc,
+                                            db,
+                                            supabase
+                                        });
+                                        onRefresh?.();
+                                        toast.success(tr("Notes saved"), { id: tid });
+                                    } catch (err) {
+                                        toast.error(tr("Failed to save notes"), { id: tid });
+                                    }
+                                }}
+                                className="wh-notes-input"
+                                aria-label={tr("Crate notes")}
+                            />
+                            {summaryMeta.cleanSummary && (
+                                <span className="text-[11px] truncate max-w-[240px]" style={{ color: 'var(--ui-dim)' }} title={summaryMeta.cleanSummary}>
+                                    {summaryMeta.cleanSummary}
+                                </span>
+                            )}
                         </div>
-                        <div className="crate-stat">
-                            <p className="crate-stat__label">{tr("Net Weight")}</p>
-                            <p className="crate-stat__value text-(--main-color)">
-                                {netWeight > 0 ? netWeight.toFixed(1) : '—'}<span className="crate-stat__unit">KG</span>
-                            </p>
-                        </div>
-                        <div className="crate-stat">
-                            <p className="crate-stat__label">{tr("Utilization")}</p>
-                            <p className={`crate-stat__value ${fillPct > 90 ? 'text-rose-400' : fillPct > 70 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                                {fillPct.toFixed(1)}<span className="crate-stat__unit">%</span>
-                            </p>
-                        </div>
-                        <div className="crate-stat">
-                            <p className="crate-stat__label">{tr("Inventory")}</p>
-                            <p className="crate-stat__value">{itemCount}<span className="crate-stat__unit">{tr("ITEMS")}</span></p>
-                        </div>
-                        {nestedCount > 0 && (
-                            <div className="crate-stat">
-                                <p className="crate-stat__label text-(--main-color)">{tr("Nested")}</p>
-                                <p className="crate-stat__value">{nestedCount}<span className="crate-stat__unit">{tr("BOXES")}</span></p>
-                            </div>
-                        )}
-                    </div>
 
-                    {/* Boxes.py CNC Fabrication Telemetry Pill */}
-                    <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[10px] font-mono shadow-sm mt-2 w-fit">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                        <span className="font-semibold text-white/80">Baltic Birch 6mm</span>
-                        <span className="text-white/20">•</span>
-                        <span className="font-bold">{Math.round(telemetry.nestingEfficiencyPct)}% {tr("Nesting")}</span>
-                        <span className="text-white/20">•</span>
-                        <span>0.10mm {tr("Kerf")}</span>
-                        <span className="text-white/20">•</span>
-                        <span>{(telemetry.totalPerimeterMm / 1000).toFixed(1)}m {tr("Cut")}</span>
-                        <span className="text-white/20">•</span>
-                        <span>{Math.floor(telemetry.estCutTimeSec / 60)}m {telemetry.estCutTimeSec % 60}s</span>
+                        <div className="wh-cnc-strip">
+                            <span className="font-semibold" style={{ color: 'var(--ui-ink)' }}>Baltic Birch 6mm</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{Math.round(telemetry.nestingEfficiencyPct)}% {tr("Nesting")}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>0.10mm {tr("Kerf")}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{(telemetry.totalPerimeterMm / 1000).toFixed(1)}m {tr("Cut")}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{Math.floor(telemetry.estCutTimeSec / 60)}m {telemetry.estCutTimeSec % 60}s</span>
+                        </div>
                     </div>
-
                 </div>
 
-                {/* Actions */}
-                <div className="flex flex-row xl:flex-col gap-1.5 shrink-0 items-center justify-center w-full xl:w-auto mt-1 xl:mt-0">
+                {/* Right: Utility Icon Keys */}
+                <div className="flex flex-row xl:flex-col gap-1.5 shrink-0 items-center justify-end xl:justify-center">
                     {crate.status !== 'Empty' && (
-                        <div className="flex gap-2">
+                        <>
                             <button
-                                onClick={() => setIsExportProgressOpen(true)}
-                                className={`tool-btn crate-key flex items-center justify-center w-9 h-9 rounded-lg transition-all cursor-pointer hover:text-emerald-500 ${isExporting ? 'opacity-50 pointer-events-none' : ''}`}
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setIsExportProgressOpen(true); }}
+                                className={`wh-icon-key ${isExporting ? 'opacity-50 pointer-events-none' : ''}`}
                                 title={tr("Export Manifesto")}
+                                aria-label={tr("Export Manifesto")}
                             >
-                                <Download size={16} />
+                                <Download size={15} />
                             </button>
-                            
-                            <ExportWizard 
+
+                            <ExportWizard
                                 isOpen={isExportProgressOpen}
-                                onClose={() => { setIsExportProgressOpen(false); setExportProgress(0); }}
+                                onClose={() => {
+                                    setExportPdfUrl(prev => {
+                                        if (prev) URL.revokeObjectURL(prev);
+                                        return null;
+                                    });
+                                    setIsExportProgressOpen(false);
+                                    setExportProgress(0);
+                                }}
                                 onStart={handleStartExport}
                                 progress={exportProgress}
                                 status={exportStatus}
                                 moduleName={crate.type === 'pallet' ? 'Pallet' : (crate.type === 'cardboard' || (crate.width_cm == 38 && crate.length_cm == 41 && crate.height_cm == 38)) ? 'Box' : 'Crate'}
                                 showBruteWeight={true}
-                                initialBruteWeight={crate.brute_weight_kg ? String(crate.brute_weight_kg) : ''}
+                                initialBruteWeight={summaryMeta.bruteWeight !== undefined ? String(summaryMeta.bruteWeight) : ''}
+                                initialNotes={crate.description || ''}
+                                defaultMethod="crateCatalog"
+                                pdfBlobUrl={exportPdfUrl}
                             />
-                        </div>
+
+                            <CrateCatalogModal
+                                isOpen={isCatalogModalOpen}
+                                crates={[crate]}
+                                allCrates={allCrates}
+                                allInventory={allInventory}
+                                onClose={() => setIsCatalogModalOpen(false)}
+                                onSaved={onRefresh}
+                            />
+                        </>
                     )}
-                    
+
                     {isPackedView && (crate.type === 'cardboard' || (crate.width_cm == 38 && crate.length_cm == 41 && crate.height_cm == 38)) && !crate.parent_id && (
                         <button
+                            type="button"
                             onClick={(e) => { e.stopPropagation(); onNest(crate); }}
-                            className="tool-btn crate-key flex items-center justify-center w-9 h-9 rounded-lg transition-all cursor-pointer hover:text-blue-400"
+                            className="wh-icon-key"
                             title={tr("Nest this Box")}
+                            aria-label={tr("Nest this Box")}
                         >
-                            <Plus size={16} />
+                            <Plus size={15} />
                         </button>
                     )}
 
                     <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); onEdit(crate); }}
-                        className="tool-btn crate-key flex items-center justify-center w-9 h-9 rounded-lg transition-all cursor-pointer hover:text-(--text-color)"
+                        className="wh-icon-key"
                         title={tr("Edit Crate Details")}
+                        aria-label={tr("Edit Crate Details")}
                     >
-                        <Pencil size={22} />
+                        <Pencil size={15} />
                     </button>
 
                     <button
+                        type="button"
                         onClick={(e) => { e.stopPropagation(); onDelete(crate); }}
-                        className="tool-btn crate-key flex items-center justify-center w-9 h-9 rounded-lg transition-all cursor-pointer hover:text-rose-500"
+                        className="wh-icon-key wh-icon-key--danger"
                         title={tr("Delete Crate")}
+                        aria-label={tr("Delete Crate")}
                     >
-                        <Trash2 size={22} />
+                        <Trash2 size={15} />
                     </button>
                 </div>
             </div>
 
-            {/* Quick Action Pills: Studio, SVG, LightBurn, Print, Pack */}
-            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-white/10 w-full">
-                {/* 1. Open 3D/2D Studio */}
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        setTargetCrateId(crate.id);
-                        setIsPackingManagerOpen(true);
-                    }}
-                    className="min-h-[44px] sm:min-h-[32px] px-4 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 hover:border-cyan-400/60 text-cyan-200 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-sm cursor-pointer"
-                    title={tr("Open in 3D Isometric / 2D Laser Stencil Studio")}
-                >
-                    <span>🚀</span>
-                    <span>{tr("3D/2D Studio")}</span>
-                </button>
-
-                {/* 2. Download SVG Stencil */}
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        const w = crate.width_cm || 60;
-                        const l = crate.length_cm || 60;
-                        const h = crate.height_cm || 60;
-                        const svg = generateProceduralCrateSvg(
-                            { widthCm: w, lengthCm: l, heightCm: h, thicknessMm: 6, burnMm: 0.1 },
-                            packedSpecs
-                        );
-                        const cName = dynamicId || crate.id.slice(0, 8);
-                        downloadLaserCutfileSvg(`crate_${cName}_laser_stencil.svg`, svg);
-                        toast.success(tr("Laser Stencil SVG downloaded"), { icon: '📐' });
-                    }}
-                    className="min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/25 hover:border-amber-400/50 text-amber-300 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                    title={tr("Download 2D Laser Cutfile Stencil (.svg)")}
-                >
-                    <Download size={13} className="text-amber-400" />
-                    <span>{tr("SVG Stencil")}</span>
-                </button>
-
-                {/* 3. Download LightBurn (.lbrn2) */}
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        const w = crate.width_cm || 60;
-                        const l = crate.length_cm || 60;
-                        const h = crate.height_cm || 60;
-                        const svg = generateProceduralCrateSvg(
-                            { widthCm: w, lengthCm: l, heightCm: h, thicknessMm: 6, burnMm: 0.1 },
-                            packedSpecs
-                        );
-                        const lbrn = generateLightBurnProjectXml(svg, {
-                            cutSpeed: 20,
-                            cutPower: 85,
-                            materialThickness: 6
-                        });
-                        const cName = dynamicId || crate.id.slice(0, 8);
-                        downloadLightBurnProject(`crate_${cName}_lightburn.lbrn2`, lbrn);
-                        toast.success(tr("LightBurn project downloaded"), { icon: '⚡' });
-                    }}
-                    className="min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 hover:border-rose-400/50 text-rose-300 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                    title={tr("Download LightBurn Fabrication Project (.lbrn2)")}
-                >
-                    <Download size={13} className="text-rose-400" />
-                    <span>{tr("LightBurn .lbrn2")}</span>
-                </button>
-
-                {/* 4. Pack Items Into This Container / Re-open */}
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onPack(crate);
-                    }}
-                    className="min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 hover:border-emerald-400/60 text-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 shadow-sm cursor-pointer"
-                    title={crate.status === 'Packed' ? tr("Re-open Container to Pack More Items") : tr("Pack Items Into This Container")}
-                >
-                    <Package size={13} className="text-emerald-400" />
-                    <span>{crate.status === 'Packed' ? tr("Re-open to Pack") : tr("Pack Items Into This Container")}</span>
-                </button>
-
-                {/* 5. Print Labels / Manifesto */}
-                {crate.status !== 'Empty' && (
+            {/* Bottom Action Bar (1 Primary + Calm Monochrome Secondary Pills) */}
+            <div className="wh-action-bar">
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Primary action */}
                     <button
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
-                            setIsExportProgressOpen(true);
+                            setTargetCrateId(crate.id);
+                            setIsPackingManagerOpen(true);
                         }}
-                        className="min-h-[44px] sm:min-h-[32px] px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 hover:border-white/30 text-white/80 text-xs font-medium flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                        title={tr("Print Labels & Manifesto")}
+                        className="wh-btn-primary"
+                        title={tr("Open in 3D Isometric / 2D Laser Stencil Studio")}
                     >
-                        <Printer size={13} className="text-white/60" />
-                        <span>{tr("Print Labels")}</span>
+                        <Cuboid size={14} />
+                        <span>{tr("3D/2D Studio")}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            const w = crate.width_cm || 60;
+                            const l = crate.length_cm || 60;
+                            const h = crate.height_cm || 60;
+                            const svg = generateProceduralCrateSvg(
+                                { widthCm: w, lengthCm: l, heightCm: h, thicknessMm: 6, burnMm: 0.1 },
+                                packedSpecs
+                            );
+                            const safeName = getSafeCrateFilename(crate, allCrates, allInventory);
+                            downloadLaserCutfileSvg(`crate_${safeName}_laser_stencil.svg`, svg);
+                            toast.success(tr("Laser Stencil SVG downloaded"));
+                        }}
+                        className="wh-btn-secondary"
+                        title={tr("Download 2D Laser Cutfile Stencil (.svg)")}
+                    >
+                        <Scissors size={13} />
+                        <span>{tr("SVG Stencil")}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            const w = crate.width_cm || 60;
+                            const l = crate.length_cm || 60;
+                            const h = crate.height_cm || 60;
+                            const svg = generateProceduralCrateSvg(
+                                { widthCm: w, lengthCm: l, heightCm: h, thicknessMm: 6, burnMm: 0.1 },
+                                packedSpecs
+                            );
+                            const lbrn = generateLightBurnProjectXml(svg, {
+                                cutSpeed: 20,
+                                cutPower: 85,
+                                materialThickness: 6
+                            });
+                            const safeName = getSafeCrateFilename(crate, allCrates, allInventory);
+                            downloadLightBurnProject(`crate_${safeName}_lightburn.lbrn2`, lbrn);
+                            toast.success(tr("LightBurn project downloaded"));
+                        }}
+                        className="wh-btn-secondary"
+                        title={tr("Download LightBurn Fabrication Project (.lbrn2)")}
+                    >
+                        <Download size={13} />
+                        <span>{tr("LightBurn .lbrn2")}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onPack(crate);
+                        }}
+                        className="wh-btn-secondary"
+                        title={crate.status === 'Packed' ? tr("Re-open Container to Pack More Items") : tr("Pack Items Into This Container")}
+                    >
+                        <Package size={13} />
+                        <span>{crate.status === 'Packed' ? tr("Re-open to Pack") : tr("Pack Items")}</span>
+                    </button>
+
+                    {crate.status !== 'Empty' && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setIsCatalogModalOpen(true);
+                                }}
+                                className="wh-btn-secondary"
+                                title={tr("Printable Crate Catalog with Axo Summary, PNG Cutouts & Saved Weight/Notes (No Financial Data)")}
+                            >
+                                <BookOpen size={13} />
+                                <span>{tr("Crate Catalog")}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setIsExportProgressOpen(true);
+                                }}
+                                className="wh-btn-secondary"
+                                title={tr("Print Labels & Manifesto")}
+                            >
+                                <Printer size={13} />
+                                <span>{tr("Print Labels")}</span>
+                            </button>
+                        </>
+                    )}
+                </div>
+
+                {crate.status !== 'Empty' && packedItems.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setIsExpanded(!isExpanded);
+                        }}
+                        className="wh-btn-secondary"
+                    >
+                        <span>{isExpanded ? tr("Hide Contents") : `${tr("Contents")} (${packedItems.length})`}</span>
+                        {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                     </button>
                 )}
             </div>
 
             {/* Expandable Packed Contents List */}
             {isExpanded && crate.status !== 'Empty' && packedItems.length > 0 && (
-                <div className="border-t border-white/5 bg-black/20 p-6 max-h-[500px] overflow-y-auto custom-scrollbar animate-in slide-in-from-top-2 duration-300">
-                    <p className="text-[11px] font-black uppercase tracking-[0.3em] text-white/40 mb-6 px-1">{dynamicId} {tr("— Packing List")}</p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="wh-contents-drawer max-h-[460px] overflow-y-auto custom-scrollbar">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                        <p className="text-[12px] font-bold" style={{ color: 'var(--ui-ink)' }}>
+                            {dynamicId} {tr("— Packing List")}
+                        </p>
+                        <span className="text-[11px] font-semibold tabular-nums" style={{ color: 'var(--ui-dim)' }}>
+                            {packedItems.length} {tr("items")}
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         {packedItems.map((item, idx) => {
                             const dims = [item.norm.lengthCm, item.norm.widthCm, item.norm.heightCm].filter(v => v && v > 0);
-                            const dimsStr = dims.length === 3 ? `${dims[0]}x${dims[1]}x${dims[2]} CM` : '';
-                            const vId = (item.norm.vendor_id || item.norm.itemId || '').split('-')[0].toUpperCase();
-                            const vColor = (vendors as any)[vId]?.color || '#555';
-                            
+                            const dimsStr = dims.length === 3 ? `${dims[0]}×${dims[1]}×${dims[2]} cm` : '';
+
                             return (
-                            <div key={`${item.id}-${idx}`} className="flex items-center gap-4 bg-white/5 border border-white/10 rounded-2xl p-3 hover:bg-white/8 hover:border-white/20 transition-all duration-300 relative group/item">
-                                <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-black/50 border border-white/10">
-                                    {item.mainImage ? <img src={item.mainImage} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-white/5" />}
-                                </div>
-                                <div className="flex-1 min-w-0 flex flex-col gap-1">
-                                    <p className="text-[14px] font-black text-white truncate uppercase tracking-tight">{item.norm.shape || ''} {item.norm.shortDescription || item.norm.description || ''}</p>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <div className="px-1.5 py-0.5 rounded text-[9px] font-black tracking-widest uppercase" style={{ backgroundColor: vColor, color: '#000' }}>
-                                            {vId || tr("UNK")}
-                                        </div>
-                                        <p className="text-[10px] font-mono text-white/40 uppercase tracking-[0.1em]">{item.barcode}</p>
-                                        <p className="text-[10px] font-black text-white/60 uppercase tracking-widest">{[item.norm.color, item.norm.material].filter(Boolean).join(' ')}</p>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        {dimsStr && <p className="text-[10px] font-mono text-white/50">{dimsStr}</p>}
-                                        {item.weight > 0 && (
-                                            <p className="text-[10px] font-black text-(--main-color) uppercase tracking-tighter bg-(--main-color)/10 px-1.5 py-0.5 rounded">
-                                                {item.weight.toFixed(1)} KG
-                                            </p>
+                                <div key={`${item.id}-${idx}`} className="wh-content-item group/item relative">
+                                    <div
+                                        className="w-14 h-14 rounded-lg overflow-hidden shrink-0 flex items-center justify-center"
+                                        style={{ background: 'var(--ui-well)', border: '1px solid var(--ui-edge)' }}
+                                    >
+                                        {item.mainImage ? (
+                                            <img src={item.mainImage} alt={item.norm.shape || ''} className="w-full h-full object-cover" />
+                                        ) : (
+                                            <Box size={18} style={{ color: 'var(--ui-faint)' }} />
                                         )}
                                     </div>
-                                </div>
-                                <div className="flex flex-col items-end gap-2 shrink-0">
-                                    <div className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-[13px] font-black font-mono text-(--main-color)">
-                                        x{item.qty}
+                                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                                        <p className="text-[13px] font-bold truncate" style={{ color: 'var(--ui-ink)' }}>
+                                            {item.norm.shape || ''} {item.norm.shortDescription || item.norm.description || ''}
+                                        </p>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <ItemTag item={item.raw || item.norm} workbook={item.workbook} size="md" />
+                                            {[item.norm.color, item.norm.material].filter(Boolean).length > 0 && (
+                                                <span className="text-[11px] truncate" style={{ color: 'var(--ui-dim)' }}>
+                                                    {[item.norm.color, item.norm.material].filter(Boolean).join(' · ')}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-2 text-[11px] tabular-nums" style={{ color: 'var(--ui-dim)' }}>
+                                            {dimsStr && <span>{dimsStr}</span>}
+                                            {item.weight > 0 && <span>· {item.weight.toFixed(1)} kg</span>}
+                                        </div>
                                     </div>
-                                    <button 
-                                        onClick={async (e) => {
-                                            e.stopPropagation();
-                                            if (!window.confirm(tr("Remove item from this unit?"))) return;
-                                            const tid = toast.loading(tr("Removing item..."));
-                                            try {
-                                                const db = (window as any).onyxDb;
-                                                const invTbl = item.source === 'production' ? 'production' : 'inventory';
-                                                
-                                                await unpackItems([item.id], invTbl);
-                                                
-                                                let newIds = '';
-                                                if (crate.inventory_ids) {
-                                                    const entries = crate.inventory_ids.split(',').filter(Boolean);
-                                                    const updatedEntries = entries.filter(entry => !entry.startsWith(`${item.id}:`));
-                                                    newIds = updatedEntries.join(',');
+                                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                                        <span
+                                            className="px-2 py-0.5 rounded-md text-[12px] font-bold tabular-nums"
+                                            style={{
+                                                background: 'var(--ui-well)',
+                                                border: '1px solid var(--ui-edge)',
+                                                color: 'var(--ui-ink)'
+                                            }}
+                                        >
+                                            ×{item.qty}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={async (e) => {
+                                                e.stopPropagation();
+                                                if (!window.confirm(tr("Remove item from this unit?"))) return;
+                                                const tid = toast.loading(tr("Removing item..."));
+                                                try {
+                                                    const db = (window as any).onyxDb;
+                                                    const invTbl = item.source === 'production' ? 'production' : 'inventory';
+
+                                                    await unpackItems([item.id], invTbl);
+
+                                                    let newIds = '';
+                                                    if (crate.inventory_ids) {
+                                                        const entries = crate.inventory_ids.split(',').filter(Boolean);
+                                                        const updatedEntries = entries.filter(entry => !entry.startsWith(`${item.id}:`));
+                                                        newIds = updatedEntries.join(',');
+                                                    }
+
+                                                    if (db) {
+                                                        const lDoc = await db.logistics.findOne({ selector: { id: crate.id } }).exec();
+                                                        if (lDoc) await lDoc.patch({ inventory_ids: newIds, updated_at: new Date().toISOString() });
+                                                    }
+                                                    await supabase.from('logistics').update({ inventory_ids: newIds, updated_at: new Date().toISOString() }).eq('id', crate.id);
+
+                                                    toast.success(tr("Removed"), { id: tid });
+                                                } catch (err) {
+                                                    toast.error(tr("Failed to remove"), { id: tid });
                                                 }
-                                                
-                                                if (db) {
-                                                    const lDoc = await db.logistics.findOne({ selector: { id: crate.id } }).exec();
-                                                    if (lDoc) await lDoc.patch({ inventory_ids: newIds, updated_at: new Date().toISOString() });
-                                                }
-                                                await supabase.from('logistics').update({ inventory_ids: newIds, updated_at: new Date().toISOString() }).eq('id', crate.id);
-                                                
-                                                toast.success(tr("Removed"), { id: tid });
-                                            } catch (err) {
-                                                toast.error(tr("Failed to remove"), { id: tid });
-                                            }
-                                        }}
-                                        className="p-1.5 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white rounded-lg transition-all opacity-0 group-hover/item:opacity-100"
-                                        title={tr("Remove from unit")}
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
+                                            }}
+                                            className="p-1.5 rounded-lg opacity-0 group-hover/item:opacity-100 transition-opacity cursor-pointer"
+                                            style={{
+                                                background: 'var(--wh-bad-bg)',
+                                                color: 'var(--wh-bad-fg)',
+                                                border: '1px solid var(--wh-bad-bd)'
+                                            }}
+                                            title={tr("Remove from unit")}
+                                            aria-label={tr("Remove from unit")}
+                                        >
+                                            <Trash2 size={13} />
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
                             );
                         })}
                     </div>
@@ -1071,7 +1358,7 @@ const CrateCreationModal = ({ isOpen, onClose, onRefresh }: { isOpen: boolean; o
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1000));
-                notify.success(`${qty} ${form.type}(s) initialized. (Demo Mode)`, { id: tid, icon: '🧪' });
+                notify.success(`${qty} ${form.type}(s) initialized. (Demo Mode)`, { id: tid });
                 onRefresh();
                 onClose();
                 return;
@@ -1360,13 +1647,16 @@ export const CrateEditPanel: React.FC<{
     onSave: (id: string, updates: any) => void;
     onDeleteGroup?: (ids: string[]) => void;
 }> = ({ crate, allCrates, allInventory, onClose, onSave, onDeleteGroup }) => {
+    const initialBrute = parseCrateBruteWeight(crate);
+    const initialIdx = parseCrateIndex(crate);
     const [formData, setFormData] = useState({
         description: crate.description || '',
         width_cm: String(crate.width_cm || ''),
         length_cm: String(crate.length_cm || ''),
         height_cm: String(crate.height_cm || ''),
         weight_kg: String(crate.weight_kg || ''),
-        brute_weight_kg: String(crate.brute_weight_kg || ''),
+        brute_weight_kg: initialBrute !== undefined ? String(initialBrute) : '',
+        crate_index: initialIdx !== undefined ? String(initialIdx) : '',
         cost_mxn: String(crate.cost_mxn || ''),
         status: crate.status || 'Packed',
         vendors: (crate as any).vendors || '',
@@ -1387,13 +1677,16 @@ export const CrateEditPanel: React.FC<{
     const [isStatusExpanded, setIsStatusExpanded] = useState(false);
 
     const handleSave = () => {
-        const updates = {
+        const idxTrim = formData.crate_index.trim();
+        const parsedIdx = idxTrim === '' ? null : parseInt(idxTrim, 10);
+        const updates: any = {
             ...formData,
             width_cm: parseFloat(formData.width_cm) || 0,
             length_cm: parseFloat(formData.length_cm) || 0,
             height_cm: parseFloat(formData.height_cm) || 0,
             weight_kg: parseFloat(formData.weight_kg) || 0,
             brute_weight_kg: parseFloat(formData.brute_weight_kg) || 0,
+            crate_index: parsedIdx && Number.isInteger(parsedIdx) && parsedIdx >= 1 ? parsedIdx : null,
             cost_mxn: parseFloat(formData.cost_mxn) || 0,
             quantity: parseInt(formData.quantity) || 1,
             sent_date: formData.sent_date,
@@ -1559,7 +1852,8 @@ export const CrateEditPanel: React.FC<{
                             <SmartInput label={tr("Height (CM)")} field="height_cm" value={formData.height_cm} icon={Ruler} type="number" onSet={set} />
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+                            <SmartInput label={tr("Crate Index")} field="crate_index" value={formData.crate_index} icon={Hash} type="number" onSet={set} />
                             <SmartInput label={tr("Brute Weight (KG)")} field="brute_weight_kg" value={formData.brute_weight_kg} icon={Package} type="number" onSet={set} />
                             <SmartInput label={tr("Acquisition Price (MXN)")} field="cost_mxn" value={formData.cost_mxn} icon={Hash} type="number" onSet={set} />
                             <SmartInput label={tr("Label / Notes")} field="description" value={formData.description} icon={FileText} onSet={set} />
@@ -1646,7 +1940,19 @@ export const CratesInventoryView: React.FC<{
     forcedTab?: 'empty' | 'packed' | 'boxes' | 'crates' | 'deployed';
     hideSummaryBar?: boolean;
     containerTypeFilter?: 'all' | 'crate' | 'pallet' | 'box' | 'empty';
-}> = ({ forcedTab, hideSummaryBar = false, containerTypeFilter = 'all' }) => {
+    eraFilter?: CrateEraFilter;
+    vendorFilter?: string | null;
+    onEraFilterChange?: (era: CrateEraFilter) => void;
+    legacyCount?: number;
+}> = ({
+    forcedTab,
+    hideSummaryBar = false,
+    containerTypeFilter = 'all',
+    eraFilter = '826',
+    vendorFilter = null,
+    onEraFilterChange,
+    legacyCount = 0
+}) => {
     const db = useDatabase();
     const notify = useNotify();
     const [, setCratesVersion] = useAtom(cratesVersionAtom);
@@ -1697,7 +2003,7 @@ export const CratesInventoryView: React.FC<{
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1000));
-                notify.success(tr("Crate deleted (Demo Mode)"), { id: tid, icon: '🧪' });
+                notify.success(tr("Crate deleted (Demo Mode)"), { id: tid });
                 handleRefresh();
                 return;
             }
@@ -1732,7 +2038,7 @@ export const CratesInventoryView: React.FC<{
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 800));
-                notify.success(tr("Crate returned to Packed (Demo Mode)"), { id: tid, icon: '🧪' });
+                notify.success(tr("Crate returned to Packed (Demo Mode)"), { id: tid });
                 handleRefresh();
                 return;
             }
@@ -1759,7 +2065,7 @@ export const CratesInventoryView: React.FC<{
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1000));
-                notify.success(tr("Unit nested (Demo Mode)"), { id: tid, icon: '🧪' });
+                notify.success(tr("Unit nested (Demo Mode)"), { id: tid });
                 setNestingUnit(null);
                 handleRefresh();
                 return;
@@ -1782,46 +2088,63 @@ export const CratesInventoryView: React.FC<{
     };
 
     const filteredCrates = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        const qCompact = q.replace(/\s+/g, '');
+
         return crates.filter(c => {
-            const matchesTab =
-                activeTab === 'empty'    ? c.status === 'Empty' :
-                activeTab === 'packed'   ? (c.status === 'Packed' || c.status === 'Partial') :
-                activeTab === 'crates'   ? (c.status === 'In Transit' || c.status === 'Deployed') :
-                /* deployed */             (c.status === 'In Transit' || c.status === 'Deployed');
-            const q = searchQuery.toLowerCase();
-            const matchesSearch = !q
-                || c.id?.toLowerCase().includes(q)
-                || c.contents_summary?.toLowerCase().includes(q)
-                || c.description?.toLowerCase().includes(q);
+            // Nested units (with parent_id) should NOT show up in the top-level list
+            if (c.parent_id) return false;
+
+            const isShowingEmptyFilter = containerTypeFilter === 'empty';
+            const matchesTab = isShowingEmptyFilter
+                ? c.status === 'Empty'
+                : activeTab === 'empty'    ? c.status === 'Empty'
+                : activeTab === 'packed'   ? (c.status === 'Packed' || c.status === 'Partial')
+                : activeTab === 'crates'   ? (c.status === 'In Transit' || c.status === 'Deployed')
+                : /* deployed */             (c.status === 'In Transit' || c.status === 'Deployed');
+            if (!matchesTab) return false;
+
+            // Era filter on Packed view (skip when viewing Empty containers)
+            if (!isShowingEmptyFilter && activeTab === 'packed') {
+                const postOct = isCrate826(c);
+                if (eraFilter === '826' && !postOct) return false;
+                if (eraFilter === 'pre826' && postOct) return false;
+            }
 
             // Filter by container type
-            if (containerTypeFilter && containerTypeFilter !== 'all') {
+            if (containerTypeFilter && containerTypeFilter !== 'all' && !isShowingEmptyFilter) {
                 const kind = getCrateKind(c);
                 if (containerTypeFilter === 'crate' && kind !== 'crate') return false;
                 if (containerTypeFilter === 'pallet' && kind !== 'pallet') return false;
                 if (containerTypeFilter === 'box' && kind !== 'box') return false;
-                if (containerTypeFilter === 'empty' && c.status !== 'Empty') return false;
             }
-            
-            // Nested units (with parent_id) should NOT show up in the top-level list
-            return matchesTab && matchesSearch && !c.parent_id;
+
+            // Filter by vendor code
+            const cVendors = extractCrateVendors(c, allInventory);
+            if (!isShowingEmptyFilter && vendorFilter) {
+                if (!cVendors.includes(vendorFilter.toUpperCase())) return false;
+            }
+
+            if (!q) return true;
+            const dynId = generateDynamicCrateId(c, crates, allInventory).toLowerCase();
+            const dynCompact = dynId.replace(/\s+/g, '');
+            return (
+                c.id?.toLowerCase().includes(q)
+                || c.contents_summary?.toLowerCase().includes(q)
+                || c.description?.toLowerCase().includes(q)
+                || dynId.includes(q)
+                || dynCompact.includes(qCompact)
+                || cVendors.some(v => v.toLowerCase().includes(q))
+            );
         });
-    }, [crates, activeTab, searchQuery, containerTypeFilter]);
+    }, [crates, activeTab, searchQuery, containerTypeFilter, eraFilter, vendorFilter, allInventory]);
 
     const displayCrates = useMemo(() => {
-        if (activeTab === 'packed' || activeTab === 'crates' || activeTab === 'deployed') {
+        if (containerTypeFilter !== 'empty' && (activeTab === 'packed' || activeTab === 'crates' || activeTab === 'deployed')) {
             const getVendors = (c: CrateRecord) => {
                 if (!c.inventory_ids) return 'ZZZZ';
-                const vSet = new Set<string>();
-                c.inventory_ids.split(',').filter(Boolean).forEach(entry => {
-                    const [id] = entry.split(':');
-                    const inv = findInventoryByRow(allInventory, id);
-                    if (inv && inv.data) {
-                        const prefix = (inv.data.vendor_id || inv.data.itemId || '').split('-')[0] || 'UNK';
-                        if (prefix) vSet.add(prefix.toUpperCase());
-                    }
-                });
-                return Array.from(vSet).sort().join(',');
+                const vList = extractCrateVendors(c, allInventory);
+                return vList.length > 0 ? vList.join(',') : 'ZZZZ';
             };
 
             return [...filteredCrates].sort((a, b) => {
@@ -1847,7 +2170,7 @@ export const CratesInventoryView: React.FC<{
             groups[key].weight_kg = (groups[key].weight_kg || 0) + (c.weight_kg || 0);
         }
         return Object.values(groups);
-    }, [filteredCrates, activeTab, allInventory]);
+    }, [filteredCrates, activeTab, containerTypeFilter, allInventory]);
 
     const summary = useMemo(() => ({
         empty: crates.filter(c => c.status === 'Empty').length,
@@ -1858,7 +2181,7 @@ export const CratesInventoryView: React.FC<{
 
     // For empty/partial crates — just switch tab
     const handlePack = (crate: CrateRecord) => {
-        notify.success(`Selected ${crate.type} ${crate.id.slice(0, 8).toUpperCase()} — switching to packing…`, { icon: '📦' });
+        notify.success(`Selected ${crate.type} ${crate.id.slice(0, 8).toUpperCase()} — switching to packing…`);
         setSubTab('packing');
     };
 
@@ -1873,7 +2196,16 @@ export const CratesInventoryView: React.FC<{
                 return;
             }
 
-            const { brute_weight_kg, quantity, sent_date, truck_plates, senders, ...supabaseUpdates } = updates;
+            const { brute_weight_kg, crate_index, quantity, sent_date, truck_plates, senders, ...supabaseUpdates } = updates;
+
+            if (editingCrate) {
+                const existingMeta = parseCrateSummaryMeta(editingCrate.contents_summary, editingCrate.brute_weight_kg);
+                supabaseUpdates.contents_summary = serializeCrateSummaryMeta({
+                    cleanSummary: existingMeta.cleanSummary,
+                    bruteWeight: brute_weight_kg > 0 ? brute_weight_kg : null,
+                    crateIndex: crate_index !== undefined ? crate_index : (existingMeta.crateIndex ?? null)
+                });
+            }
 
             // 1. Handle Bulk Updates if it's a group
             const targetIds = (editingCrate?.groupedIds && editingCrate.groupedIds.length > 0) 
@@ -1920,13 +2252,16 @@ export const CratesInventoryView: React.FC<{
                 }
             }
 
-            // 3. Update the existing crate(s) with new metadata
+            // 3. Preserve packed crate date/era when status did not change
+            const statusChanged = editingCrate?.status !== supabaseUpdates.status;
+            const updatePayload = {
+                ...supabaseUpdates,
+                ...(statusChanged ? { updated_at: new Date().toISOString() } : {})
+            };
+
             const { error } = await supabase
                 .from('logistics')
-                .update({
-                    ...supabaseUpdates,
-                    updated_at: new Date().toISOString()
-                })
+                .update(updatePayload)
                 .in('id', targetIds);
 
             if (error) throw error;
@@ -1934,7 +2269,7 @@ export const CratesInventoryView: React.FC<{
             if (db) {
                 for (const tId of targetIds) {
                     const lDoc = await db.logistics.findOne({ selector: { id: tId } }).exec();
-                    if (lDoc) await lDoc.patch({ ...updates, updated_at: new Date().toISOString() });
+                    if (lDoc) await lDoc.patch(updatePayload);
                 }
             }
 
@@ -1981,7 +2316,7 @@ export const CratesInventoryView: React.FC<{
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 600));
-                toast.success(tr("Crate re-opened (Demo Mode)"), { id: tid, icon: '🧪' });
+                toast.success(tr("Crate re-opened (Demo Mode)"), { id: tid });
                 setSubTab('packing');
                 return;
             }
@@ -2029,47 +2364,36 @@ export const CratesInventoryView: React.FC<{
             )}
 
             <div className="relative">
-                <div className="px-4 lg:px-8 py-4 lg:py-10">
+                <div className="max-w-[1440px] mx-auto px-4 lg:px-8 py-4 lg:py-6">
                     {displayCrates.length > 0 ? (
                         activeTab === 'packed' ? (
-                            <div className="flex flex-col gap-16">
-                                {displayCrates.length > 0 && (
-                                    <div className="flex flex-col gap-6">
-                                        <div className="flex items-center gap-4">
-                                            <span className="text-[10px] font-black text-white/20 uppercase tracking-[0.4em]">
-                                                {tr("Logistics Units (Crates, Pallets & Boxes)")}
-                                            </span>
-                                            <div className="h-px flex-1 bg-white/5" />
-                                        </div>
-                                        <div className="flex flex-col gap-4">
-                                            {displayCrates.map(crate => (
-                                                <CrateCard 
-                                                    key={crate.id} 
-                                                    crate={crate} 
-                                                    allCrates={crates} 
-                                                    allInventory={allInventory} 
-                                                    onPack={handleReopenForPacking}
-                                                    onDelete={handleDeleteCrate}
-                                                    onNest={(c) => setNestingUnit(c)}
-                                                    onEdit={(c) => setEditingCrate(c)}
-                                                    isPackedView={true}
-                                                    selectionMode={isWarehouseSelectionMode}
-                                                    isSelected={warehouseSelectedIds.has(crate.id)}
-                                                    onSelect={() => handleToggleSelection(crate.id)}
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
+                            <div className="flex flex-col gap-3">
+                                {displayCrates.map(crate => (
+                                    <CrateCard
+                                        key={crate.id}
+                                        crate={crate}
+                                        allCrates={crates}
+                                        allInventory={allInventory}
+                                        onPack={handleReopenForPacking}
+                                        onDelete={handleDeleteCrate}
+                                        onNest={(c) => setNestingUnit(c)}
+                                        onEdit={(c) => setEditingCrate(c)}
+                                        onRefresh={handleRefresh}
+                                        isPackedView={true}
+                                        selectionMode={isWarehouseSelectionMode}
+                                        isSelected={warehouseSelectedIds.has(crate.id)}
+                                        onSelect={() => handleToggleSelection(crate.id)}
+                                    />
+                                ))}
                             </div>
                         ) : (
-                            <div className="flex flex-col gap-4 content-start">
+                            <div className="flex flex-col gap-3 content-start">
                                 {displayCrates.map(crate => (
-                                    <CrateCard 
-                                        key={crate.id} 
-                                        crate={crate} 
-                                        allCrates={crates} 
-                                        allInventory={allInventory} 
+                                    <CrateCard
+                                        key={crate.id}
+                                        crate={crate}
+                                        allCrates={crates}
+                                        allInventory={allInventory}
                                         onPack={
                                             activeTab === 'deployed' ? handleReturnToPacking
                                             : handlePack
@@ -2077,40 +2401,58 @@ export const CratesInventoryView: React.FC<{
                                         onDelete={handleDeleteCrate}
                                         onNest={(c) => setNestingUnit(c)}
                                         onEdit={(c) => setEditingCrate(c)}
+                                        onRefresh={handleRefresh}
                                         isDeployedView={isLibraryOrDeployed}
                                     />
                                 ))}
                             </div>
                         )
                     ) : (
-                        <div className="flex flex-col items-center justify-center h-[60vh] text-center gap-6">
-                            <div className="relative">
-                                <div className="w-28 h-28 border border-dashed border-white/10 flex items-center justify-center bg-white/2">
-                                    <Box size={44} className="text-white/15" strokeWidth={1} />
-                                </div>
-                                <div className="absolute inset-0 bg-(--main-color)/5 blur-3xl" />
+                        <div className="flex flex-col items-center justify-center h-[52vh] text-center gap-5">
+                            <div
+                                className="w-20 h-20 rounded-2xl flex items-center justify-center"
+                                style={{
+                                    background: 'var(--ui-well)',
+                                    border: '1px dashed var(--ui-edge-hi)',
+                                    color: 'var(--ui-faint)'
+                                }}
+                            >
+                                <Box size={34} strokeWidth={1.25} />
                             </div>
-                            <div>
-                                <h3 className="text-3xl font-black uppercase tracking-tighter italic text-white mb-2">
-                                    {tr("No")} {activeTab} units
+                            <div className="flex flex-col items-center gap-1.5">
+                                <h3 className="text-xl font-bold tracking-tight" style={{ color: 'var(--ui-ink)' }}>
+                                    {eraFilter === '826' && activeTab === 'packed' && containerTypeFilter !== 'empty'
+                                        ? tr("No 826 packed units yet")
+                                        : `${tr("No")} ${activeTab} ${tr("units")}`}
                                 </h3>
-                                <p className="text-[10px] font-black text-white/25 uppercase tracking-[0.3em] font-mono max-w-xs">
-                                    {(subTab === 'empty')
+                                <p className="text-xs max-w-sm" style={{ color: 'var(--ui-dim)' }}>
+                                    {(subTab === 'empty' || containerTypeFilter === 'empty')
                                         ? tr("No empty units available. Create new storage to begin packing.")
-                                        : (subTab === 'deployed')
+                                        : (subTab === 'deployed' || subTab === 'crates')
                                         ? tr("No deployed units found in the shipping registry.")
-                                        : (subTab === 'crates')
-                                        ? tr("No deployed units found in the registry.")
+                                        : eraFilter === '826' && legacyCount > 0
+                                        ? tr("Crates and pallets packed before October 2026 are filtered out in 826 view.")
                                         : tr("No units found matching this criteria.")}
                                 </p>
                             </div>
+                            {eraFilter === '826' && legacyCount > 0 && onEraFilterChange && activeTab === 'packed' && containerTypeFilter !== 'empty' && (
+                                <button
+                                    type="button"
+                                    onClick={() => onEraFilterChange('all')}
+                                    className="wh-btn-primary"
+                                >
+                                    <Archive size={14} />
+                                    <span>{tr("Show Pre-10/26 Crates")} ({legacyCount})</span>
+                                </button>
+                            )}
                             {(subTab === 'empty' || subTab === 'crates') && (
                                 <button
+                                    type="button"
                                     onClick={() => setIsModalOpen(true)}
-                                    className="group flex items-center gap-2.5 px-6 py-3 border border-white/8 bg-white/3 hover:border-(--main-color)/40 hover:bg-(--main-color)/5 transition-all cursor-pointer"
+                                    className="wh-btn-secondary"
                                 >
-                                    <span className="text-[10px] font-black uppercase tracking-widest text-white/50 group-hover:text-white transition-colors">{tr("Initialize Storage Protocol")}</span>
-                                    <ArrowRight size={13} className="text-white/20 group-hover:text-(--main-color) group-hover:translate-x-1 transition-all" />
+                                    <span>{tr("Initialize Storage Protocol")}</span>
+                                    <ArrowRight size={13} />
                                 </button>
                             )}
                         </div>
@@ -2149,32 +2491,28 @@ export const CratesInventoryView: React.FC<{
                                         <div className="flex items-center justify-between w-full relative z-10">
                                             <div className="flex items-center gap-1">
                                                 {(() => {
-                                                    const { date, vendors: vList, sequence } = getDynamicCrateIdComponents(dest, crates, allInventory);
+                                                    const { date, vendors: vList, seqNumber, is826, sequence } = getDynamicCrateIdComponents(dest, crates, allInventory);
                                                     if (!date && !sequence) return (
                                                         <span className="text-[10px] font-mono font-black text-white/40 uppercase tracking-widest">{dest.id.slice(0, 8).toUpperCase()}</span>
                                                     );
                                                     return (
-                                                        <>
-                                                            {date && (
-                                                                <div className="bg-white/10 px-1.5 py-0.5">
-                                                                    <span className="text-[11px] font-black text-white tracking-[0.1em] leading-none block">{date}</span>
-                                                                </div>
-                                                            )}
-                                                            {vList.map((v) => (
-                                                                <div 
-                                                                    key={v} 
-                                                                    className="px-1.5 py-0.5"
-                                                                    style={{ backgroundColor: vendors[v as keyof typeof vendors]?.color || '#555' }}
-                                                                >
-                                                                    <span className="text-[11px] font-black tracking-[0.1em] leading-none block text-black">{v}</span>
-                                                                </div>
-                                                            ))}
-                                                            {sequence && (
-                                                                <div className="px-2 py-0.5 bg-white/5">
-                                                                    <span className="text-[11px] font-black tracking-[0.1em] leading-none block text-white/90">{sequence}</span>
-                                                                </div>
-                                                            )}
-                                                        </>
+                                                        <div className="wh-id-strip">
+                                                            {date && <span className="wh-id-date">{date}</span>}
+                                                            {vList.map((v) => {
+                                                                const bg = vendors[v as keyof typeof vendors]?.color || '#555555';
+                                                                return (
+                                                                    <span
+                                                                        key={v}
+                                                                        className="wh-id-vendor"
+                                                                        style={{ backgroundColor: bg, color: contrastInk(bg) }}
+                                                                    >
+                                                                        {v}
+                                                                    </span>
+                                                                );
+                                                            })}
+                                                            {seqNumber > 0 && <span className="wh-id-seq">{seqNumber}</span>}
+                                                            {is826 && <span className="wh-id-era--826">-826</span>}
+                                                        </div>
                                                     );
                                                 })()}
                                             </div>

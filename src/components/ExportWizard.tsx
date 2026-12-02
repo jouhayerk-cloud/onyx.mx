@@ -1,11 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, Check, Download, FileText, LayoutGrid, LayoutDashboard, Layers, X, ChevronRight, ExternalLink, Sparkles } from 'lucide-react';
+import {
+    ArrowLeft,
+    BookOpen,
+    Check,
+    ChevronRight,
+    Columns2,
+    Columns3,
+    Download,
+    FileText,
+    Grid2x2,
+    Layers,
+    LayoutDashboard,
+    LayoutGrid,
+    Loader2,
+    Printer,
+    ShieldCheck,
+    Sparkles,
+    X
+} from 'lucide-react';
 import { tr } from '../lib/i18n';
+import './exportWizard.css';
 
 export interface ExportConfig {
     title: string;
-    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon';
+    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog';
     includeImages: boolean;
     includeSummary: boolean;
     notes: string;
@@ -22,8 +41,380 @@ export interface ExportWizardProps {
     moduleName: string;
     showBruteWeight?: boolean;
     initialBruteWeight?: string;
+    initialNotes?: string;
+    defaultMethod?: ExportConfig['method'];
     pdfBlobUrl?: string | null;
 }
+
+type FormatCategory = 'all' | 'catalog' | 'labels' | 'canoe' | 'crate';
+type GridDensity = 'auto' | '2' | '3' | '4';
+
+interface ExportFormatSpec {
+    id: ExportConfig['method'];
+    category: Exclude<FormatCategory, 'all'>;
+    name: string;
+    subtitle: string;
+    paper: string;
+    orientation: string;
+    density: string;
+    visuals: string;
+    financials: string;
+    icon: React.ComponentType<any>;
+}
+
+const EXPORT_FORMATS: ExportFormatSpec[] = [
+    {
+        id: 'grid',
+        category: 'catalog',
+        name: 'Catalog Grid',
+        subtitle: 'Clean-room photography grid with specs and pricing per sheet.',
+        paper: 'Landscape A4',
+        orientation: 'Horizontal',
+        density: '4 / Page',
+        visuals: 'Clean Room Photos',
+        financials: 'Retail + Codes',
+        icon: LayoutGrid
+    },
+    {
+        id: 'single',
+        category: 'catalog',
+        name: 'Per Image',
+        subtitle: 'Full-sheet architectural focus with 3D axo corner and specs.',
+        paper: 'Portrait A4',
+        orientation: 'Vertical',
+        density: '1 / Page',
+        visuals: 'Hero Photo + Axo',
+        financials: 'Retail + Codes',
+        icon: FileText
+    },
+    {
+        id: 'compact',
+        category: 'labels',
+        name: 'Ribbon Labels',
+        subtitle: '7 horizontal packing ribbons with cutouts, axo, QR and barcode.',
+        paper: 'Portrait A4',
+        orientation: 'Vertical',
+        density: '7 / Page',
+        visuals: 'Cutouts + Axo',
+        financials: 'Codes + Retail',
+        icon: Layers
+    },
+    {
+        id: 'compactGrid',
+        category: 'labels',
+        name: 'Color Labels',
+        subtitle: '6-panel landscape packing cards with stone color swatches.',
+        paper: 'Landscape A4',
+        orientation: 'Horizontal',
+        density: '6 / Page',
+        visuals: 'Cutout + Stone Band',
+        financials: 'Codes + Retail',
+        icon: LayoutDashboard
+    },
+    {
+        id: 'largeColor',
+        category: 'labels',
+        name: 'Large Color',
+        subtitle: 'Portrait 4-card label layout with oversized PNG cutouts.',
+        paper: 'Portrait A4',
+        orientation: 'Vertical',
+        density: '4 / Page',
+        visuals: 'Large PNG + Axo',
+        financials: 'Codes + Retail',
+        icon: LayoutDashboard
+    },
+    {
+        id: 'ribbonCanoe',
+        category: 'canoe',
+        name: 'Ribbon Canoe',
+        subtitle: '3 canoe viewing angles stretched across wide Letter bands.',
+        paper: 'Landscape Letter',
+        orientation: 'Horizontal',
+        density: '2 / Page',
+        visuals: '3-Angle Cutouts + Axo',
+        financials: 'Barcode + Codes',
+        icon: Layers
+    },
+    {
+        id: 'letterCanoe',
+        category: 'canoe',
+        name: 'Letter Canoe',
+        subtitle: 'High-legibility portrait sheet with hero canoe & side angles.',
+        paper: 'Portrait Letter',
+        orientation: 'Vertical',
+        density: '2 / Page',
+        visuals: '3-Angle PNG + Axo',
+        financials: 'Large Type + Codes',
+        icon: LayoutDashboard
+    },
+    {
+        id: 'flatRibbon',
+        category: 'canoe',
+        name: 'Flat Ribbon',
+        subtitle: '7 dense flat canoe strips combining 3 angles, stone band & scan.',
+        paper: 'Portrait A4',
+        orientation: 'Vertical',
+        density: '7 / Page',
+        visuals: '3 Angles + Axo',
+        financials: 'Codes + Retail',
+        icon: Layers
+    },
+    {
+        id: 'crateCatalog',
+        category: 'crate',
+        name: 'Crate Catalog',
+        subtitle: 'Hairline axo summary + PNG cutouts manifest. Zero financial data.',
+        paper: 'Portrait A4/Letter',
+        orientation: 'Vertical',
+        density: 'Axo Grid + 5 / Page',
+        visuals: 'PNG Cutout + 3D Axo',
+        financials: 'No Financial Data',
+        icon: BookOpen
+    }
+];
+
+/**
+ * Miniature architectural wireframe skeleton showing each export layout structure.
+ */
+const FormatSkeleton: React.FC<{ method: ExportConfig['method']; large?: boolean }> = ({ method, large = false }) => {
+    const stroke = 'var(--ew-paper-stroke)';
+    const paper = 'var(--ew-paper-bg)';
+    const ink = 'var(--ew-paper-ink)';
+    const soft = 'var(--ew-paper-soft)';
+    const accent = 'var(--ew-accent)';
+
+    const sheetClass = large ? 'h-[120px] w-auto max-w-full' : 'h-[86px] w-auto max-w-full';
+
+    if (method === 'grid') {
+        return (
+            <svg viewBox="0 0 140 98" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="134" height="92" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                <rect x="10" y="9" width="52" height="5" rx="1.5" fill={ink} opacity="0.72" />
+                <rect x="106" y="9" width="24" height="5" rx="1.5" fill={accent} opacity="0.55" />
+                {[0, 1].map(row =>
+                    [0, 1].map(col => {
+                        const x = 10 + col * 62;
+                        const y = 20 + row * 36;
+                        return (
+                            <g key={`${row}-${col}`}>
+                                <rect x={x} y={y} width="58" height="31" rx="2.5" fill={soft} stroke={stroke} strokeWidth="0.8" />
+                                <circle cx={x + 15} cy={y + 13} r="6.5" fill={accent} opacity="0.35" />
+                                <rect x={x + 26} y={y + 7} width="26" height="3.2" rx="1" fill={ink} opacity="0.6" />
+                                <rect x={x + 26} y={y + 13} width="20" height="2.4" rx="1" fill={ink} opacity="0.32" />
+                                <rect x={x + 6} y={y + 23} width="46" height="3" rx="1" fill={ink} opacity="0.22" />
+                            </g>
+                        );
+                    })
+                )}
+            </svg>
+        );
+    }
+
+    if (method === 'single') {
+        return (
+            <svg viewBox="0 0 98 134" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="92" height="128" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                <rect x="10" y="10" width="46" height="5" rx="1.5" fill={ink} opacity="0.75" />
+                <rect x="66" y="10" width="22" height="18" rx="2" fill={soft} stroke={accent} strokeWidth="0.9" />
+                <rect x="10" y="34" width="78" height="58" rx="3" fill={soft} stroke={stroke} strokeWidth="0.9" />
+                <polygon points="49,47 64,56 64,74 49,83 34,74 34,56" fill={accent} opacity="0.28" stroke={accent} strokeWidth="1" />
+                <rect x="10" y="99" width="52" height="4" rx="1.5" fill={ink} opacity="0.68" />
+                <rect x="10" y="107" width="78" height="3" rx="1" fill={ink} opacity="0.28" />
+                <rect x="10" y="114" width="38" height="5" rx="1.5" fill={accent} opacity="0.55" />
+                <rect x="62" y="112" width="26" height="9" rx="1.5" fill={ink} opacity="0.45" />
+            </svg>
+        );
+    }
+
+    if (method === 'compact') {
+        return (
+            <svg viewBox="0 0 98 134" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="92" height="128" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {Array.from({ length: 7 }).map((_, i) => {
+                    const y = 9 + i * 16.8;
+                    return (
+                        <g key={i}>
+                            <rect x="9" y={y} width="80" height="14" rx="2" fill={soft} stroke={stroke} strokeWidth="0.7" />
+                            <rect x="9" y={y} width="2.4" height="14" rx="1" fill={accent} />
+                            <rect x="14" y={y + 2.2} width="10" height="9.6" rx="1.2" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                            <rect x="27" y={y + 2.5} width="32" height="2.4" rx="1" fill={accent} opacity="0.65" />
+                            <rect x="27" y={y + 6.5} width="30" height="2.2" rx="1" fill={ink} opacity="0.55" />
+                            <rect x="27" y={y + 10} width="20" height="2" rx="1" fill={ink} opacity="0.28" />
+                            <rect x="65" y={y + 2.5} width="21" height="9" rx="1" fill={ink} opacity="0.45" />
+                        </g>
+                    );
+                })}
+            </svg>
+        );
+    }
+
+    if (method === 'compactGrid') {
+        return (
+            <svg viewBox="0 0 140 98" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="134" height="92" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {[0, 1].map(row =>
+                    [0, 1, 2].map(col => {
+                        const x = 9 + col * 42;
+                        const y = 10 + row * 40;
+                        return (
+                            <g key={`${row}-${col}`}>
+                                <rect x={x} y={y} width="38" height="36" rx="2.5" fill={soft} stroke={stroke} strokeWidth="0.8" />
+                                <rect x={x + 2.5} y={y + 2.5} width="33" height="3.2" rx="1" fill={accent} opacity="0.75" />
+                                <rect x={x + 2.5} y={y + 8} width="15" height="15" rx="1.5" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                                <rect x={x + 20} y={y + 8} width="15" height="15" rx="1.5" fill={paper} stroke={accent} strokeWidth="0.7" />
+                                <rect x={x + 2.5} y={y + 26} width="21" height="3" rx="1" fill={ink} opacity="0.58" />
+                                <rect x={x + 2.5} y={y + 30.5} width="33" height="2.6" rx="1" fill={ink} opacity="0.28" />
+                            </g>
+                        );
+                    })
+                )}
+            </svg>
+        );
+    }
+
+    if (method === 'largeColor') {
+        return (
+            <svg viewBox="0 0 98 134" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="92" height="128" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {[0, 1].map(row =>
+                    [0, 1].map(col => {
+                        const x = 9 + col * 41;
+                        const y = 10 + row * 59;
+                        return (
+                            <g key={`${row}-${col}`}>
+                                <rect x={x} y={y} width="39" height="55" rx="2.5" fill={soft} stroke={stroke} strokeWidth="0.8" />
+                                <rect x={x + 2.5} y={y + 2.5} width="34" height="4" rx="1" fill={accent} opacity="0.82" />
+                                <rect x={x + 2.5} y={y + 9} width="34" height="26" rx="2" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                                <rect x={x + 2.5} y={y + 38} width="11" height="11" rx="1.5" fill={paper} stroke={accent} strokeWidth="0.7" />
+                                <rect x={x + 16} y={y + 38.5} width="20" height="3" rx="1" fill={ink} opacity="0.62" />
+                                <rect x={x + 16} y={y + 44} width="16" height="2.6" rx="1" fill={ink} opacity="0.32" />
+                            </g>
+                        );
+                    })
+                )}
+            </svg>
+        );
+    }
+
+    if (method === 'ribbonCanoe') {
+        return (
+            <svg viewBox="0 0 140 106" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="134" height="100" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {[0, 1].map(row => {
+                    const y = 10 + row * 45;
+                    return (
+                        <g key={row}>
+                            <rect x="9" y={y} width="122" height="40" rx="2.5" fill={soft} stroke={stroke} strokeWidth="0.8" />
+                            <rect x="9" y={y} width="3" height="40" rx="1" fill={accent} />
+                            {[0, 1, 2].map(a => (
+                                <rect key={a} x={15 + a * 26} y={y + 5} width="23" height="14" rx="2" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                            ))}
+                            <rect x="95" y={y + 5} width="15" height="15" rx="1.5" fill={paper} stroke={accent} strokeWidth="0.8" />
+                            <rect x="113" y={y + 5} width="14" height="15" rx="1.5" fill={ink} opacity="0.45" />
+                            <rect x="15" y={y + 24} width="76" height="4" rx="1" fill={ink} opacity="0.62" />
+                            <rect x="15" y={y + 31} width="54" height="3" rx="1" fill={ink} opacity="0.3" />
+                        </g>
+                    );
+                })}
+            </svg>
+        );
+    }
+
+    if (method === 'letterCanoe') {
+        return (
+            <svg viewBox="0 0 98 128" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="92" height="122" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {[0, 1].map(row => {
+                    const y = 10 + row * 56;
+                    return (
+                        <g key={row}>
+                            <rect x="9" y={y} width="80" height="51" rx="2.5" fill={soft} stroke={stroke} strokeWidth="0.8" />
+                            <rect x="13" y={y + 4} width="72" height="18" rx="2" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                            <rect x="13" y={y + 25} width="28" height="11" rx="1.5" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                            <rect x="44" y={y + 25} width="24" height="11" rx="1.5" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                            <rect x="71" y={y + 25} width="14" height="11" rx="1.5" fill={paper} stroke={accent} strokeWidth="0.7" />
+                            <rect x="13" y={y + 40} width="48" height="4" rx="1" fill={ink} opacity="0.68" />
+                            <rect x="65" y={y + 39.5} width="20" height="6" rx="1" fill={ink} opacity="0.45" />
+                        </g>
+                    );
+                })}
+            </svg>
+        );
+    }
+
+    if (method === 'flatRibbon') {
+        return (
+            <svg viewBox="0 0 98 134" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="92" height="128" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {Array.from({ length: 7 }).map((_, i) => {
+                    const y = 9 + i * 16.8;
+                    return (
+                        <g key={i}>
+                            <rect x="9" y={y} width="80" height="14" rx="2" fill={soft} stroke={stroke} strokeWidth="0.7" />
+                            <rect x="11" y={y + 2.5} width="11" height="9" rx="1" fill={paper} stroke={stroke} strokeWidth="0.5" />
+                            <rect x="23.5" y={y + 2.5} width="11" height="9" rx="1" fill={paper} stroke={stroke} strokeWidth="0.5" />
+                            <rect x="36" y={y + 2.5} width="11" height="9" rx="1" fill={paper} stroke={stroke} strokeWidth="0.5" />
+                            <rect x="49.5" y={y + 2.5} width="9" height="9" rx="1" fill={paper} stroke={accent} strokeWidth="0.7" />
+                            <rect x="61" y={y + 3} width="25" height="3" rx="1" fill={ink} opacity="0.58" />
+                            <rect x="61" y={y + 8} width="18" height="2.6" rx="1" fill={accent} opacity="0.65" />
+                        </g>
+                    );
+                })}
+            </svg>
+        );
+    }
+
+    // crateCatalog: Dual spread — Hairline Axo Summary Sheet + Axo/Cutouts Manifest Sheet
+    return (
+        <svg viewBox="0 0 148 104" className={sheetClass} aria-hidden="true">
+            <rect x="3" y="4" width="68" height="96" rx="3.5" fill={paper} stroke={stroke} strokeWidth="1.1" />
+            <rect x="8" y="9" width="34" height="10" rx="1.5" fill={soft} stroke={stroke} strokeWidth="0.6" />
+            <polygon points="56,9 64,13 64,21 56,25 48,21 48,13" fill="none" stroke={accent} strokeWidth="1.1" />
+            <rect x="8" y="23" width="58" height="7" rx="1.2" fill={soft} />
+            {[0, 1].map(r =>
+                [0, 1].map(c => (
+                    <g key={`axo-${r}-${c}`}>
+                        <rect
+                            x={8 + c * 30}
+                            y={34 + r * 30}
+                            width="28"
+                            height="28"
+                            rx="1.5"
+                            fill={paper}
+                            stroke={stroke}
+                            strokeWidth="0.7"
+                        />
+                        <polygon
+                            points={`${22 + c * 30},${39 + r * 30} ${29 + c * 30},${43 + r * 30} ${29 + c * 30},${51 + r * 30} ${22 + c * 30},${55 + r * 30} ${15 + c * 30},${51 + r * 30} ${15 + c * 30},${43 + r * 30}`}
+                            fill={accent}
+                            opacity="0.22"
+                            stroke={accent}
+                            strokeWidth="0.9"
+                        />
+                        <rect x={12 + c * 30} y={57 + r * 30} width="20" height="2.4" rx="1" fill={ink} opacity="0.55" />
+                    </g>
+                ))
+            )}
+
+            <rect x="77" y="4" width="68" height="96" rx="3.5" fill={paper} stroke={stroke} strokeWidth="1.1" />
+            <rect x="82" y="9" width="58" height="7" rx="1.2" fill={soft} stroke={stroke} strokeWidth="0.6" />
+            {[0, 1, 2].map(i => {
+                const y = 20 + i * 25;
+                return (
+                    <g key={`man-${i}`}>
+                        <rect x="82" y={y} width="58" height="21.5" rx="1.8" fill={soft} stroke={stroke} strokeWidth="0.7" />
+                        <rect x="82" y={y} width="2" height="21.5" rx="0.8" fill={accent} />
+                        <rect x="86" y={y + 3} width="14" height="15.5" rx="1.2" fill={paper} stroke={stroke} strokeWidth="0.6" />
+                        <rect x="102" y={y + 3} width="14" height="15.5" rx="1.2" fill={paper} stroke={accent} strokeWidth="0.7" />
+                        <rect x="119" y={y + 3.5} width="14" height="3" rx="1" fill={ink} opacity="0.62" />
+                        <rect x="119" y={y + 8.5} width="18" height="2.4" rx="1" fill={accent} opacity="0.65" />
+                        <rect x="119" y={y + 13} width="12" height="5" rx="1" fill={ink} opacity="0.4" />
+                    </g>
+                );
+            })}
+        </svg>
+    );
+};
 
 export const ExportWizard: React.FC<ExportWizardProps> = ({
     isOpen,
@@ -34,38 +425,66 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
     moduleName,
     showBruteWeight = false,
     initialBruteWeight = '',
+    initialNotes = '',
+    defaultMethod,
     pdfBlobUrl = null
 }) => {
     const [step, setStep] = useState<'config' | 'progress' | 'complete'>('config');
+    const [categoryFilter, setCategoryFilter] = useState<FormatCategory>('all');
+    const [gridDensity, setGridDensity] = useState<GridDensity>('auto');
+    const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
     const [config, setConfig] = useState<ExportConfig>({
-        title: moduleName.toLowerCase().includes('catalog') ? (moduleName.toLowerCase() === 'catalog' ? 'Onyx Collection' : moduleName) : `${moduleName} Catalog`,
-        method: 'grid',
+        title: moduleName.toLowerCase().includes('catalog')
+            ? (moduleName.toLowerCase() === 'catalog' ? 'Onyx Collection' : moduleName)
+            : `${moduleName} Catalog`,
+        method: defaultMethod || 'grid',
         includeImages: true,
         includeSummary: true,
-        notes: '',
+        notes: initialNotes,
         bruteWeight: initialBruteWeight,
         branding: 'MultiBrand'
     });
 
-    React.useEffect(() => {
+    useEffect(() => {
         if (isOpen) {
             setStep('config');
-            setConfig(prev => ({ ...prev, bruteWeight: initialBruteWeight }));
+            setCategoryFilter('all');
+            setConfig(prev => ({
+                ...prev,
+                title: moduleName.toLowerCase().includes('catalog')
+                    ? (moduleName.toLowerCase() === 'catalog' ? 'Onyx Collection' : moduleName)
+                    : `${moduleName} Catalog`,
+                method: defaultMethod || prev.method,
+                notes: initialNotes,
+                bruteWeight: initialBruteWeight
+            }));
         }
-    }, [isOpen, initialBruteWeight]);
+    }, [isOpen, moduleName, initialBruteWeight, initialNotes, defaultMethod]);
+
+    useEffect(() => {
+        if (progress === 100 || pdfBlobUrl) {
+            const t = setTimeout(() => setStep('complete'), 350);
+            return () => clearTimeout(t);
+        }
+    }, [progress, pdfBlobUrl]);
+
+    const visibleFormats = useMemo(() => {
+        if (categoryFilter === 'all') return EXPORT_FORMATS;
+        return EXPORT_FORMATS.filter(f => f.category === categoryFilter);
+    }, [categoryFilter]);
+
+    const activeFormat = useMemo(
+        () => EXPORT_FORMATS.find(f => f.id === config.method) || EXPORT_FORMATS[0],
+        [config.method]
+    );
+
+    if (!isOpen) return null;
 
     const handleStart = () => {
         setStep('progress');
         onStart(config);
     };
-
-    React.useEffect(() => {
-        if (progress === 100 || pdfBlobUrl) {
-            setTimeout(() => setStep('complete'), 400);
-        }
-    }, [progress, pdfBlobUrl]);
-
-    if (!isOpen) return null;
 
     const handleDownload = () => {
         if (!pdfBlobUrl) return;
@@ -78,387 +497,440 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
         document.body.removeChild(a);
     };
 
-    return createPortal(
-        <div className="fixed inset-0 z-[20000] flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-2xl animate-in fade-in duration-300">
-            {/* Liquid Onyx Glass Modal Container */}
-            <div className={`w-[min(96vw,860px)] ${step === 'complete' && pdfBlobUrl ? 'h-[92vh]' : 'max-h-[92vh]'} rounded-[36px] bg-[rgba(12,16,26,0.80)] backdrop-blur-3xl border border-white/[0.14] shadow-[0_32px_100px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.22)] flex flex-col relative overflow-hidden text-white transition-all duration-300`}>
-                
-                {/* Specular Liquid Edge Line */}
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-(--main-color)/70 to-transparent shadow-[0_0_20px_rgba(var(--main-color),0.5)] pointer-events-none" />
+    const handlePrint = () => {
+        if (!pdfBlobUrl) return;
+        try {
+            const win = iframeRef.current?.contentWindow;
+            if (win) {
+                win.focus();
+                win.print();
+                return;
+            }
+        } catch {
+            // Fallback to opening PDF tab when embedded print is blocked
+        }
+        window.open(pdfBlobUrl, '_blank', 'noopener,noreferrer');
+    };
 
-                {/* Top Action Bar: Free-Floating Brand Icons & Close Button (NO heavy titles) */}
-                <div className="pt-5 px-7 pb-3 flex items-center justify-between shrink-0">
-                    {/* Embedded free-floating brand icons */}
-                    <div className="flex items-center gap-5 sm:gap-6">
-                        <img 
-                            src={`${import.meta.env.BASE_URL}REG_Logo.png`} 
-                            alt="Rare Earth Gallery" 
-                            className="h-6.5 object-contain opacity-75 hover:opacity-100 transition-opacity filter drop-shadow-[0_2px_10px_rgba(255,255,255,0.12)]" 
-                        />
-                        <div className="w-[1px] h-3.5 bg-white/15" />
-                        <img 
-                            src={`${import.meta.env.BASE_URL}ArtOfDecorLogo.png`} 
-                            alt="Art Of Decor" 
-                            className="h-6 object-contain opacity-75 hover:opacity-100 transition-opacity filter drop-shadow-[0_2px_10px_rgba(255,255,255,0.12)]" 
-                        />
-                        <div className="w-[1px] h-3.5 bg-white/15" />
-                        <img 
-                            src={`${import.meta.env.BASE_URL}OnyxLogo.png`} 
-                            alt="Onyx-mx" 
-                            className="h-5.5 object-contain opacity-75 hover:opacity-100 transition-opacity filter drop-shadow-[0_2px_10px_rgba(255,255,255,0.12)]" 
-                        />
+    const showBruteInput = showBruteWeight || config.method === 'crateCatalog';
+    const baseUrl = (import.meta as any).env?.BASE_URL || '/';
+
+    return createPortal(
+        <div className="ui-root ew-root ew-overlay animate-in fade-in duration-200" onClick={() => step !== 'progress' && onClose()}>
+            <div className="ew-shell" onClick={e => e.stopPropagation()}>
+                {/* Top Studio Command Bar */}
+                <header className="ew-header">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="ew-brand-group" role="group" aria-label={tr("Document Branding")}>
+                            {([
+                                ['MultiBrand', 'REG_Logo.png', 'All Brands'],
+                                ['ArtOfDecor', 'ArtOfDecorLogo.png', 'Art of Decor'],
+                                ['RareEarth', 'OnyxLogo.png', 'Onyx-mx']
+                            ] as const).map(([brandId, logoFile, label]) => (
+                                <button
+                                    key={brandId}
+                                    type="button"
+                                    onClick={() => setConfig({ ...config, branding: brandId })}
+                                    className={`ew-brand-pill ${config.branding === brandId ? 'is-active' : ''}`}
+                                    title={label}
+                                >
+                                    <img
+                                        src={`${baseUrl}${logoFile}`}
+                                        alt={label}
+                                        className="h-4 max-w-[54px] object-contain"
+                                    />
+                                    <span className="hidden sm:inline">{label}</span>
+                                </button>
+                            ))}
+                        </div>
+
+                        <span className="ew-pill ew-pill--accent uppercase">
+                            {moduleName}
+                        </span>
                     </div>
 
+                    {step === 'config' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="ew-cat-group" role="tablist" aria-label={tr("Layout Format")}>
+                                {([
+                                    ['all', 'All'],
+                                    ['catalog', 'Catalog'],
+                                    ['labels', 'Labels'],
+                                    ['canoe', 'Canoes'],
+                                    ['crate', 'Crates']
+                                ] as const).map(([cat, label]) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={categoryFilter === cat}
+                                        onClick={() => setCategoryFilter(cat)}
+                                        className={`ew-seg-btn ${categoryFilter === cat ? 'is-active' : ''}`}
+                                    >
+                                        <span>{tr(label)}</span>
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className="ew-density-group hidden sm:inline-flex" role="group" aria-label={tr("Grid Density")}>
+                                {([
+                                    ['auto', LayoutGrid, 'Auto'],
+                                    ['2', Columns2, '2 Col'],
+                                    ['3', Columns3, '3 Col'],
+                                    ['4', Grid2x2, '4 Col']
+                                ] as const).map(([density, Icon, label]) => (
+                                    <button
+                                        key={density}
+                                        type="button"
+                                        onClick={() => setGridDensity(density)}
+                                        className={`ew-seg-btn ${density === '4' ? 'hidden xl:inline-flex' : ''} ${gridDensity === density ? 'is-active' : ''}`}
+                                        title={label}
+                                        aria-label={label}
+                                    >
+                                        <Icon size={13} />
+                                        <span className="hidden md:inline">{label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="flex items-center gap-2">
-                        {step === 'complete' && pdfBlobUrl && (
-                            <button
-                                onClick={handleDownload}
-                                className="h-9 px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-xs font-bold text-white flex items-center gap-2 transition-all active:scale-95 shadow-md"
-                            >
-                                <Download size={14} /> {tr("Download PDF")}
-                            </button>
+                        {step === 'complete' && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setStep('config')}
+                                    className="ew-secondary-btn"
+                                >
+                                    <ArrowLeft size={14} />
+                                    <span>{tr("Reconfigure")}</span>
+                                </button>
+                                {pdfBlobUrl && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={handlePrint}
+                                            className="ew-secondary-btn"
+                                        >
+                                            <Printer size={14} />
+                                            <span>{tr("Print")}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleDownload}
+                                            className="ew-cta-btn"
+                                            style={{ minHeight: '36px', padding: '0 16px', fontSize: '11px' }}
+                                        >
+                                            <Download size={14} />
+                                            <span>{tr("Download PDF")}</span>
+                                        </button>
+                                    </>
+                                )}
+                            </>
                         )}
+
                         {step !== 'progress' && (
-                            <button 
-                                onClick={onClose} 
-                                className="w-9 h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.14] border border-white/[0.1] flex items-center justify-center text-white/50 hover:text-white transition-all backdrop-blur-md active:scale-95"
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="ew-close-btn"
                                 aria-label={tr("Close")}
+                                title={tr("Close")}
                             >
                                 <X size={17} />
                             </button>
                         )}
                     </div>
-                </div>
+                </header>
 
-                {/* Modal Body */}
-                <div className="flex-1 overflow-y-auto px-7 pb-7 custom-scrollbar flex flex-col">
-                    {step === 'config' && (
-                        <div className="flex flex-col gap-5 animate-in slide-in-from-bottom-3 duration-400">
-                            
-                            {/* Export Title Input */}
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-bold text-white/40 uppercase tracking-[0.2em] ml-1">{tr("Export Title")}</label>
-                                <input 
-                                    autoFocus
-                                    type="text" 
-                                    value={config.title} 
-                                    onChange={e => setConfig({ ...config, title: e.target.value })}
-                                    className="w-full h-13 px-5 bg-white/[0.04] backdrop-blur-xl border border-white/[0.1] rounded-2xl text-sm font-semibold text-white outline-none focus:border-(--main-color)/60 focus:bg-white/[0.08] focus:shadow-[0_0_20px_rgba(var(--main-color),0.15)] transition-all placeholder:text-white/20"
-                                    placeholder={tr("Enter catalog title...")}
-                                />
-                            </div>
+                {/* Main Content Body */}
+                {step === 'config' && (
+                    <>
+                        <div className="ew-body">
+                            {/* Left: Dynamic Responsive Skeleton Format Matrix */}
+                            <div className="ew-grid-pane custom-scrollbar">
+                                <div className="flex items-center justify-between gap-2 mb-3">
+                                    <span className="text-[10.5px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                        {tr("Layout Format")} · {visibleFormats.length} {tr("Formats")}
+                                    </span>
+                                    <span className="text-[11px] font-semibold" style={{ color: 'var(--ew-dim)' }}>
+                                        {activeFormat.name} · {activeFormat.paper}
+                                    </span>
+                                </div>
 
-                            {/* Layout Methodology (Glass Cards) */}
-                            <div className="space-y-1.5">
-                                <label className="text-[10px] font-bold text-white/40 uppercase tracking-[0.2em] ml-1">{tr("Layout Format")}</label>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                                    <button 
-                                        type="button"
-                                        onClick={() => setConfig({ ...config, method: 'grid' })}
-                                        className={`group relative flex flex-col p-4.5 rounded-2xl border transition-all text-left backdrop-blur-xl ${
-                                            config.method === 'grid' 
-                                                ? 'bg-(--main-color)/14 border-(--main-color)/50 shadow-[0_0_30px_rgba(var(--main-color),0.22),inset_0_1px_1px_rgba(255,255,255,0.22)]' 
-                                                : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.06]'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between mb-2.5">
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
-                                                config.method === 'grid' 
-                                                    ? 'bg-(--main-color)/25 border-(--main-color)/40 text-(--main-color)' 
-                                                    : 'bg-white/[0.04] border-white/[0.08] text-white/40'
-                                            }`}>
-                                                <LayoutGrid size={18} />
-                                            </div>
-                                            <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                                                config.method === 'grid'
-                                                    ? 'bg-(--main-color)/20 border-(--main-color)/40 text-white font-bold'
-                                                    : 'bg-white/[0.03] border-white/[0.06] text-white/30'
-                                            }`}>
-                                                Landscape A4
-                                            </span>
-                                        </div>
-                                        <p className={`text-xs font-black uppercase tracking-wider ${config.method === 'grid' ? 'text-white' : 'text-white/70'}`}>{tr("Catalog Grid")}</p>
-                                        <p className="text-[10px] font-medium text-white/35 mt-0.5">{tr("Horizontal landscape · Multiple clean room images per sheet")}</p>
-                                    </button>
-
-                                    <button 
-                                        type="button"
-                                        onClick={() => setConfig({ ...config, method: 'single' })}
-                                        className={`group relative flex flex-col p-4.5 rounded-2xl border transition-all text-left backdrop-blur-xl ${
-                                            config.method === 'single' 
-                                                ? 'bg-(--main-color)/14 border-(--main-color)/50 shadow-[0_0_30px_rgba(var(--main-color),0.22),inset_0_1px_1px_rgba(255,255,255,0.22)]' 
-                                                : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.06]'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between mb-2.5">
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
-                                                config.method === 'single' 
-                                                    ? 'bg-(--main-color)/25 border-(--main-color)/40 text-(--main-color)' 
-                                                    : 'bg-white/[0.04] border-white/[0.08] text-white/40'
-                                            }`}>
-                                                <FileText size={18} />
-                                            </div>
-                                            <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                                                config.method === 'single'
-                                                    ? 'bg-(--main-color)/20 border-(--main-color)/40 text-white font-bold'
-                                                    : 'bg-white/[0.03] border-white/[0.06] text-white/30'
-                                            }`}>
-                                                Portrait A4
-                                            </span>
-                                        </div>
-                                        <p className={`text-xs font-black uppercase tracking-wider ${config.method === 'single' ? 'text-white' : 'text-white/70'}`}>{tr("Per Image")}</p>
-                                        <p className="text-[10px] font-medium text-white/35 mt-0.5">{tr("Vertical portrait · One single clean room image per sheet")}</p>
-                                    </button>
-
-                                    <button 
-                                        type="button"
-                                        onClick={() => setConfig({ ...config, method: 'compact' })}
-                                        className={`group relative flex flex-col p-4.5 rounded-2xl border transition-all text-left backdrop-blur-xl ${
-                                            config.method === 'compact' 
-                                                ? 'bg-(--main-color)/14 border-(--main-color)/50 shadow-[0_0_30px_rgba(var(--main-color),0.22),inset_0_1px_1px_rgba(255,255,255,0.22)]' 
-                                                : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.06]'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between mb-2.5">
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
-                                                config.method === 'compact' 
-                                                    ? 'bg-(--main-color)/25 border-(--main-color)/40 text-(--main-color)' 
-                                                    : 'bg-white/[0.04] border-white/[0.08] text-white/40'
-                                            }`}>
-                                                <Layers size={18} />
-                                            </div>
-                                            <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                                                config.method === 'compact'
-                                                    ? 'bg-(--main-color)/20 border-(--main-color)/40 text-white font-bold'
-                                                    : 'bg-white/[0.03] border-white/[0.06] text-white/30'
-                                            }`}>
-                                                7 Per Page
-                                            </span>
-                                        </div>
-                                        <p className={`text-xs font-black uppercase tracking-wider ${config.method === 'compact' ? 'text-white' : 'text-white/70'}`}>{tr("Ribbon Labels")}</p>
-                                        <p className="text-[10px] font-medium text-white/35 mt-0.5">{tr("Multiple items per page · Cutout PNGs & Axo · Barcode & Retail")}</p>
-                                    </button>
-
-                                    <button 
-                                        type="button"
-                                        onClick={() => setConfig({ ...config, method: 'compactGrid' })}
-                                        className={`group relative flex flex-col p-4.5 rounded-2xl border transition-all text-left backdrop-blur-xl ${
-                                            config.method === 'compactGrid' 
-                                                ? 'bg-(--main-color)/14 border-(--main-color)/50 shadow-[0_0_30px_rgba(var(--main-color),0.22),inset_0_1px_1px_rgba(255,255,255,0.22)]' 
-                                                : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.06]'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between mb-2.5">
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
-                                                config.method === 'compactGrid' 
-                                                    ? 'bg-(--main-color)/25 border-(--main-color)/40 text-(--main-color)' 
-                                                    : 'bg-white/[0.04] border-white/[0.08] text-white/40'
-                                            }`}>
-                                                <LayoutDashboard size={18} />
-                                            </div>
-                                            <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                                                config.method === 'compactGrid'
-                                                    ? 'bg-(--main-color)/20 border-(--main-color)/40 text-white font-bold'
-                                                    : 'bg-white/[0.03] border-white/[0.06] text-white/30'
-                                            }`}>
-                                                6 Per Page
-                                            </span>
-                                        </div>
-                                        <p className={`text-xs font-black uppercase tracking-wider ${config.method === 'compactGrid' ? 'text-white' : 'text-white/70'}`}>{tr("Color Labels")}</p>
-                                        <p className="text-[10px] font-medium text-white/35 mt-0.5">{tr("Landscape A4 · Packing-label panels · Stone colours, axo & codes")}</p>
-                                    </button>
-
-                                    <button 
-                                        type="button"
-                                        onClick={() => setConfig({ ...config, method: 'largeColor' })}
-                                        className={`group relative flex flex-col p-4.5 rounded-2xl border transition-all text-left backdrop-blur-xl ${
-                                            config.method === 'largeColor' 
-                                                ? 'bg-(--main-color)/14 border-(--main-color)/50 shadow-[0_0_30px_rgba(var(--main-color),0.22),inset_0_1px_1px_rgba(255,255,255,0.22)]' 
-                                                : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.06]'
-                                        }`}
-                                    >
-                                        <div className="flex items-center justify-between mb-2.5">
-                                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
-                                                config.method === 'largeColor' 
-                                                    ? 'bg-(--main-color)/25 border-(--main-color)/40 text-(--main-color)' 
-                                                    : 'bg-white/[0.04] border-white/[0.08] text-white/40'
-                                            }`}>
-                                                <LayoutDashboard size={18} />
-                                            </div>
-                                            <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                                                config.method === 'largeColor'
-                                                    ? 'bg-(--main-color)/20 border-(--main-color)/40 text-white font-bold'
-                                                    : 'bg-white/[0.03] border-white/[0.06] text-white/30'
-                                            }`}>
-                                                4 Per Page
-                                            </span>
-                                        </div>
-                                        <p className={`text-xs font-black uppercase tracking-wider ${config.method === 'largeColor' ? 'text-white' : 'text-white/70'}`}>{tr("Large Color")}</p>
-                                        <p className="text-[10px] font-medium text-white/35 mt-0.5">{tr("Portrait A4 · Large cutout PNG labels · Stone colours, axo & codes")}</p>
-                                    </button>
-
-                                    {([
-                                        ['ribbonCanoe', Layers, tr("Ribbon Canoe"), tr("Landscape Letter · 3 angle cutout PNGs per canoe · Barcode & codes"), '2 Per Page'],
-                                        ['letterCanoe', LayoutDashboard, tr("Letter Canoe"), tr("Portrait Letter · Large canoe cutout PNGs · Large text, axo & codes"), '2 Per Page'],
-                                        ['flatRibbon', Layers, tr("Flat Ribbon"), tr("Portrait A4 · Canoe ribbon strips · 3 angle cutout PNGs, axo & codes"), '7 Per Page'],
-                                    ] as const).map(([m, Icon, name, desc, chip]) => (
-                                        <button
-                                            key={m}
-                                            type="button"
-                                            onClick={() => setConfig({ ...config, method: m })}
-                                            className={`group relative flex flex-col p-4.5 rounded-2xl border transition-all text-left backdrop-blur-xl ${
-                                                config.method === m
-                                                    ? 'bg-(--main-color)/14 border-(--main-color)/50 shadow-[0_0_30px_rgba(var(--main-color),0.22),inset_0_1px_1px_rgba(255,255,255,0.22)]'
-                                                    : 'bg-white/[0.03] border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.06]'
-                                            }`}
-                                        >
-                                            <div className="flex items-center justify-between mb-2.5">
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
-                                                    config.method === m
-                                                        ? 'bg-(--main-color)/25 border-(--main-color)/40 text-(--main-color)'
-                                                        : 'bg-white/[0.04] border-white/[0.08] text-white/40'
-                                                }`}>
-                                                    <Icon size={18} />
+                                <div className="ew-format-grid" data-density={gridDensity}>
+                                    {visibleFormats.map(fmt => {
+                                        const Icon = fmt.icon;
+                                        const isSelected = config.method === fmt.id;
+                                        return (
+                                            <button
+                                                key={fmt.id}
+                                                type="button"
+                                                onClick={() => setConfig({ ...config, method: fmt.id })}
+                                                className={`ew-format-card ${isSelected ? 'is-selected' : ''}`}
+                                            >
+                                                <div className="ew-skel-stage">
+                                                    <FormatSkeleton method={fmt.id} />
+                                                    {isSelected && (
+                                                        <span
+                                                            className="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center"
+                                                            style={{
+                                                                background: 'var(--ew-cta-bg)',
+                                                                color: 'var(--ew-cta-ink)'
+                                                            }}
+                                                        >
+                                                            <Check size={12} strokeWidth={3} />
+                                                        </span>
+                                                    )}
+                                                    {fmt.id === 'crateCatalog' && (
+                                                        <span
+                                                            className="absolute bottom-1.5 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold"
+                                                            style={{
+                                                                background: 'color-mix(in srgb, var(--ew-accent) 18%, transparent)',
+                                                                border: '1px solid var(--ew-accent-border)',
+                                                                color: 'var(--ew-ink)'
+                                                            }}
+                                                        >
+                                                            <ShieldCheck size={10} />
+                                                            {tr("No Prices")}
+                                                        </span>
+                                                    )}
                                                 </div>
-                                                <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full border uppercase tracking-wider ${
-                                                    config.method === m
-                                                        ? 'bg-(--main-color)/20 border-(--main-color)/40 text-white font-bold'
-                                                        : 'bg-white/[0.03] border-white/[0.06] text-white/30'
-                                                }`}>
-                                                    {chip}
-                                                </span>
-                                            </div>
-                                            <p className={`text-xs font-black uppercase tracking-wider ${config.method === m ? 'text-white' : 'text-white/70'}`}>{name}</p>
-                                            <p className="text-[10px] font-medium text-white/35 mt-0.5">{desc}</p>
-                                        </button>
-                                    ))}
+
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <Icon size={14} />
+                                                        <span className="text-[12.5px] font-extrabold tracking-tight truncate">
+                                                            {tr(fmt.name)}
+                                                        </span>
+                                                    </div>
+                                                    <span className="ew-pill ew-pill--accent shrink-0">
+                                                        {fmt.density}
+                                                    </span>
+                                                </div>
+
+                                                <p
+                                                    className="text-[11px] leading-snug line-clamp-2"
+                                                    style={{ color: 'var(--ew-dim)' }}
+                                                >
+                                                    {tr(fmt.subtitle)}
+                                                </p>
+
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-auto pt-1">
+                                                    <span className="ew-pill">{fmt.paper}</span>
+                                                    <span className="ew-pill">{fmt.visuals}</span>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
 
-                            {/* Additional Options */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            {/* Right: Data-Dense Specification Inspector & Document Fields */}
+                            <aside className="ew-inspector custom-scrollbar">
+                                <div className="ew-inspector-preview">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                            {tr("Selected Blueprint")}
+                                        </span>
+                                        <span className="ew-pill ew-pill--accent">
+                                            {activeFormat.orientation}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center justify-center py-2 px-3 rounded-xl" style={{ background: 'var(--ew-well)', border: '1px solid var(--ew-border)' }}>
+                                        <FormatSkeleton method={activeFormat.id} large />
+                                    </div>
+
+                                    <div className="ew-spec-grid">
+                                        <div className="ew-spec-tile">
+                                            <span className="text-[9.5px] font-bold uppercase" style={{ color: 'var(--ew-muted)' }}>{tr("Sheet")}</span>
+                                            <span className="text-[11.5px] font-bold">{activeFormat.paper}</span>
+                                        </div>
+                                        <div className="ew-spec-tile">
+                                            <span className="text-[9.5px] font-bold uppercase" style={{ color: 'var(--ew-muted)' }}>{tr("Density")}</span>
+                                            <span className="text-[11.5px] font-bold tabular-nums">{activeFormat.density}</span>
+                                        </div>
+                                        <div className="ew-spec-tile">
+                                            <span className="text-[9.5px] font-bold uppercase" style={{ color: 'var(--ew-muted)' }}>{tr("Visuals")}</span>
+                                            <span className="text-[11.5px] font-bold truncate">{activeFormat.visuals}</span>
+                                        </div>
+                                        <div className="ew-spec-tile">
+                                            <span className="text-[9.5px] font-bold uppercase" style={{ color: 'var(--ew-muted)' }}>{tr("Pricing")}</span>
+                                            <span className="text-[11.5px] font-bold truncate">{activeFormat.financials}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div className="space-y-1.5">
-                                    <label className="text-[10px] font-bold text-white/40 uppercase tracking-[0.2em] ml-1">{tr("Manifest Notes")}</label>
-                                    <textarea 
-                                        value={config.notes} 
+                                    <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                        {tr("Export Title")}
+                                    </label>
+                                    <input
+                                        autoFocus
+                                        type="text"
+                                        value={config.title}
+                                        onChange={e => setConfig({ ...config, title: e.target.value })}
+                                        className="ew-input"
+                                        placeholder={tr("Enter catalog title...")}
+                                    />
+                                </div>
+
+                                {showBruteInput && (
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                            {tr("Brute Weight (KG)")}
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="0.1"
+                                            value={config.bruteWeight}
+                                            onChange={e => setConfig({ ...config, bruteWeight: e.target.value })}
+                                            placeholder={tr("Cargo mass...")}
+                                            className="ew-input font-mono tabular-nums"
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="space-y-1.5">
+                                    <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                        {tr("Manifest Notes")}
+                                    </label>
+                                    <textarea
+                                        value={config.notes}
                                         onChange={e => setConfig({ ...config, notes: e.target.value })}
-                                        className="w-full h-20 p-3.5 bg-white/[0.04] backdrop-blur-xl border border-white/[0.1] rounded-2xl text-xs font-medium text-white outline-none focus:border-(--main-color)/50 focus:bg-white/[0.07] transition-all resize-none placeholder:text-white/20"
+                                        className="ew-textarea"
                                         placeholder={tr("Optional catalogue notes...")}
                                     />
                                 </div>
 
-                                <div className="flex flex-col justify-between gap-2.5">
-                                    {showBruteWeight && (
-                                        <div className="space-y-1">
-                                            <label className="text-[10px] font-bold text-white/40 uppercase tracking-[0.2em] ml-1">{tr("Brute Weight (KG)")}</label>
-                                            <input 
-                                                type="text" 
-                                                value={config.bruteWeight} 
-                                                onChange={e => setConfig({ ...config, bruteWeight: e.target.value })}
-                                                placeholder={tr("Cargo mass...")}
-                                                className="w-full h-10 px-4 bg-white/[0.04] border border-white/[0.1] rounded-xl text-xs font-medium text-white outline-none focus:border-(--main-color)/50 transition-all"
-                                            />
-                                        </div>
-                                    )}
-
-                                    <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:bg-white/[0.04] transition-all">
-                                        <input 
-                                            type="checkbox" 
-                                            id="includeImages"
-                                            checked={config.includeImages}
-                                            onChange={e => setConfig({ ...config, includeImages: e.target.checked })}
-                                            className="w-4 h-4 rounded border border-white/20 bg-white/5 checked:bg-(--main-color) checked:border-(--main-color) transition-all cursor-pointer accent-(--main-color)"
-                                        />
-                                        <label htmlFor="includeImages" className="text-xs font-semibold text-white/70 cursor-pointer select-none">
-                                            {tr("Export Clean Room Images Only")}
-                                        </label>
-                                    </div>
-
-                                    <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:bg-white/[0.04] transition-all">
+                                <div className="space-y-2">
+                                    <label className="ew-toggle-row">
                                         <input
                                             type="checkbox"
-                                            id="includeSummary"
+                                            checked={config.includeImages}
+                                            onChange={e => setConfig({ ...config, includeImages: e.target.checked })}
+                                            className="w-4 h-4 cursor-pointer"
+                                            style={{ accentColor: 'var(--ew-accent)' }}
+                                        />
+                                        <span>{tr("Export Clean Room Images Only")}</span>
+                                    </label>
+
+                                    <label className="ew-toggle-row">
+                                        <input
+                                            type="checkbox"
                                             checked={config.includeSummary}
                                             onChange={e => setConfig({ ...config, includeSummary: e.target.checked })}
-                                            className="w-4 h-4 rounded border border-white/20 bg-white/5 checked:bg-(--main-color) checked:border-(--main-color) transition-all cursor-pointer accent-(--main-color)"
+                                            className="w-4 h-4 cursor-pointer"
+                                            style={{ accentColor: 'var(--ew-accent)' }}
                                         />
-                                        <label htmlFor="includeSummary" className="text-xs font-semibold text-white/70 cursor-pointer select-none">
-                                            {tr("Include Summary")}
-                                        </label>
-                                    </div>
+                                        <span>{tr("Include Summary")}</span>
+                                    </label>
                                 </div>
+                            </aside>
+                        </div>
+
+                        {/* Sticky Readable Bottom Footer */}
+                        <footer className="ew-footer">
+                            <div className="flex flex-wrap items-center gap-2 text-[11.5px]" style={{ color: 'var(--ew-dim)' }}>
+                                <span className="font-extrabold" style={{ color: 'var(--ew-ink)' }}>
+                                    {tr(activeFormat.name)}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>{activeFormat.paper}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{config.includeSummary ? tr("Summary On") : tr("Summary Off")}</span>
                             </div>
 
-                            {/* Action Button */}
-                            <button 
+                            <button
                                 type="button"
                                 onClick={handleStart}
-                                className="w-full h-14 mt-1 rounded-2xl bg-gradient-to-r from-(--main-color) to-[#60d5f8] text-[#04161e] text-xs font-black uppercase tracking-[0.25em] hover:brightness-110 active:scale-[0.99] transition-all shadow-[0_8px_30px_rgba(var(--main-color),0.35)] flex items-center justify-center gap-3"
+                                className="ew-cta-btn w-full sm:w-auto"
                             >
-                                <Sparkles size={16} /> {tr("Generate PDF Catalog")} <ChevronRight size={18} />
+                                <Sparkles size={15} />
+                                <span>{tr("Generate PDF Catalog")}</span>
+                                <ChevronRight size={16} />
                             </button>
-                        </div>
-                    )}
+                        </footer>
+                    </>
+                )}
 
-                    {step === 'progress' && (
-                        <div className="flex-1 flex flex-col justify-center items-center py-12 gap-8 animate-in fade-in duration-500">
-                            {/* Larger Progress Visual */}
-                            <div className="relative flex items-center justify-center">
-                                <div className="w-32 h-32 rounded-full bg-(--main-color)/10 border border-(--main-color)/30 flex items-center justify-center shadow-[0_0_50px_rgba(var(--main-color),0.25)] animate-pulse">
-                                    <Loader2 size={54} className="text-(--main-color) animate-spin" />
-                                </div>
-                                <div className="absolute inset-0 rounded-full border-2 border-(--main-color)/20 animate-ping duration-[2500ms]" />
-                            </div>
-
-                            <div className="w-full max-w-md space-y-3 text-center">
-                                <div className="flex justify-between items-baseline px-1">
-                                    <span className="text-xs font-black text-(--main-color) uppercase tracking-[0.25em]">{tr("Generating Catalog")}</span>
-                                    <span className="text-3xl font-black text-white font-mono">{Math.round(progress)}%</span>
-                                </div>
-                                <div className="h-2.5 w-full bg-white/[0.04] rounded-full p-0.5 border border-white/[0.08] relative overflow-hidden">
-                                    <div 
-                                        className="h-full rounded-full bg-gradient-to-r from-(--main-color) to-[#9ce4f9] transition-all duration-300 shadow-[0_0_20px_rgba(var(--main-color),0.5)]"
-                                        style={{ width: `${progress}%` }}
-                                    />
-                                </div>
-                                <p className="text-xs font-medium text-white/50 pt-1">
-                                    {status || tr("Warming clean room images and building vector layout...")}
-                                </p>
+                {step === 'progress' && (
+                    <div className="flex-1 flex flex-col justify-center items-center p-8 gap-6">
+                        <div className="relative flex items-center justify-center">
+                            <div
+                                className="w-28 h-28 rounded-full flex items-center justify-center"
+                                style={{
+                                    background: 'var(--ew-card-bg-active)',
+                                    border: '1px solid var(--ew-accent-border)'
+                                }}
+                            >
+                                <Loader2 size={44} className="animate-spin" style={{ color: 'var(--ew-accent)' }} />
                             </div>
                         </div>
-                    )}
 
-                    {step === 'complete' && (
-                        <div className="flex-1 flex flex-col gap-4 animate-in zoom-in duration-300">
-                            {pdfBlobUrl ? (
-                                /* Embedded PDF Viewer */
-                                <div className="flex-1 flex flex-col min-h-[460px] relative rounded-2xl overflow-hidden border border-white/10 shadow-2xl bg-black/40">
-                                    <iframe 
-                                        src={`${pdfBlobUrl}#toolbar=0&navpanes=0`} 
-                                        className="w-full h-full min-h-[480px] rounded-2xl border-0" 
-                                        title={config.title || "Catalog PDF"} 
-                                    />
-                                </div>
-                            ) : (
-                                <div className="flex-1 flex flex-col items-center justify-center py-10 gap-6 text-center">
-                                    <div className="w-20 h-20 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.3)]">
-                                        <Check size={40} className="text-emerald-400" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <h3 className="text-lg font-black text-white uppercase tracking-wider">{tr("Catalog Ready")}</h3>
-                                        <p className="text-xs text-white/40">{tr("The document was compiled and downloaded successfully.")}</p>
-                                    </div>
-                                    <button 
-                                        onClick={onClose}
-                                        className="h-12 px-8 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-xs font-black uppercase tracking-widest text-white transition-all"
-                                    >
-                                        {tr("Dismiss")}
-                                    </button>
-                                </div>
-                            )}
+                        <div className="w-full max-w-md space-y-3 text-center">
+                            <div className="flex justify-between items-baseline px-1">
+                                <span className="text-xs font-extrabold uppercase tracking-[0.2em]" style={{ color: 'var(--ew-accent)' }}>
+                                    {tr("Generating Catalog")}
+                                </span>
+                                <span className="text-3xl font-black font-mono tabular-nums">
+                                    {Math.round(progress)}%
+                                </span>
+                            </div>
+                            <div className="h-2.5 w-full rounded-full p-0.5 overflow-hidden" style={{ background: 'var(--ew-well)', border: '1px solid var(--ew-border)' }}>
+                                <div
+                                    className="h-full rounded-full transition-all duration-300"
+                                    style={{ width: `${progress}%`, background: 'var(--ew-cta-bg)' }}
+                                />
+                            </div>
+                            <p className="text-xs font-medium" style={{ color: 'var(--ew-dim)' }}>
+                                {status || tr("Warming clean room images and building vector layout...")}
+                            </p>
                         </div>
-                    )}
-                </div>
+                    </div>
+                )}
+
+                {step === 'complete' && (
+                    <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-5 gap-3">
+                        {pdfBlobUrl ? (
+                            <div className="flex-1 min-h-0 rounded-2xl overflow-hidden shadow-2xl" style={{ border: '1px solid var(--ew-border)', background: '#ffffff' }}>
+                                <iframe
+                                    ref={iframeRef}
+                                    src={`${pdfBlobUrl}#toolbar=1&navpanes=0`}
+                                    className="w-full h-full border-0"
+                                    title={config.title || "Catalog PDF"}
+                                />
+                            </div>
+                        ) : (
+                            <div className="flex-1 flex flex-col items-center justify-center py-10 gap-5 text-center">
+                                <div
+                                    className="w-18 h-18 rounded-full flex items-center justify-center"
+                                    style={{
+                                        background: 'rgba(16, 185, 129, 0.14)',
+                                        border: '1px solid rgba(16, 185, 129, 0.35)'
+                                    }}
+                                >
+                                    <Check size={36} className="text-emerald-400" />
+                                </div>
+                                <div className="space-y-1">
+                                    <h3 className="text-lg font-extrabold tracking-tight">{tr("Catalog Ready")}</h3>
+                                    <p className="text-xs" style={{ color: 'var(--ew-dim)' }}>
+                                        {tr("The document was compiled and downloaded successfully.")}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="ew-secondary-btn"
+                                >
+                                    {tr("Dismiss")}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </div>,
         document.body

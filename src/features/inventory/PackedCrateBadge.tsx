@@ -45,10 +45,10 @@ export const PackedCrateBadge = ({ crateId, itemId, logisticsDocs, allInventory,
         );
     }
 
-    const { date, vendors: vList, sequence } = crateParts(crate, logisticsDocs || [], allInventory || []);
+    const { vendors: vList, formatted } = crateParts(crate, logisticsDocs || [], allInventory || []);
     // The same composition CratesInventoryView uses, so the badge in a row and
     // the header in the warehouse always read as the same crate.
-    const crateName = date ? `${date}${vList.join('')}${sequence}` : (sequence || crate.id?.slice(0, 8).toUpperCase());
+    const crateName = formatted || crate.id?.slice(0, 8).toUpperCase();
     const dims = [crate.width_cm, crate.length_cm, crate.height_cm].filter(Boolean).join('×');
 
     if (isCompact) {

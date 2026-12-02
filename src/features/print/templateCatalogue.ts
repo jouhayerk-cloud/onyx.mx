@@ -255,6 +255,15 @@ export const TEMPLATE_CATALOGUE: TemplateEntry[] = [
         source: "boxesCliBridge.ts",
         description: tr("LightBurn project with the cut paths of the approximate crate drawing (outer cut and slot layers)"),
         status: "tracked"
+    },
+    {
+        id: "pdf-crate-catalog",
+        kind: "pdf",
+        label: tr("Crate Catalog (Axo + Cutouts)"),
+        module: "logistics",
+        source: "crateCatalogPdf.ts (exportCrateCatalogPdf)",
+        description: tr("Printable crate inventory with hairline axo summary, PNG cutouts, savable brute weight and notes, zero financial data"),
+        status: "tracked"
     }
 ];
 

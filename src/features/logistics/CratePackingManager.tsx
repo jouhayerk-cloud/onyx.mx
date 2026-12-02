@@ -28,6 +28,8 @@ import { NFCTagCard } from '../../components/LabelVisuals';
 import { CratePackingWorkspace } from './CratePackingWorkspace';
 import { InventoryArtifactInner } from '../inventory/InventoryArtifact';
 import { findInventoryByRow } from '../../lib/inventoryIndex';
+import { getDynamicCrateIdComponents, parseCrateBruteWeight, parseCrateSummaryMeta, serializeCrateSummaryMeta } from '../../lib/crateNaming';
+import { persistCrateMetadata } from '../../lib/cratePersistence';
 import { tr } from '../../lib/i18n';
 import { el } from '../../lib/i18nEnums';
 import { 
@@ -206,53 +208,7 @@ const LargeCrateWireframe: React.FC<{ w?: number; l?: number; h?: number; type?:
     );
 };
 
-// Format components for space-separated tags
-function getDynamicCrateIdComponents(crate: CrateRecord, allCrates: CrateRecord[], allInventory: any[]) {
-    if (!crate.inventory_ids || crate.status === 'Empty') return { date: '', vendors: [], sequence: crate.id.slice(0, 8).toUpperCase() };
-    
-    const d = crate.updated_at ? new Date(crate.updated_at) : new Date();
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const datePrefix = `${months[d.getMonth()]}${String(d.getFullYear()).slice(-2)}`;
-    
-    const vSet = new Set<string>();
-    crate.inventory_ids.split(',').filter(Boolean).forEach(entry => {
-        const [id] = entry.split(':');
-        const inv = findInventoryByRow(allInventory, id);
-        if (inv?.data) {
-            const p = (inv.data.vendor_id || inv.data.itemId || '').split('-')[0];
-            if (p) vSet.add(p.toUpperCase());
-        }
-    });
-    const vendorsList = Array.from(vSet).sort();
-    const vendorsStr = vendorsList.join('');
-    
-    const matchingCrates = allCrates.filter(c => {
-        if (c.status === 'Empty' || !c.inventory_ids) return false;
-        const cVSet = new Set<string>();
-        c.inventory_ids.split(',').filter(Boolean).forEach(entry => {
-            const [id] = entry.split(':');
-            const inv = findInventoryByRow(allInventory, id);
-            if (inv?.data) {
-                const p = (inv.data.vendor_id || inv.data.itemId || '').split('-')[0];
-                if (p) cVSet.add(p.toUpperCase());
-            }
-        });
-        return Array.from(cVSet).sort().join('') === vendorsStr;
-    });
-
-    matchingCrates.sort((a, b) => {
-        const tA = a.updated_at ? new Date(a.updated_at).getTime() : 0;
-        const tB = b.updated_at ? new Date(b.updated_at).getTime() : 0;
-        return tA === tB ? a.id.localeCompare(b.id) : tA - tB;
-    });
-    
-    const index = matchingCrates.findIndex(c => c.id === crate.id);
-    return {
-        date: datePrefix,
-        vendors: vendorsList,
-        sequence: String(index + 1).padStart(2, '0')
-    };
-}
+// Dynamic crate ID components are resolved via src/lib/crateNaming.ts.
     
 
 // ─── ActiveCrateHUD (Liquid Glass Top Header & Boxes.py CNC Studio Ribbon) ───────
@@ -495,25 +451,27 @@ const ActiveCrateHUD: React.FC<{
                     <div className="flex flex-col items-end">
                         <span className="text-[8px] font-black text-white/30 uppercase tracking-widest mb-0.5">{tr("Brute Weight")}</span>
                         <div className="flex items-center gap-1">
-                            <input 
+                            <input
+                                key={`${crate.id}-${parseCrateBruteWeight(crate) ?? ''}`}
                                 type="number"
                                 step="0.1"
-                                defaultValue={crate.brute_weight_kg || ''}
+                                defaultValue={parseCrateBruteWeight(crate) ?? ''}
                                 placeholder="0.0"
                                 onBlur={async (e) => {
-                                    const val = parseFloat(e.target.value);
-                                    if (isNaN(val)) return;
+                                    const raw = e.target.value.trim();
+                                    const val = raw === '' ? null : parseFloat(raw);
+                                    if (val !== null && (isNaN(val) || val < 0)) return;
+                                    const prev = parseCrateBruteWeight(crate) ?? null;
+                                    if (val === prev) return;
                                     const tid = toast.loading(tr("Syncing weight..."));
                                     try {
                                         const db = (window as any).onyxDb;
-                                        if (db) {
-                                            const lDoc = await db.logistics.findOne({ selector: { id: crate.id } }).exec();
-                                            if (lDoc) await lDoc.patch({ brute_weight_kg: val, updated_at: new Date().toISOString() });
-                                        }
-                                        const summary = (crate as any).contents_summary || '';
-                                        const cleaned = summary.replace(/\[BW:\d+\.?\d*\]/g, '').trim();
-                                        const newSummary = `${cleaned} [BW:${val}]`.trim();
-                                        await supabase.from('logistics').update({ contents_summary: newSummary, updated_at: new Date().toISOString() }).eq('id', crate.id);
+                                        await persistCrateMetadata({
+                                            crate,
+                                            bruteWeight: val,
+                                            db,
+                                            supabase
+                                        });
                                         toast.success(tr("Recorded"), { id: tid });
                                     } catch (err) {
                                         toast.error(tr("Sync failed"), { id: tid });
@@ -1239,7 +1197,12 @@ export const CratePackingManager: React.FC = () => {
 
             const serialized = serializeInventoryIds(newMap);
             const totalUnits = Array.from(newMap.values()).reduce((s, q) => s + (q === -1 ? 1 : q), 0);
-            const summary = `${newMap.size} SKU(s) · ${totalUnits} unit(s) packed`;
+            const existingMeta = parseCrateSummaryMeta(selectedCrate.contents_summary, selectedCrate.brute_weight_kg);
+            const summary = serializeCrateSummaryMeta({
+                cleanSummary: `${newMap.size} SKU(s) · ${totalUnits} unit(s) packed`,
+                bruteWeight: existingMeta.bruteWeight,
+                crateIndex: existingMeta.crateIndex
+            });
             const newStatus = totalUnits === 0 ? 'Empty' : 'Partial';
             const updatePayload = { 
                 inventory_ids: serialized, 
