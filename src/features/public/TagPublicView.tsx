@@ -558,12 +558,9 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
                                 </span>
                             </div>
 
-                            {/* QR Code with Vendor Color Bubble in Center */}
-                            <div className="relative inline-flex items-center justify-center p-1 bg-white rounded-lg shadow-md shrink-0">
-                                <QRCodeSVG value={shareUrl} size={48} level="H" includeMargin={false} />
-                                <div className="absolute w-3.5 h-3.5 rounded-full bg-white flex items-center justify-center shadow-xs">
-                                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: vendorColor }} />
-                                </div>
+                            {/* Plain black-on-white QR with quiet zone, nothing drawn over it */}
+                            <div className="inline-flex items-center justify-center bg-white rounded-lg shadow-md shrink-0">
+                                <QRCodeSVG value={shareUrl} size={72} level="M" marginSize={4} bgColor="#ffffff" fgColor="#000000" />
                             </div>
                         </div>
                     </div>

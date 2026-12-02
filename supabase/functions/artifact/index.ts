@@ -199,6 +199,54 @@ serve(async (req) => {
   const isCrawler = /bot|facebookexternalhit|whatsapp|slack|twitterbot|linkedinbot/i.test(userAgent)
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
+
+  // ── Crate mode (?crateid=<logistics id>&format=json): the public crate catalog page ──
+  // Returns every crate with only the columns crate naming needs (so the page
+  // numbers crates exactly like the app and PDF), the requested crate tree with
+  // its notes, its items with PUBLIC_FIELDS, and vendor stubs for items in other
+  // crates. Same price policy as tags: AQ / LD codes and USD retail only.
+  const crateId = url.searchParams.get('crateid')
+  if (crateId) {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+      status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }
+    })
+    const { data: crates, error } = await supabase.from('logistics').select(
+      'id,status,type,inventory_ids,parent_id,updated_at,date,width_cm,length_cm,height_cm,contents_summary,description')
+    if (error || !crates) { console.error('[artifact] crate lookup failed:', error?.message); return json({ found: false }, 500) }
+    if (!crates.some(c => String(c.id) === crateId)) return json({ found: false }, 404)
+
+    const tree = new Set<string>([crateId])
+    for (let grew = true; grew;) {
+      grew = false
+      for (const c of crates) if (c.parent_id && tree.has(String(c.parent_id)) && !tree.has(String(c.id))) { tree.add(String(c.id)); grew = true }
+    }
+    const invIdsOf = (c: Record<string, unknown>) => String(c.inventory_ids || '').split(',').map(e => e.split(':')[0].trim()).filter(Boolean)
+    const treeInv = new Set<string>(), otherInv = new Set<string>()
+    for (const c of crates) for (const id of invIdsOf(c)) (tree.has(String(c.id)) ? treeInv : otherInv).add(id)
+    treeInv.forEach(id => otherInv.delete(id))
+
+    // Crates also hold `production` rows (the app merges both tables, inventory first).
+    // Production carries price_unit / total / advance, so only these columns are read.
+    const PROD_PUBLIC = 'id,tag_id,vendor_id,description,quantity,status'
+    const none = { data: [] }
+    const [full, stubs, prodFull, prodStubs] = await Promise.all([
+      treeInv.size ? supabase.from('inventory').select(PUBLIC_FIELDS).in('id', [...treeInv]) : none,
+      otherInv.size ? supabase.from('inventory').select('id,item_id').in('id', [...otherInv]) : none,
+      treeInv.size ? supabase.from('production').select(PROD_PUBLIC).in('id', [...treeInv]) : none,
+      otherInv.size ? supabase.from('production').select('id,vendor_id').in('id', [...otherInv]) : none,
+    ])
+    return json({
+      found: true,
+      crates: crates.map(c => ({
+        ...c,
+        // Notes and free text only for the scanned crate tree; other crates keep only their [IDX]/[BW] tokens.
+        description: tree.has(String(c.id)) ? c.description : null,
+        contents_summary: tree.has(String(c.id)) ? c.contents_summary : (String(c.contents_summary || '').match(/\[(IDX|BW):[^\]]*\]/g) || []).join(' '),
+      })),
+      items: [...(full.data || []), ...(stubs.data || []), ...(prodFull.data || []), ...(prodStubs.data || [])],
+    })
+  }
+
   let item: Record<string, unknown> | null = null
   let lookupError: string | null = null
 

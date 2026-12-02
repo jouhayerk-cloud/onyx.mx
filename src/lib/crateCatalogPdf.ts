@@ -20,7 +20,9 @@ import {
     collectExportImages,
     getItemPaddedVolume,
     getProductCategoryAndType,
-    normalizeInventoryData
+    normalizeInventoryData,
+    calculateCodesAndPrices,
+    onyxRound
 } from './utils';
 import {
     getDynamicCrateIdComponents,
@@ -30,7 +32,7 @@ import {
 } from './crateNaming';
 import { resolveItemTag } from '../components/ui/ItemTag';
 import { findInventoryByRow } from './inventoryIndex';
-import { vendors } from './consts';
+import { vendors, DEFAULT_EXCHANGE_RATE } from './consts';
 import { trackDocumentJob } from '../features/print/jobTracking';
 
 export interface CrateCatalogOverride {
@@ -49,6 +51,10 @@ export interface CrateCatalogOptions {
     onProgress?: (pct: number, status?: string) => void;
 }
 
+/** Live site the QR codes open: crate.html?crateid= is the standalone online crate manifest, ?tagid= the public item page. */
+export const LIVE_APP_URL = 'https://jouhayerk-cloud.github.io/onyx.mx/';
+export const crateManifestUrl = (crateId: string) => `${LIVE_APP_URL}crate.html?crateid=${encodeURIComponent(crateId)}`;
+
 export interface CatalogPreparedItem {
     rowId: string;
     qty: number;
@@ -56,6 +62,13 @@ export interface CatalogPreparedItem {
     cleanNumber: string;
     cleanTagDisplay: string;
     cleanBarcodeValue: string;
+    /** Landed-cost cypher that completes the tagid. */
+    landedCode: string;
+    /** Retail USD, 0 when the item has no cost. */
+    retailUsd: number;
+    acqCode: string;
+    /** Full printed tag: TAGID-retailAcq, e.g. EM826 29OLE-3183MND. */
+    fullTagLine: string;
     vendorColor: string;
     vendorInk: string;
     title: string;
@@ -276,7 +289,7 @@ function drawIsoCrateWireframe(
 }
 
 /**
- * Prepares sanitized, zero-financial crate data for Crate Catalog PDF generation.
+ * Prepares sanitized, crate data (full tagids, retail USD, acquisition code) for Crate Catalog PDF generation.
  */
 export function buildCrateCatalogData(
     crates: any[],
@@ -317,12 +330,20 @@ export function buildCrateCatalogData(
                         const norm = normalizeInventoryData(rawData);
                         const itemWb = String(norm.workbook || (idParts.is826 ? '826' : '326')).replace(/^v/i, '');
 
-                        // Cypher-free tag identity (head + number ONLY; landed cypher omitted)
+                        // Complete tagid (head + number + landed code), plus retail USD and acquisition code
                         const tag = resolveItemTag(rawData, { workbook: itemWb });
                         const cleanHead = (tag.head || String(norm.vendor_id || 'ONYX')).toUpperCase();
                         const cleanNumber = String(tag.number || norm.itemNumber || inv.row || '').trim();
-                        const cleanTagDisplay = `${cleanHead} ${cleanNumber}`.trim();
-                        const cleanBarcodeValue = `${cleanHead}${cleanNumber}`.replace(/[^A-Za-z0-9-]/g, '');
+                        const landedCode = tag.code || '';
+                        const cleanTagDisplay = `${cleanHead} ${cleanNumber}${landedCode}`.trim();
+                        const cleanBarcodeValue = (tag.barcode || `${cleanHead}${cleanNumber}${landedCode}`).replace(/[^A-Za-z0-9-]/g, '');
+                        const codes = calculateCodesAndPrices(rawData, DEFAULT_EXCHANGE_RATE, itemWb);
+                        // Public crate page has no cost, so fall back to the stored retail / AQ code.
+                        const retailUsd = parseFloat(String(codes.bookRetail !== '-' ? codes.bookRetail : rawData.book_retail ?? '').replace(/[^0-9.]/g, '')) || 0;
+                        const storedAq = String(codes.bookAqCode !== '-' ? codes.bookAqCode : norm.book_aq_code ?? '').trim();
+                        const acqCode = storedAq && storedAq !== '-' ? storedAq : '';
+                        const priceSuffix = `${retailUsd > 0 ? onyxRound(retailUsd) : ''}${acqCode}`;
+                        const fullTagLine = priceSuffix ? `${cleanTagDisplay}-${priceSuffix}` : cleanTagDisplay;
 
                         const unitW = parseFloat(String(norm.weightKg || rawData.weight_kg || '0')) || 0;
                         const widthCm = parseFloat(String(norm.widthCm || rawData.width_cm || '0')) || 0;
@@ -359,6 +380,10 @@ export function buildCrateCatalogData(
                             cleanNumber,
                             cleanTagDisplay,
                             cleanBarcodeValue,
+                            landedCode,
+                            retailUsd,
+                            acqCode,
+                            fullTagLine,
                             vendorColor: tag.color || '#334155',
                             vendorInk: tag.ink || '#ffffff',
                             title,
@@ -433,7 +458,11 @@ export function buildCrateCatalogData(
             skuCount: collectedItems.length,
             totalUnits: collectedItems.reduce((s, it) => s + it.qty, 0),
             primaryVendorColor,
-            items: collectedItems
+            // Grouped by type, then by tag id within a type (numeric-aware: EM826 9 before EM826 10).
+            items: collectedItems.sort((a, b) =>
+                a.canonType.localeCompare(b.canonType, 'en', { sensitivity: 'base' }) ||
+                a.cleanTagDisplay.localeCompare(b.cleanTagDisplay, 'en', { numeric: true })
+            )
         };
     });
 }
@@ -515,7 +544,7 @@ function drawCrateIdBadge(
 }
 
 /**
- * Exports a printable, zero-financial Crate Catalog PDF containing:
+ * Exports a printable Crate Catalog PDF containing:
  * - Multi-crate overview (when >1 crate)
  * - Hairline Axonometric Summary Page per crate (dimensions, net & saved brute weight, editable notes, 4-col axo grid)
  * - Detailed Crate Manifest per crate (side-by-side PNG Cutouts + 3D Axo silhouette, stone color swatch, cypher-free tag & scan codes)
@@ -598,7 +627,7 @@ export async function exportCrateCatalogPdf(
 
         // ── Optional Shipment Overview Page when exporting multiple crates ────
         if (prepared.length > 1) {
-            let curY = ensureNewPage(`ONYX.MX · ${docTitle} · Inventory Only (No Financial Data)`);
+            let curY = ensureNewPage(`ONYX.MX · ${docTitle}`);
 
             // Header bar
             doc.setFillColor(248, 250, 252);
@@ -664,7 +693,7 @@ export async function exportCrateCatalogPdf(
                 const col = i % cols;
                 if (col === 0 && i > 0) curY += cardH + gap;
                 if (curY + cardH > yEnd - 8) {
-                    curY = ensureNewPage(`ONYX.MX · ${docTitle} · Inventory Only (No Financial Data)`);
+                    curY = ensureNewPage(`ONYX.MX · ${docTitle}`);
                 }
                 const cx = x0 + col * (cardW + gap);
                 doc.setFillColor(255, 255, 255);
@@ -672,17 +701,12 @@ export async function exportCrateCatalogPdf(
                 doc.setLineWidth(0.2);
                 doc.roundedRect(cx, curY, cardW, cardH, 1.5, 1.5, 'FD');
 
-                // Left accent bar
-                const [ar, ag, ab] = hexToRgb(c.primaryVendorColor);
-                doc.setFillColor(ar, ag, ab);
-                doc.rect(cx, curY + 1, 1.4, cardH - 2, 'F');
-
                 drawIsoCrateWireframe(doc, cx + 3.5, curY + 3, 18, 16, {
                     wCm: c.widthCm,
                     lCm: c.lengthCm,
                     hCm: c.heightCm,
                     kind: c.kind,
-                    accentHex: c.primaryVendorColor
+                    accentHex: '#334155'
                 });
 
                 doc.setFont('helvetica', 'bold');
@@ -719,12 +743,9 @@ export async function exportCrateCatalogPdf(
             const c = prepared[cIdx];
             const footerLabel = `ONYX.MX · CRATE CATALOG · ${c.dynamicId} · Net ${c.netWeightKg.toFixed(1)} kg · Brute ${
                 c.bruteWeightKg ? `${c.bruteWeightKg.toFixed(1)} kg` : '—'
-            } · Inventory Only (No Financial Data)`;
+            }`;
 
-            const crateQrData = `CRATE:${c.dynamicId}|DIMS:${c.widthCm}x${c.lengthCm}x${c.heightCm}cm|NET:${c.netWeightKg.toFixed(1)}kg|BRUTE:${
-                c.bruteWeightKg ? `${c.bruteWeightKg.toFixed(1)}kg` : 'NA'
-            }|UNITS:${c.totalUnits}`;
-            const crateQrUrl = await tagQrDataUrl(crateQrData, c.primaryVendorColor).catch(() => null);
+            const crateQrUrl = await tagQrDataUrl(crateManifestUrl(c.id)).catch(() => null);
 
             const drawSummaryCompactHeader = (startY: number, continued: boolean): number => {
                 doc.setFillColor(248, 250, 252);
@@ -755,11 +776,6 @@ export async function exportCrateCatalogPdf(
                 doc.setDrawColor(148, 163, 184);
                 doc.setLineWidth(0.25);
                 doc.roundedRect(x0, curY, W, hdrH, 2, 2, 'FD');
-
-                // Top left vendor stripe
-                const [vr, vg, vb] = hexToRgb(c.primaryVendorColor);
-                doc.setFillColor(vr, vg, vb);
-                doc.rect(x0, curY + 1.5, 1.8, hdrH - 3, 'F');
 
                 if (logoData?.dataUrl) {
                     const lw = Math.min(22, 5.5 * logoData.aspectRatio);
@@ -809,7 +825,7 @@ export async function exportCrateCatalogPdf(
                     lCm: c.lengthCm,
                     hCm: c.heightCm,
                     kind: c.kind,
-                    accentHex: c.primaryVendorColor
+                    accentHex: '#334155'
                 });
                 if (crateQrUrl) {
                     doc.addImage(crateQrUrl, 'PNG', x0 + W - 24, curY + 5, 20.5, 20.5, undefined, 'FAST');
@@ -987,10 +1003,7 @@ export async function exportCrateCatalogPdf(
                             if (fb) drawAxoContain(doc, fb, cx + cellPad, curY, axoSize, axoSize, 0.8);
                         }
 
-                        // Vendor tick + qty as plain text, no pills
-                        const [vr2, vg2, vb2] = hexToRgb(it.vendorColor);
-                        doc.setFillColor(vr2, vg2, vb2);
-                        doc.rect(cx + cellPad, curY + 0.6, 1.2, 3, 'F');
+                        // Qty as plain text, no pills
                         doc.setFont('helvetica', 'bold');
                         doc.setFontSize(6.6);
                         doc.setTextColor(15, 23, 42);
@@ -1014,7 +1027,7 @@ export async function exportCrateCatalogPdf(
                 }
             }
 
-            // ── SECTION 2: Detailed Crate Manifest (Axo + PNG Cutouts, No Financials) ──
+            // ── SECTION 2: Detailed Crate Manifest (Axo + PNG Cutouts) ──
             if (includeManifest && c.items.length > 0) {
                 const drawManifestHeader = (startY: number): number => {
                     drawCrateIdBadge(doc, x0, startY, c);
@@ -1073,14 +1086,11 @@ export async function exportCrateCatalogPdf(
                             unit: 'cm',
                             noSaturationBoost: true
                         }).catch(() => null),
-                        tagQrDataUrl(it.cleanTagDisplay, it.vendorColor).catch(() => null)
+                        tagQrDataUrl(`${LIVE_APP_URL}?tagid=${encodeURIComponent(it.cleanBarcodeValue)}`).catch(() => null)
                     ]);
                     const barcodeUrl = buildCleanBarcodeDataUrl(it.cleanBarcodeValue);
 
-                    // Vendor rim + bottom hairline only
-                    const [vr, vg, vb] = hexToRgb(it.vendorColor);
-                    doc.setFillColor(vr, vg, vb);
-                    doc.rect(x0, curY + 0.5, 1.0, rowH - 1, 'F');
+                    // Bottom hairline only
                     doc.setDrawColor(226, 232, 240);
                     doc.setLineWidth(0.18);
                     doc.line(x0, curY + rowH + rowGap / 2, x0 + W, curY + rowH + rowGap / 2);
@@ -1123,25 +1133,17 @@ export async function exportCrateCatalogPdf(
                     const rightColW = 24;
                     const specW = W - (specX - x0) - rightColW - 2.5;
 
-                    // Cypher-free tag: [HEAD] NUMBER
-                    const [tInkR, tInkG, tInkB] = contrastTextRgb(it.vendorColor);
+                    // Tag id as plain text: HEAD NUMBER+LANDED CODE (no vendor colour)
                     doc.setFont('helvetica', 'bold');
                     doc.setFontSize(7);
-                    const headW = Math.max(9, doc.getTextWidth(it.cleanHead) + 3);
-                    doc.setFillColor(vr, vg, vb);
-                    doc.roundedRect(specX, curY + 1.6, headW, 4.4, 0.8, 0.8, 'F');
-                    doc.setTextColor(tInkR, tInkG, tInkB);
-                    doc.text(it.cleanHead, specX + headW / 2, curY + 4.6, { align: 'center' });
-
-                    const numStr = it.cleanNumber || '—';
-                    const numW = Math.max(7, doc.getTextWidth(numStr) + 3);
                     doc.setTextColor(15, 23, 42);
-                    doc.text(numStr, specX + headW + 1 + numW / 2, curY + 4.6, { align: 'center' });
+                    doc.text(it.cleanTagDisplay, specX, curY + 4.6);
+                    const tagW = doc.getTextWidth(it.cleanTagDisplay);
 
                     doc.setFont('helvetica', 'normal');
                     doc.setFontSize(6.2);
                     doc.setTextColor(148, 163, 184);
-                    doc.text(`#${idx + 1}`, specX + headW + numW + 2.5, curY + 4.6);
+                    doc.text(`#${idx + 1}`, specX + tagW + 2.5, curY + 4.6);
 
                     doc.setFont('helvetica', 'bold');
                     doc.setFontSize(8);
@@ -1194,14 +1196,14 @@ export async function exportCrateCatalogPdf(
                     doc.setTextColor(15, 23, 42);
                     doc.text(`QTY ×${it.qty}`, rx + rightColW / 2, curY + 4.2, { align: 'center' });
                     if (qrUrl) {
-                        doc.addImage(qrUrl, 'PNG', rx + (rightColW - 11) / 2, curY + 5.6, 11, 11, undefined, 'FAST');
+                        doc.addImage(qrUrl, 'PNG', rx + (rightColW - 8) / 2, curY + 5.6, 8, 8, undefined, 'FAST');
                     }
                     if (barcodeUrl) {
-                        doc.addImage(barcodeUrl, 'PNG', rx, curY + 17.4, rightColW, 5.6, undefined, 'FAST');
+                        doc.addImage(barcodeUrl, 'PNG', rx, curY + 15, rightColW, 5.6, undefined, 'FAST');
                     }
                     doc.setFontSize(5.6);
                     doc.setTextColor(71, 85, 105);
-                    doc.text(fitText(doc, it.cleanTagDisplay, rightColW), rx + rightColW / 2, curY + 26, { align: 'center' });
+                    doc.text(fitText(doc, it.fullTagLine, rightColW), rx + rightColW / 2, curY + 23.4, { align: 'center' });
 
                     curY += rowH + rowGap;
 
