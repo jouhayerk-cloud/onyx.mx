@@ -70,6 +70,8 @@ export interface CatalogPreparedItem {
     totalWeightKg: number;
     packetIn: string;
     cutoutUrl: string;
+    /** One PNG per packed unit (length = qty); units without their own photo repeat the last one. */
+    cutoutUrls: string[];
     fallbackPhotoUrl: string;
     norm: any;
     rawData: any;
@@ -333,6 +335,13 @@ export function buildCrateCatalogData(
                         netWeightKg += unitW * qty;
 
                         const cutoutUrls = getItemCutoutPngs(inv);
+                        // Each packed unit gets its own cutout (unit k of the item's stock qty), falling back to the primary one.
+                        const stockQty = parseInt(norm.quantity || rawData.quantity || '', 10) || qty;
+                        const unitCutouts: string[] = [];
+                        for (let k = 1; k <= qty; k++) {
+                            const u = getItemCutoutPngs(inv, { k, n: Math.max(stockQty, qty) })[0] || cutoutUrls[k - 1] || unitCutouts[k - 2] || cutoutUrls[0] || '';
+                            unitCutouts.push(u);
+                        }
                         const exportPhotos = collectExportImages(norm);
                         const shape = String(norm.shape || rawData.shape || '').trim();
                         const shortDesc = String(norm.shortDescription || norm.description || '').trim();
@@ -364,6 +373,7 @@ export function buildCrateCatalogData(
                             totalWeightKg: unitW * qty,
                             packetIn: packetInLabel,
                             cutoutUrl: cutoutUrls[0] || '',
+                            cutoutUrls: unitCutouts,
                             fallbackPhotoUrl: exportPhotos[0] || '',
                             norm,
                             rawData
@@ -555,8 +565,9 @@ export async function exportCrateCatalogPdf(
         const uniqueUrls: string[] = [];
         for (const c of prepared) {
             for (const it of c.items) {
-                const url = it.cutoutUrl || it.fallbackPhotoUrl;
-                if (url && !uniqueUrls.includes(url)) uniqueUrls.push(url);
+                for (const url of [...it.cutoutUrls, it.cutoutUrl || it.fallbackPhotoUrl]) {
+                    if (url && !uniqueUrls.includes(url)) uniqueUrls.push(url);
+                }
             }
         }
         if (uniqueUrls.length > 0) {
@@ -934,12 +945,13 @@ export async function exportCrateCatalogPdf(
                 doc.text(`AXONOMETRIC SUMMARY · ${c.items.length} PACKED ELEMENT(S)`, x0, curY);
                 curY += 2.5;
 
-                const cols = 4;
+                // Borderless 6-col grid: no cell containers, minimal padding, more elements per page
+                const cols = 6;
                 const cellW = W / cols;
-                const cellPad = 1.2;
+                const cellPad = 0.6;
                 const axoSize = cellW - cellPad * 2;
-                const labelH = 10.5;
-                const cellH = axoSize + cellPad * 2 + labelH;
+                const labelH = 6.2;
+                const cellH = axoSize + labelH;
                 const bottomLimit = yEnd - 7;
 
                 const totalGridRows = Math.ceil(c.items.length / cols);
@@ -968,48 +980,33 @@ export async function exportCrateCatalogPdf(
                         const axoUrl = axos[col];
                         const cx = x0 + col * cellW;
 
-                        // Hairline architectural cell
-                        doc.setFillColor(255, 255, 255);
-                        doc.setDrawColor(148, 163, 184);
-                        doc.setLineWidth(0.2);
-                        doc.rect(cx, curY, cellW, cellH, 'FD');
-
                         if (axoUrl) {
-                            drawAxoContain(doc, axoUrl, cx + cellPad, curY + cellPad, axoSize, axoSize, 1.04);
+                            drawAxoContain(doc, axoUrl, cx + cellPad, curY, axoSize, axoSize, 1.04);
                         } else {
                             const fb = getHairlineIconDataUrl(it.canonType, it.shape, '#334155', 'transparent');
-                            if (fb) drawAxoContain(doc, fb, cx + cellPad, curY + cellPad, axoSize, axoSize, 0.8);
+                            if (fb) drawAxoContain(doc, fb, cx + cellPad, curY, axoSize, axoSize, 0.8);
                         }
 
-                        // Qty pill top-right
-                        const qtyStr = `×${it.qty}`;
-                        doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(8.5);
-                        const qw = Math.max(7.2, doc.getTextWidth(qtyStr) + 3.4);
-                        doc.setFillColor(15, 23, 42);
-                        doc.roundedRect(cx + cellW - qw - 1.5, curY + 1.5, qw, 5.2, 1.8, 1.8, 'F');
-                        doc.setTextColor(255, 255, 255);
-                        doc.text(qtyStr, cx + cellW - qw / 2 - 1.5, curY + 5.1, { align: 'center' });
-
-                        // Subtle vendor pill top-left
+                        // Vendor tick + qty as plain text, no pills
                         const [vr2, vg2, vb2] = hexToRgb(it.vendorColor);
                         doc.setFillColor(vr2, vg2, vb2);
-                        doc.rect(cx + 1.5, curY + 1.5, 2.2, 4.5, 'F');
-
-                        // Bottom tag + dims
-                        const labelTop = curY + cellPad + axoSize;
+                        doc.rect(cx + cellPad, curY + 0.6, 1.2, 3, 'F');
                         doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(8.4);
+                        doc.setFontSize(6.6);
                         doc.setTextColor(15, 23, 42);
-                        doc.text(fitText(doc, it.cleanTagDisplay, cellW - 3), cx + cellW / 2, labelTop + 4.2, { align: 'center' });
+                        doc.text(`×${it.qty}`, cx + cellW - cellPad, curY + 2.8, { align: 'right' });
+
+                        const labelTop = curY + axoSize;
+                        doc.setFontSize(6.4);
+                        doc.text(fitText(doc, it.cleanTagDisplay, cellW - 1.5), cx + cellW / 2, labelTop + 2.4, { align: 'center' });
 
                         doc.setFont('helvetica', 'normal');
-                        doc.setFontSize(6.6);
+                        doc.setFontSize(5.2);
                         doc.setTextColor(100, 116, 139);
                         const dimsLabel = it.widthCm && it.lengthCm && it.heightCm
                             ? `${it.widthCm}×${it.lengthCm}×${it.heightCm}cm · ${it.totalWeightKg.toFixed(1)}kg`
                             : `${it.totalWeightKg.toFixed(1)} kg`;
-                        doc.text(fitText(doc, dimsLabel, cellW - 3), cx + cellW / 2, labelTop + 8.3, { align: 'center' });
+                        doc.text(fitText(doc, dimsLabel, cellW - 1.5), cx + cellW / 2, labelTop + 5.0, { align: 'center' });
                     }
 
                     curY += cellH;
@@ -1020,35 +1017,35 @@ export async function exportCrateCatalogPdf(
             // ── SECTION 2: Detailed Crate Manifest (Axo + PNG Cutouts, No Financials) ──
             if (includeManifest && c.items.length > 0) {
                 const drawManifestHeader = (startY: number): number => {
-                    doc.setFillColor(248, 250, 252);
-                    doc.setDrawColor(148, 163, 184);
-                    doc.setLineWidth(0.22);
-                    doc.roundedRect(x0, startY, W, 15, 1.5, 1.5, 'FD');
-
-                    drawCrateIdBadge(doc, x0 + 3, startY + 2.5, c);
+                    drawCrateIdBadge(doc, x0, startY, c);
 
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(8.2);
+                    doc.setFontSize(7.4);
                     doc.setTextColor(15, 23, 42);
-                    doc.text('DETAILED CRATE MANIFEST · AXO + PNG CUTOUTS', x0 + W - 3, startY + 6.4, { align: 'right' });
+                    doc.text('DETAILED CRATE MANIFEST · PNG CUTOUTS + AXO', x0 + W, startY + 3.6, { align: 'right' });
 
                     doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(7.2);
+                    doc.setFontSize(6.6);
                     doc.setTextColor(71, 85, 105);
                     const subMetrics = `${c.widthCm}×${c.lengthCm}×${c.heightCm} cm  ·  Net: ${c.netWeightKg.toFixed(1)} kg  ·  Brute: ${
                         c.bruteWeightKg ? `${c.bruteWeightKg.toFixed(1)} kg` : '—'
                     }  ·  ${c.skuCount} SKUs / ${c.totalUnits} Units`;
-                    doc.text(fitText(doc, subMetrics, W - 6), x0 + 3, startY + 12.6);
+                    doc.text(fitText(doc, subMetrics, W), x0, startY + 9.6);
+                    doc.setDrawColor(148, 163, 184);
+                    doc.setLineWidth(0.2);
+                    doc.line(x0, startY + 11.2, x0 + W, startY + 11.2);
 
-                    return startY + 18;
+                    return startY + 12.6;
                 };
 
                 let curY = ensureNewPage(footerLabel);
                 curY = drawManifestHeader(curY);
 
-                const rowH = 44.5;
-                const rowGap = 3;
+                // Borderless rows separated by a hairline: [unit cutouts ...] [axo] [specs] [qty/QR/barcode]
+                const rowH = 30;
+                const rowGap = 1.6;
                 const bottomLimit = yEnd - 7;
+                const MAX_CUTOUTS = 8;
 
                 for (let idx = 0; idx < c.items.length; idx++) {
                     if (curY + rowH > bottomLimit) {
@@ -1058,10 +1055,16 @@ export async function exportCrateCatalogPdf(
 
                     const it = c.items[idx];
 
-                    // Prepare cutout PNG, 3D axo, barcode & QR concurrently
-                    const mediaUrl = it.cutoutUrl || it.fallbackPhotoUrl;
-                    const [cutoutImg, axoUrl, qrUrl] = await Promise.all([
-                        mediaUrl ? loadCutout(it.rawData, mediaUrl, 420).catch(() => null) : Promise.resolve(null),
+                    // One cutout per unit (capped), plus axo + QR, loaded concurrently
+                    const unitUrls = (it.cutoutUrls.length ? it.cutoutUrls : [it.cutoutUrl || it.fallbackPhotoUrl]).slice(0, MAX_CUTOUTS);
+                    const loadOne = async (url: string) => {
+                        if (!url) return null;
+                        const img = await loadCutout(it.rawData, url, 360).catch(() => null);
+                        if (img?.dataUrl) return img;
+                        return it.fallbackPhotoUrl ? loadImgData(it.fallbackPhotoUrl, 360, false).catch(() => null) : null;
+                    };
+                    const [cutoutImgs, axoUrl, qrUrl] = await Promise.all([
+                        Promise.all(unitUrls.map(loadOne)),
                         getAdvancedAxoDataUrl(it.norm, it.rawData, {
                             showBoundingBox: true,
                             showDimensionLabels: true,
@@ -1074,110 +1077,88 @@ export async function exportCrateCatalogPdf(
                     ]);
                     const barcodeUrl = buildCleanBarcodeDataUrl(it.cleanBarcodeValue);
 
-                    // Row outer architectural card
-                    doc.setFillColor(255, 255, 255);
-                    doc.setDrawColor(203, 213, 225);
-                    doc.setLineWidth(0.22);
-                    doc.roundedRect(x0, curY, W, rowH, 1.5, 1.5, 'FD');
-
-                    // Left vendor rim stripe
+                    // Vendor rim + bottom hairline only
                     const [vr, vg, vb] = hexToRgb(it.vendorColor);
                     doc.setFillColor(vr, vg, vb);
-                    doc.rect(x0, curY + 0.8, 2.0, rowH - 1.6, 'F');
-
-                    // Media Pair (Cutout PNG frame + 3D Axo frame)
-                    const boxPad = 2.6;
-                    const boxSize = rowH - boxPad * 2; // ~39.3mm square
-                    const cutoutX = x0 + 4.2;
-                    const axoX = cutoutX + boxSize + 2.2;
-                    const mediaY = curY + boxPad;
-
-                    // PNG Cutout Box
-                    doc.setFillColor(248, 250, 252);
+                    doc.rect(x0, curY + 0.5, 1.0, rowH - 1, 'F');
                     doc.setDrawColor(226, 232, 240);
                     doc.setLineWidth(0.18);
-                    doc.roundedRect(cutoutX, mediaY, boxSize, boxSize, 1.2, 1.2, 'FD');
+                    doc.line(x0, curY + rowH + rowGap / 2, x0 + W, curY + rowH + rowGap / 2);
 
-                    if (cutoutImg?.dataUrl) {
-                        drawContain(doc, cutoutImg, cutoutX + 1, mediaY + 1, boxSize - 2, boxSize - 2, 0.96);
+                    // Unit cutouts strip
+                    const mediaH = rowH - 1;
+                    const cutAreaX = x0 + 2;
+                    const cutAreaW = 70;
+                    const slotW = Math.min(mediaH, cutAreaW / Math.max(1, cutoutImgs.length));
+                    if (cutoutImgs.some(img => img?.dataUrl)) {
+                        cutoutImgs.forEach((img, k) => {
+                            if (img?.dataUrl) drawContain(doc, img, cutAreaX + k * slotW, curY + 0.5, slotW - 0.6, mediaH, 0.98);
+                        });
                     } else {
-                        const fallbackImg = !cutoutImg && it.fallbackPhotoUrl
-                            ? await loadImgData(it.fallbackPhotoUrl, 400, false).catch(() => null)
-                            : null;
-                        if (fallbackImg?.dataUrl) {
-                            drawContain(doc, fallbackImg, cutoutX + 1, mediaY + 1, boxSize - 2, boxSize - 2, 0.96);
-                        } else {
-                            doc.setFont('helvetica', 'bold');
-                            doc.setFontSize(6.5);
-                            doc.setTextColor(148, 163, 184);
-                            doc.text('NO PNG CUTOUT', cutoutX + boxSize / 2, mediaY + boxSize / 2 + 1, { align: 'center' });
-                        }
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(5.8);
+                        doc.setTextColor(148, 163, 184);
+                        doc.text('NO PNG CUTOUT', cutAreaX + cutAreaW / 2, curY + rowH / 2, { align: 'center' });
+                    }
+                    if (it.qty > MAX_CUTOUTS) {
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(6);
+                        doc.setTextColor(71, 85, 105);
+                        doc.text(`+${it.qty - MAX_CUTOUTS}`, cutAreaX + cutAreaW, curY + rowH - 1, { align: 'right' });
                     }
 
-                    // 3D Axo Box
-                    doc.setFillColor(255, 255, 255);
-                    doc.setDrawColor(203, 213, 225);
-                    doc.setLineWidth(0.18);
-                    doc.roundedRect(axoX, mediaY, boxSize, boxSize, 1.2, 1.2, 'FD');
-
+                    // Smaller axo
+                    const axoSize = 22;
+                    const axoX = cutAreaX + cutAreaW + 2;
+                    const axoY = curY + (rowH - axoSize) / 2;
                     if (axoUrl) {
-                        drawAxoContain(doc, axoUrl, axoX + 0.6, mediaY + 0.6, boxSize - 1.2, boxSize - 1.2, 1.06);
+                        drawAxoContain(doc, axoUrl, axoX, axoY, axoSize, axoSize, 1.06);
                     } else {
                         const hIcon = getHairlineIconDataUrl(it.canonType, it.shape, '#334155', 'transparent');
-                        if (hIcon) drawAxoContain(doc, hIcon, axoX + 1, mediaY + 1, boxSize - 2, boxSize - 2, 0.82);
+                        if (hIcon) drawAxoContain(doc, hIcon, axoX, axoY, axoSize, axoSize, 0.82);
                     }
 
-                    // Middle Spec Column
-                    const specX = axoX + boxSize + 4;
-                    const rightColW = 34;
-                    const specW = W - (specX - x0) - rightColW - 3.5;
+                    // Spec column
+                    const specX = axoX + axoSize + 3;
+                    const rightColW = 24;
+                    const specW = W - (specX - x0) - rightColW - 2.5;
 
-                    // Cypher-free Tag pill: [HEAD] [NUMBER]
+                    // Cypher-free tag: [HEAD] NUMBER
                     const [tInkR, tInkG, tInkB] = contrastTextRgb(it.vendorColor);
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(8.2);
-                    const headW = Math.max(11, doc.getTextWidth(it.cleanHead) + 4);
+                    doc.setFontSize(7);
+                    const headW = Math.max(9, doc.getTextWidth(it.cleanHead) + 3);
                     doc.setFillColor(vr, vg, vb);
-                    doc.roundedRect(specX, curY + 3.2, headW, 5.4, 1, 1, 'F');
+                    doc.roundedRect(specX, curY + 1.6, headW, 4.4, 0.8, 0.8, 'F');
                     doc.setTextColor(tInkR, tInkG, tInkB);
-                    doc.text(it.cleanHead, specX + headW / 2, curY + 6.9, { align: 'center' });
+                    doc.text(it.cleanHead, specX + headW / 2, curY + 4.6, { align: 'center' });
 
                     const numStr = it.cleanNumber || '—';
-                    const numW = Math.max(8, doc.getTextWidth(numStr) + 4);
-                    doc.setFillColor(241, 245, 249);
-                    doc.setDrawColor(203, 213, 225);
-                    doc.setLineWidth(0.18);
-                    doc.roundedRect(specX + headW + 0.8, curY + 3.2, numW, 5.4, 1, 1, 'FD');
+                    const numW = Math.max(7, doc.getTextWidth(numStr) + 3);
                     doc.setTextColor(15, 23, 42);
-                    doc.text(numStr, specX + headW + 0.8 + numW / 2, curY + 6.9, { align: 'center' });
+                    doc.text(numStr, specX + headW + 1 + numW / 2, curY + 4.6, { align: 'center' });
 
-                    // Item index number right of tag
                     doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(7.2);
+                    doc.setFontSize(6.2);
                     doc.setTextColor(148, 163, 184);
-                    doc.text(`#${idx + 1}`, specX + headW + numW + 3.5, curY + 6.9);
+                    doc.text(`#${idx + 1}`, specX + headW + numW + 2.5, curY + 4.6);
 
-                    // Item Title (up to 2 lines)
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(9.5);
+                    doc.setFontSize(8);
                     doc.setTextColor(15, 23, 42);
-                    const titleLines = doc.splitTextToSize(it.title, specW).slice(0, 2);
-                    doc.text(titleLines, specX, curY + 13.2);
-                    const afterTitleY = curY + 13.2 + titleLines.length * 4.1;
+                    doc.text(fitText(doc, it.title, specW), specX, curY + 10);
 
-                    // Horizontal Stone Color Band + Material / Color label
-                    const stoneBandY = Math.max(afterTitleY + 0.5, curY + 21.5);
+                    const stoneBandY = curY + 12;
+                    const bandW = Math.min(22, specW * 0.4);
                     try {
-                        drawStoneBand(doc, it.norm, it.rawData, specX, stoneBandY, Math.min(34, specW * 0.48), 3.4, 'horizontal');
+                        drawStoneBand(doc, it.norm, it.rawData, specX, stoneBandY, bandW, 2.6, 'horizontal');
                     } catch {}
-
                     const stoneText = [it.color, it.material].filter(Boolean).join(' · ') || 'Natural Onyx';
                     doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(7.4);
+                    doc.setFontSize(6.4);
                     doc.setTextColor(71, 85, 105);
-                    doc.text(fitText(doc, stoneText, specW - 36), specX + Math.min(36, specW * 0.48 + 2), stoneBandY + 2.7);
+                    doc.text(fitText(doc, stoneText, specW - bandW - 2), specX + bandW + 2, stoneBandY + 2.2);
 
-                    // Dimensions & Weights (Metric + Imperial, zero price!)
                     const metricDims =
                         it.widthCm && it.lengthCm && it.heightCm
                             ? `${it.widthCm} × ${it.heightCm} × ${it.lengthCm} cm`
@@ -1187,50 +1168,40 @@ export async function exportCrateCatalogPdf(
                             ? `(${cmToImperial(it.widthCm)} × ${cmToImperial(it.heightCm)} × ${cmToImperial(it.lengthCm)})`
                             : '';
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(7.6);
+                    doc.setFontSize(6.6);
                     doc.setTextColor(15, 23, 42);
-                    doc.text(fitText(doc, `${metricDims} ${impDims}`.trim(), specW), specX, stoneBandY + 7.8);
+                    doc.text(fitText(doc, `${metricDims} ${impDims}`.trim(), specW), specX, stoneBandY + 6.4);
 
                     doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(7.4);
+                    doc.setFontSize(6.4);
                     doc.setTextColor(71, 85, 105);
-                    const wtLine = `Unit: ${it.unitWeightKg > 0 ? it.unitWeightKg.toFixed(1) : '—'} kg   ·   Total: ${
+                    const wtLine = `Unit: ${it.unitWeightKg > 0 ? it.unitWeightKg.toFixed(1) : '—'} kg  ·  Total: ${
                         it.totalWeightKg > 0 ? it.totalWeightKg.toFixed(1) : '—'
                     } kg`;
-                    doc.text(fitText(doc, wtLine, specW), specX, stoneBandY + 12.1);
+                    doc.text(fitText(doc, wtLine, specW), specX, stoneBandY + 9.8);
 
                     if (it.packetIn) {
                         doc.setFont('helvetica', 'bold');
-                        doc.setFontSize(6.8);
+                        doc.setFontSize(6);
                         doc.setTextColor(2, 132, 199);
-                        doc.text(fitText(doc, `Packed inside: ${it.packetIn}`, specW), specX, Math.min(curY + rowH - 2.2, stoneBandY + 16.2));
+                        doc.text(fitText(doc, `Packed inside: ${it.packetIn}`, specW), specX, stoneBandY + 13.2);
                     }
 
-                    // Right Scan & Qty Column
-                    const rx = x0 + W - rightColW - 2.2;
-                    doc.setDrawColor(226, 232, 240);
-                    doc.setLineWidth(0.18);
-                    doc.line(rx - 2, curY + 2.5, rx - 2, curY + rowH - 2.5);
-
-                    // Qty Badge
-                    doc.setFillColor(15, 23, 42);
-                    doc.roundedRect(rx, curY + 3, rightColW, 8.2, 1.4, 1.4, 'F');
+                    // Right scan column: qty text, QR, barcode (no badge container)
+                    const rx = x0 + W - rightColW;
                     doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(10.5);
-                    doc.setTextColor(255, 255, 255);
-                    doc.text(`QTY ×${it.qty}`, rx + rightColW / 2, curY + 8.4, { align: 'center' });
-
-                    // Local QR + CODE128 Barcode (cypher-free)
+                    doc.setFontSize(8.6);
+                    doc.setTextColor(15, 23, 42);
+                    doc.text(`QTY ×${it.qty}`, rx + rightColW / 2, curY + 4.2, { align: 'center' });
                     if (qrUrl) {
-                        doc.addImage(qrUrl, 'PNG', rx + (rightColW - 15.5) / 2, curY + 13, 15.5, 15.5, undefined, 'FAST');
+                        doc.addImage(qrUrl, 'PNG', rx + (rightColW - 11) / 2, curY + 5.6, 11, 11, undefined, 'FAST');
                     }
                     if (barcodeUrl) {
-                        doc.addImage(barcodeUrl, 'PNG', rx + 0.5, curY + 29.8, rightColW - 1, 7.6, undefined, 'FAST');
+                        doc.addImage(barcodeUrl, 'PNG', rx, curY + 17.4, rightColW, 5.6, undefined, 'FAST');
                     }
-                    doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(6.5);
+                    doc.setFontSize(5.6);
                     doc.setTextColor(71, 85, 105);
-                    doc.text(fitText(doc, it.cleanTagDisplay, rightColW), rx + rightColW / 2, curY + 41.2, { align: 'center' });
+                    doc.text(fitText(doc, it.cleanTagDisplay, rightColW), rx + rightColW / 2, curY + 26, { align: 'center' });
 
                     curY += rowH + rowGap;
 
