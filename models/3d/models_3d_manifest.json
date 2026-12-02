@@ -78,6 +78,12 @@
     "drive_file_id": "14mqEZUZqbHZzUweDF8eKv02B75kkTZl1"
   },
   {
+    "barcode": "EM826113OME",
+    "archetype": "canoe",
+    "artifact_url": "/models/3d/EM826113OME.html",
+    "drive_file_id": "1xV7BLwiiwaA6s81Ysmw3tijujzdyUQIf"
+  },
+  {
     "barcode": "EM82611EHH",
     "archetype": "mirror",
     "artifact_url": "/models/3d/EM82611EHH.html",
