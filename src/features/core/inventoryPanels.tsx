@@ -244,28 +244,30 @@ export const InventoryViewPanel: React.FC = () => {
 
     return (
         <div className="utb-row utb-view-row">
-            <button onClick={handleToggleDensity} className="utb-control utb-view-density" aria-label={tr("Density")} title={tr("Density") + ': ' + densityLabel}>
-                <DensityIcon size={16} strokeWidth={2.4} />
-                <span className="utb-view-density-text">{densityLabel}</span>
-            </button>
+            <div className="utb-view-density-group">
+                <button onClick={handleToggleDensity} className="utb-control utb-view-density" aria-label={tr("Density")} title={tr("Density") + ': ' + densityLabel}>
+                    <DensityIcon size={16} strokeWidth={2.2} />
+                    <span className="utb-view-density-text">{densityLabel}</span>
+                </button>
 
-            <input
-                type="range" min="1" max="100" step="1" value={invSlider}
-                aria-label={tr("Size")}
-                onChange={(e) => {
-                    const val = parseInt(e.target.value);
-                    setInvSlider(val);
-                    if (val <= 33) setInvMode('list');
-                    else if (val <= 66) setInvMode('grid');
-                    else setInvMode('gallery');
-                }}
-                className="utb-view-slider"
-                style={{ ['--utb-fill' as string]: `${invSlider}%` } as React.CSSProperties}
-            />
+                <input
+                    type="range" min="1" max="100" step="1" value={invSlider}
+                    aria-label={tr("Size")}
+                    onChange={(e) => {
+                        const val = parseInt(e.target.value);
+                        setInvSlider(val);
+                        if (val <= 33) setInvMode('list');
+                        else if (val <= 66) setInvMode('grid');
+                        else setInvMode('gallery');
+                    }}
+                    className="utb-view-slider"
+                    style={{ ['--utb-fill' as string]: `${invSlider}%` } as React.CSSProperties}
+                />
+            </div>
 
             <div className="utb-divider shrink-0" aria-hidden="true" />
 
-            <div className="utb-view-sort" role="group" aria-label={tr("Pricing")}>
+            <div className="utb-view-sort utb-seg-group" role="group" aria-label={tr("Pricing")}>
                 <button aria-pressed={showMxn} onClick={() => setShowMxn(!showMxn)} className="utb-control utb-sort-chip"
                     title={tr("Show MXN price and total")}><span>MXN</span></button>
                 <button aria-pressed={showUsd} onClick={() => setShowUsd(!showUsd)} className="utb-control utb-sort-chip"
@@ -280,15 +282,15 @@ export const InventoryViewPanel: React.FC = () => {
 
             <div className="utb-divider shrink-0" aria-hidden="true" />
 
-            <div className="utb-view-sort" role="group" aria-label={tr("SORT BY")}>
-                <ArrowUpDown size={14} className="utb-view-sort-icon" aria-hidden="true" />
+            <div className="utb-view-sort utb-seg-group" role="group" aria-label={tr("SORT BY")}>
+                <ArrowUpDown size={13} className="utb-view-sort-icon" aria-hidden="true" />
                 {[
-                    { key: 'Date', label: tr("DATE") },
-                    { key: 'Vendor', label: tr("VENDOR") },
-                    { key: 'Status', label: tr("STATUS") },
-                    { key: 'Number', label: tr("NUM") },
-                    { key: 'Value', label: tr("VALUE") },
-                    { key: 'Qty', label: tr("QTY") }
+                    { key: 'Date', label: tr("Date") },
+                    { key: 'Vendor', label: tr("Vendor") },
+                    { key: 'Status', label: tr("Status") },
+                    { key: 'Number', label: tr("Num") },
+                    { key: 'Value', label: tr("Value") },
+                    { key: 'Qty', label: tr("Qty") }
                 ].map(sort => {
                     const on = invSortKey === sort.key;
                     return (
@@ -484,46 +486,49 @@ export const InventoryFiltersPanel: React.FC = () => {
 
                 </div>
 
-                <button
-                    onClick={toggleSmart}
-                    aria-pressed={smartOpen}
-                    aria-label={tr("Smart Filters")}
-                    title={tr("Smart Filters")}
-                    className="utb-control utb-smart-deploy shrink-0"
-                >
-                    <Shapes size={14} strokeWidth={2.4} />
-                    <span className="utb-label-desktop">{tr("Type")}</span>
-                </button>
+                <div className="utb-filter-tools">
+                    <button
+                        onClick={toggleSmart}
+                        aria-pressed={smartOpen}
+                        aria-label={tr("Smart Filters")}
+                        title={tr("Smart Filters")}
+                        className="utb-control utb-smart-deploy shrink-0"
+                    >
+                        <Shapes size={14} strokeWidth={2.4} />
+                        <span className="utb-label-desktop">{tr("Type")}</span>
+                    </button>
 
-                <button
-                    onClick={() => setHexOpen(!hexOpen)}
-                    aria-pressed={hexOpen}
-                    aria-label={tr("Colour map")}
-                    title={tr("Colour map")}
-                    className="utb-control utb-smart-deploy shrink-0"
-                >
-                    <Palette size={14} strokeWidth={2.4} />
-                    <span className="utb-label-desktop">{tr("Color")}</span>
-                </button>
+                    <button
+                        onClick={() => setHexOpen(!hexOpen)}
+                        aria-pressed={hexOpen}
+                        aria-label={tr("Colour map")}
+                        title={tr("Colour map")}
+                        className="utb-control utb-smart-deploy shrink-0"
+                    >
+                        <Palette size={14} strokeWidth={2.4} />
+                        <span className="utb-label-desktop">{tr("Color")}</span>
+                    </button>
 
-                <button
-                    onClick={handleClearAll}
-                    disabled={totalActiveCount === 0}
-                    aria-label={tr("Clear Filters")}
-                    title={tr("Clear Filters")}
-                    className={`utb-control utb-clear-btn shrink-0 ${totalActiveCount === 0 ? 'opacity-30 cursor-default' : ''}`}
-                >
-                    <X size={14} strokeWidth={2.5} />
-                    <span className="utb-label-desktop">{tr("Clear")}</span>
-                    {totalActiveCount > 0 && (
-                        <span className="utb-count-badge tabular-nums">{totalActiveCount}</span>
-                    )}
-                </button>
+                    <button
+                        onClick={handleClearAll}
+                        disabled={totalActiveCount === 0}
+                        aria-label={tr("Clear Filters")}
+                        title={tr("Clear Filters")}
+                        className={`utb-control utb-clear-btn shrink-0 ${totalActiveCount === 0 ? 'opacity-30 cursor-default' : ''}`}
+                    >
+                        <X size={14} strokeWidth={2.5} />
+                        <span className="utb-label-desktop">{tr("Clear")}</span>
+                        {totalActiveCount > 0 && (
+                            <span className="utb-count-badge tabular-nums">{totalActiveCount}</span>
+                        )}
+                    </button>
+                </div>
             </div>
 
             {/* vendors: one row, each in its own colour; with ALL active every vendor shows its colour */}
             <div className="utb-row">
                 <div className="utb-scroll-row utb-vendor-row" role="group" aria-label={tr("ALL VENDORS")}>
+                    <span className="utb-vendor-eyebrow">{tr("Vendors")}</span>
                     <button
                         onClick={() => setInvVendorFilter(['All'])}
                         aria-pressed={invVendorFilter.includes('All')}

@@ -1,15 +1,14 @@
 import React, { lazy, Suspense, useEffect, useRef, useState, useMemo, useCallback, useLayoutEffect } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { m, LazyMotion, domMax, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { m, LazyMotion, domMax, useReducedMotion } from 'framer-motion';
 import { ChevronDown, ChevronUp, MessageCircle, Bell, LayoutGrid, Package } from 'lucide-react';
 import { OnyxFace } from '../onyxAgent/face/OnyxFace';
 import { useGaze } from '../onyxAgent/face/useGaze';
 import { onyxAgentPhaseAtom } from '../onyxAgent/agentState';
-import { useIslandNotifications, dismissNotification, pauseToastTimer, resumeToastTimer, pushNotification } from './notify/store';
-import { IslandToastContent } from './IslandToastContent';
+import { useIslandNotifications, pushNotification } from './notify/store';
 import { tr } from '../../lib/i18n';
 import { islandModeAtom, islandPaneAtom, islandStackOpenAtom, islandItemAtom, islandChanDraftAtom, expressionForKind, islandDeployAtom, islandSizeAtom, type IslandReadout, type IslandPane, type IslandDeploy } from './islandState';
-import { SPRING, SPRING_BOUNCY, SPRING_SLOW, FACE_DEPLOY_DELAY_MS, ENTER_REVEAL_DELAY_MS, EXIT_COLLAPSE_DELAY_MS, SWIPE_DISTANCE, SWIPE_VELOCITY } from './motion/tokens';
+import { SPRING, SPRING_BOUNCY, FACE_DEPLOY_DELAY_MS } from './motion/tokens';
 import { allToolsAtom, pinnedToolsAtom, isToolPinned, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import type { ToolDescriptor } from '../../lib/toolRegistry';
 import { userAtom, activeViewAtom, SelectedItemDataAtom } from '../../lib/atoms';
@@ -18,6 +17,7 @@ import { IslandToolsGrid } from './IslandToolsGrid';
 import { IslandHeader, displayNameOf, greeting } from './IslandHeader';
 import { IslandStackPanel } from './IslandStackPanel';
 import { IslandShelf } from './IslandShelf';
+import { InventoryRibbonIsland } from './InventoryRibbonIsland';
 import { fitTools } from './useIslandFit';
 import toast from './notify/toast';
 import './islandTokens.css';
@@ -26,6 +26,7 @@ import './islandGlass.css';
 import './islandRefraction.css';
 import { IslandRefractionDefs, useIslandRefraction } from './IslandRefraction';
 import './islandDeploy.css';
+import './inventoryRibbon.css';
 
 const InboxPane = lazy(() => import('./panes/InboxPane').then(m => ({ default: m.InboxPane })));
 const ChanPane = lazy(() => import('./panes/ChanPane').then(m => ({ default: m.ChanPane })));
@@ -146,7 +147,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
   const isReduced = useReducedMotion();
   const transition = isReduced ? { duration: 0 } : mode === 'rest' ? SPRING_BOUNCY : SPRING;
-  const transitionSlow = isReduced ? { duration: 0 } : SPRING_SLOW;
 
   const islandRef = useRef<HTMLDivElement>(null);
   const faceBtnRef = useRef<HTMLButtonElement>(null);
@@ -229,13 +229,41 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   }, [islandFont]);
 
   const hasLaunchers = leftLaunchers.length > 0 || rightLaunchers.length > 0;
+  const isInventoryRibbon = activeView === 'inventory' && lg && commandsEnabled;
   const docked = hasLaunchers && mode === 'rest';
   const isSheet = mode === 'surface' && !md;
-  const faceSize = mode === 'rest' ? (docked ? 52 : 64) : 52;
+  const faceSize = (isInventoryRibbon && mode === 'rest') ? 38 : (mode === 'rest' ? (docked ? 52 : 64) : 52);
   const budget = Math.max(0, (islandWidth - faceSize - 24 - 18) / 2);
   const isShelfVisible = mode === 'rest' && (storedDeploy === 3 || tempShelfOpen);
   // the deployed island no longer lists tools, so the dock row keeps fitting the width (level 3 would show every tool and overflow a phone)
   const deployForFit: IslandDeploy = (isShelfVisible || storedDeploy === 3) ? 'auto' : storedDeploy;
+
+  useLayoutEffect(() => {
+    const host = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('.app-content') : null;
+    if (!isInventoryRibbon || !host) return;
+
+    host.dataset.inventoryRibbon = 'true';
+    document.documentElement.style.setProperty('--utb-stack-h', '0px');
+
+    const el = surfaceRef.current;
+    const apply = () => {
+      if (mode === 'rest' && el && el.offsetHeight > 0) {
+        host.style.setProperty('--submenu-h', `${Math.ceil(el.offsetHeight) + 20}px`);
+      }
+    };
+    apply();
+
+    const ro = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(apply) : null;
+    if (ro && el) ro.observe(el);
+    window.addEventListener('resize', apply);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', apply);
+      delete host.dataset.inventoryRibbon;
+      host.style.setProperty('--submenu-h', '0px');
+    };
+  }, [isInventoryRibbon, mode]);
   
   const leftFit = fitTools(budget, leftLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
   const rightFit = fitTools(budget, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
@@ -261,20 +289,12 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       return () => clearTimeout(t);
     }
   }, [isShelfVisible, storedDeploy, isInside, mode]);
-  const collapseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Toasts are rendered exclusively by OnyxToastIsland; keep primary island in rest/surface.
   useEffect(() => {
-    if (current) {
-      if (collapseTimer.current) { clearTimeout(collapseTimer.current); collapseTimer.current = null; }
-      if (mode === 'rest') setMode(current.render && !current.message ? 'card' : 'peek');
-    } else if ((mode === 'peek' || mode === 'card') && !collapseTimer.current) {
-      collapseTimer.current = setTimeout(() => { collapseTimer.current = null; setMode('rest'); }, EXIT_COLLAPSE_DELAY_MS);
+    if (mode === 'peek' || mode === 'card') {
+      setMode('rest');
     }
-  }, [current, mode, setMode]);
-
-  useEffect(() => () => {
-    if (collapseTimer.current) clearTimeout(collapseTimer.current);
-    resumeToastTimer();
-  }, []);
+  }, [mode, setMode]);
 
   useEffect(() => {
     const TAB_KEYS: Record<string, IslandPane> = { Digit1: 'chat', Digit2: 'notifications' };
@@ -305,7 +325,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
           if (tempShelfOpen) setTempShelfOpen(false);
         } else {
           setMode('rest');
-          if (mode !== 'surface' && current) dismissNotification();
         }
       }
       
@@ -323,9 +342,9 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       }
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (mode === 'rest' || mode === 'peek') return;
+      if (mode === 'rest') return;
       if (islandRef.current && !islandRef.current.contains(e.target as Node)) {
-        setMode(mode === 'card' && current ? 'peek' : 'rest');
+        setMode('rest');
         if (tempShelfOpen) setTempShelfOpen(false);
       }
     };
@@ -335,7 +354,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [mode, current, setMode, setPane, tempShelfOpen, handleDeployUp, handleDeployDown]);
+  }, [mode, setMode, setPane, tempShelfOpen, handleDeployUp, handleDeployDown]);
 
   const prevModeRef = useRef(mode);
   useEffect(() => {
@@ -368,17 +387,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
     if (mode === 'rest') setMode('surface');
   };
 
-  const handleToastClick = () => {
-    if (mode === 'peek') setMode('card');
-    else if (mode === 'card') setMode('peek');
-  };
-
-  const handleDragEnd = (_e: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
-    if ((info.offset.y <= SWIPE_DISTANCE && info.velocity.y <= 0) || info.velocity.y <= SWIPE_VELOCITY) {
-      dismissNotification();
-    }
-  };
-
   const runTool = (tool: ToolDescriptor) => {
     if (tool.kind === 'widget') {
       setMode('surface');
@@ -406,18 +414,9 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
   let radius = '18px';
   // a second row (phone: children of Tools and Actions) or open shelf makes the island tall: use 16px; docked wide bar: 20px; solo orb: 50%
-  if (mode === 'rest') radius = docked ? (subRow.length > 0 || isShelfVisible ? '16px' : '20px') : '50%';
-  else if (mode === 'peek') radius = '18px';
-  else if (mode === 'card') radius = '18px';
+  if (mode === 'rest') radius = isInventoryRibbon ? '20px' : docked ? (subRow.length > 0 || isShelfVisible ? '16px' : '20px') : '50%';
   else if (mode === 'surface') radius = isSheet ? '18px 18px 0 0' : '18px';
   else if (isSheet) radius = '18px 18px 0 0';
-
-  const swipeProps = (mode === 'peek' && !isReduced) ? {
-    drag: 'y' as const,
-    dragConstraints: { top: -24, bottom: 0 },
-    dragElastic: 0.2,
-    onDragEnd: handleDragEnd,
-  } : {};
 
   const ariaProps: React.AriaAttributes & { role?: string } = mode === 'surface'
     ? { role: 'dialog', 'aria-modal': false, 'aria-labelledby': 'isl-title' }
@@ -426,7 +425,11 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   // Size ladder (design doc 3): rest 56, peek 384 x 56, card 440, panel S 460 / M 640 / L 880 / Full 1200, phone sheet at the bottom
   let rootStyle: React.CSSProperties = {};
   if (mode === 'rest') {
-    rootStyle = docked ? { width: 'fit-content', maxWidth: 'calc(100vw - 24px)', minWidth: isShelfVisible ? 'min(380px, calc(100vw - 24px))' : undefined, minHeight: 68, height: 'auto' } : { width: 68, height: 68 };
+    rootStyle = isInventoryRibbon
+      ? { width: 'min(1480px, calc(100% - 24px))', maxWidth: 'calc(100vw - 24px)', minHeight: 58, height: 'auto' }
+      : docked
+        ? { width: 'fit-content', maxWidth: 'calc(100vw - 24px)', minWidth: isShelfVisible ? 'min(380px, calc(100vw - 24px))' : undefined, minHeight: 68, height: 'auto' }
+        : { width: 68, height: 68 };
   } else if (mode === 'peek') {
     rootStyle = { width: 'min(440px, calc(100vw - 24px))', height: 68 };
   } else if (mode === 'card') {
@@ -481,12 +484,10 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
   const handlePointerEnter = useCallback(() => {
     setIsInside(true);
-    pauseToastTimer();
   }, []);
 
   const handlePointerLeave = useCallback(() => {
     setIsInside(false);
-    resumeToastTimer();
     cancelDwell();
   }, [cancelDwell]);
 
@@ -497,13 +498,11 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
   const handleFocusCapture = useCallback(() => {
     setIsInside(true);
-    pauseToastTimer();
   }, []);
 
   const handleBlurCapture = useCallback((e: React.FocusEvent) => {
     if (!islandRef.current?.contains(e.relatedTarget as Node)) {
       setIsInside(false);
-      resumeToastTimer();
     }
   }, []);
 
@@ -516,11 +515,10 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       <m.div
         ref={islandRef}
         layout
-        className={`onyx-island ui-root onyx-island--${mode}${docked ? ' onyx-island--docked' : ''}${isSheet ? ' isl-is-sheet' : ''}`}
+        className={`onyx-island ui-root onyx-island--${mode}${docked && !isInventoryRibbon ? ' onyx-island--docked' : ''}${isInventoryRibbon && mode === 'rest' ? ' onyx-island--ribbon' : ''}${isSheet ? ' isl-is-sheet' : ''}`}
         style={rootStyle}
         transition={transition}
         {...ariaProps}
-        {...swipeProps}
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
         onFocusCapture={handleFocusCapture}
@@ -537,6 +535,31 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
           } as React.CSSProperties}
         >
           {mode === 'rest' && (
+            isInventoryRibbon ? (
+              <InventoryRibbonIsland
+                faceNode={faceNode(faceSize)}
+                faceBtnRef={faceBtnRef}
+                unread={unread}
+                readoutFigures={figures}
+                greetingText={greeting()}
+                name={name}
+                meta={meta}
+                isShelfVisible={isShelfVisible}
+                onFaceClick={() => { cancelDwell(); handleFaceClick(); }}
+                onFaceEnter={handleFaceEnter}
+                onFaceLeave={cancelDwell}
+                onOpenShelf={() => setStoredDeploy(3)}
+                onCloseShelf={() => {
+                  setStoredDeploy('auto');
+                  setTempShelfOpen(false);
+                }}
+                onAskChan={(t) => {
+                  if (t) setChanDraft(t);
+                  setPane('chat');
+                  setMode('surface');
+                }}
+              />
+            ) : (
             <div className={docked || isShelfVisible ? 'flex flex-col' : 'w-full h-full'}>
               {docked && subRow.length > 0 && (
                 <div className="isl-subrow">
@@ -608,32 +631,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                 />
               )}
             </div>
-          )}
-
-          {(mode === 'peek' || mode === 'card') && (
-            <div className="flex items-start w-full h-full p-2 cursor-pointer" onClick={handleToastClick}>
-              <div className="shrink-0 flex items-center justify-center h-12 w-14">
-                {faceNode(faceSize)}
-              </div>
-              <AnimatePresence>
-                {current && (
-                  <m.div
-                    key={current.id}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0, transition: { delay: isReduced ? 0 : ENTER_REVEAL_DELAY_MS / 1000, ...transitionSlow } }}
-                    exit={{ opacity: 0, transition: { duration: isReduced ? 0 : EXIT_COLLAPSE_DELAY_MS / 1000 } }}
-                    className="flex-1 min-w-0"
-                  >
-                    <IslandToastContent
-                      notification={current}
-                      expanded={mode === 'card'}
-                      onToggleExpand={handleToastClick}
-                      onDismiss={() => dismissNotification()}
-                    />
-                  </m.div>
-                )}
-              </AnimatePresence>
-            </div>
+            )
           )}
 
           {mode === 'surface' && (

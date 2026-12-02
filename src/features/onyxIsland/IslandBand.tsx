@@ -5,6 +5,7 @@ import { userAtom } from '../../lib/atoms';
 import { tr } from '../../lib/i18n';
 import './island.css';
 import { IslandLiveRegion } from './IslandLiveRegion';
+import { OnyxToastIsland } from './OnyxToastIsland';
 import type { IslandReadout } from './islandState';
 // @ts-ignore
 import { OnyxFace } from '../onyxAgent/face/OnyxFace';
@@ -83,6 +84,7 @@ export const IslandBand: React.FC<{ readout?: IslandReadout | null }> = ({ reado
         </div>,
         document.body
       )}
+      <OnyxToastIsland rect={rect} isMobile={isMobile} />
     </>
   );
 };
