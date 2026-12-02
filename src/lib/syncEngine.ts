@@ -14,7 +14,6 @@ import {
     syncStatusAtom,
     syncQueueCountAtom,
     lastSyncedAtAtom,
-    syncProgressAtom,
 } from './atoms';
 import { getDatabase } from './database';
 import { supabase } from './supabase';
@@ -22,17 +21,25 @@ import toast from '../features/onyxIsland/notify/toast';
 import { tr } from './i18n';
 
 const LAST_SYNC_KEY = 'onyx_last_synced_at';
+// A table pull that takes longer than this is abandoned (request aborted) so sync can never hang.
+const PULL_TIMEOUT_MS = 30_000;
 
-/** Delta pull: only fetch records updated since last sync */
-async function deltaPull(table: SyncTable, collection: any, since: string | null): Promise<number> {
+/** Delta pull: only fetch records updated since last sync. ok=false when the pull failed or timed out. */
+async function deltaPull(table: SyncTable, collection: any, since: string | null): Promise<{ count: number; ok: boolean }> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PULL_TIMEOUT_MS);
     try {
         let query = supabase.from(table).select('*');
         if (since) {
             query = query.gte('updated_at', since);
         }
 
-        const { data, error } = await query;
-        if (error || !data || data.length === 0) return 0;
+        const { data, error } = await query.abortSignal(ctrl.signal);
+        if (error) {
+            console.warn(`[SyncEngine] Delta pull failed for ${table}:`, error.message);
+            return { count: 0, ok: false };
+        }
+        if (!data || data.length === 0) return { count: 0, ok: true };
 
         // Upsert changed records into local DB
         for (let i = 0; i < data.length; i += 150) {
@@ -46,19 +53,34 @@ async function deltaPull(table: SyncTable, collection: any, since: string | null
                 console.warn(`[SyncEngine] Delta upsert chunk error (${table}):`, e);
             }
         }
-        return data.length;
+        return { count: data.length, ok: true };
     } catch (err) {
         console.warn(`[SyncEngine] Delta pull failed for ${table}:`, err);
-        return 0;
+        return { count: 0, ok: false };
+    } finally {
+        clearTimeout(timer);
     }
 }
+
+/** Sync progress lives in the toast island, as one live 'sync' toast updated in place. */
+function showSyncProgress(title: string, detail: string, done: number, total: number) {
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    toast.loading(`${title} · ${detail} · ${pct}%`, { id: 'sync' });
+}
+
+// Every useSyncEngine() instance (App, SyncStatusBadge, Settings) listens for 'online';
+// one shared in-flight run keeps them from starting parallel syncs.
+let inFlight: Promise<void> | null = null;
+// Whether the current run reports to the user; a manual sync joining a silent run turns this off.
+const runState = { silent: true };
+// Watchdog for the whole run (push, DB open, upserts): past this the run is abandoned so sync is never stuck.
+const RUN_TIMEOUT_MS = 120_000;
 
 export function useSyncEngine() {
     const [isOffline, setIsOffline] = useAtom(isOfflineModeAtom);
     const setSyncStatus = useSetAtom(syncStatusAtom);
     const setSyncQueueCount = useSetAtom(syncQueueCountAtom);
     const setLastSynced = useSetAtom(lastSyncedAtAtom);
-    const setSyncProgress = useSetAtom(syncProgressAtom);
 
     /** Update queue count badge */
     const refreshQueueCount = useCallback(() => {
@@ -67,69 +89,98 @@ export function useSyncEngine() {
     }, [setSyncQueueCount]);
 
     /** Full sync: push local queue → delta pull from Supabase */
-    const runSync = useCallback(async (silent = false) => {
+    const runSync = useCallback(async (silent = false): Promise<void> => {
         if (isOffline) return;
         if (!navigator.onLine) return;
-
-        setSyncStatus('syncing');
-        if (!silent) toast.loading(tr("Syncing with cloud…"), { id: 'sync' });
-
-        try {
-            // Step 1: Push local changes
-            const { count: queueSize } = getQueueStats();
-            if (queueSize > 0) {
-                setSyncProgress({ phase: 'push', done: 0, total: queueSize, label: 'Uploading local changes…' });
-                const { success, failed } = await flushQueue((done, total, label) => {
-                    setSyncProgress({ phase: 'push', done, total, label });
-                });
-                if (!silent) {
-                    if (failed > 0) toast.error(`${failed} changes failed to upload`, { id: 'sync' });
-                    else if (success > 0) toast.success(`${success} changes uploaded`, { id: 'sync' });
-                }
+        if (inFlight) {
+            if (!silent && runState.silent) {
+                runState.silent = false;
+                toast.loading(tr("Syncing with cloud…"), { id: 'sync' });
             }
-
-            // Step 2: Delta pull from Supabase
-            const since = localStorage.getItem(LAST_SYNC_KEY);
-            const db = await getDatabase();
-            const tables = [
-                { name: 'inventory' as const, col: db.inventory },
-                { name: 'logistics' as const, col: db.logistics },
-                { name: 'finance' as const, col: db.finance },
-                { name: 'production' as const, col: db.production },
-                // Pulled like any other table. Rows are written directly to
-                // Supabase by the wizard rather than queued locally, so this
-                // only ever needs to come down.
-                { name: 'item_segmentation' as const, col: db.item_segmentation },
-            ];
-
-            let totalPulled = 0;
-            for (let i = 0; i < tables.length; i++) {
-                const { name, col } = tables[i];
-                if (!col) continue;
-                setSyncProgress({ phase: 'pull', done: i, total: tables.length, label: `Pulling ${name}…` });
-                const count = await deltaPull(name, col, since);
-                totalPulled += count;
-            }
-
-            const now = new Date().toISOString();
-            localStorage.setItem(LAST_SYNC_KEY, now);
-            setLastSynced(now);
-            setSyncStatus('idle');
-            setSyncProgress(null);
-            refreshQueueCount();
-
-            if (!silent && totalPulled > 0) {
-                toast.success(`Sync complete · ${totalPulled} records updated`, { id: 'sync' });
-            } else if (!silent) {
-                toast.dismiss('sync');
-            }
-        } catch (err) {
-            console.error('[SyncEngine] Sync failed:', err);
-            setSyncStatus('error');
-            setSyncProgress(null);
-            if (!silent) toast.error(tr("Sync failed — will retry on next connection"), { id: 'sync' });
+            return inFlight;
         }
-    }, [isOffline, setSyncStatus, setSyncProgress, setLastSynced, refreshQueueCount]);
+        runState.silent = silent;
+
+        const run = async () => {
+            setSyncStatus('syncing');
+            if (!silent) toast.loading(tr("Syncing with cloud…"), { id: 'sync' });
+
+            try {
+                // Step 1: Push local changes
+                const { count: queueSize } = getQueueStats();
+                if (queueSize > 0) {
+                    showSyncProgress(tr("Uploading Changes"), `0/${queueSize}`, 0, queueSize);
+                    const { success, failed } = await flushQueue((done, total) => {
+                        showSyncProgress(tr("Uploading Changes"), `${done}/${total}`, done, total);
+                    });
+                    if (!runState.silent) {
+                        if (failed > 0) toast.error(`${failed} changes failed to upload`, { id: 'sync' });
+                        else if (success > 0) toast.success(`${success} changes uploaded`, { id: 'sync' });
+                    }
+                }
+
+                // Step 2: Delta pull from Supabase
+                const since = localStorage.getItem(LAST_SYNC_KEY);
+                const startedAt = new Date().toISOString();
+                const db = await getDatabase();
+                const tables = [
+                    { name: 'inventory' as const, col: db.inventory },
+                    { name: 'logistics' as const, col: db.logistics },
+                    { name: 'finance' as const, col: db.finance },
+                    { name: 'production' as const, col: db.production },
+                    // Pulled like any other table. Rows are written directly to
+                    // Supabase by the wizard rather than queued locally, so this
+                    // only ever needs to come down.
+                    { name: 'item_segmentation' as const, col: db.item_segmentation },
+                ];
+
+                let totalPulled = 0;
+                const failedTables: string[] = [];
+                for (let i = 0; i < tables.length; i++) {
+                    const { name, col } = tables[i];
+                    if (!col) continue;
+                    showSyncProgress(tr("Pulling Updates"), name, i, tables.length);
+                    const { count, ok } = await deltaPull(name, col, since);
+                    totalPulled += count;
+                    if (!ok) failedTables.push(name);
+                }
+
+                // Only advance the checkpoint when every table came down, so a timed-out table is
+                // pulled again next time. The start time is used so rows changed mid-sync are re-pulled.
+                if (failedTables.length === 0) {
+                    localStorage.setItem(LAST_SYNC_KEY, startedAt);
+                    setLastSynced(startedAt);
+                }
+                setSyncStatus(failedTables.length ? 'error' : 'idle');
+                refreshQueueCount();
+
+                if (failedTables.length) {
+                    toast.error(`${tr("Sync incomplete")} · ${failedTables.join(', ')}`, { id: 'sync' });
+                } else if (!runState.silent && totalPulled > 0) {
+                    toast.success(`Sync complete · ${totalPulled} records updated`, { id: 'sync' });
+                } else {
+                    toast.dismiss('sync');
+                }
+            } catch (err) {
+                console.error('[SyncEngine] Sync failed:', err);
+                setSyncStatus('error');
+                if (!runState.silent) toast.error(tr("Sync failed — will retry on next connection"), { id: 'sync' });
+                else toast.dismiss('sync');
+            }
+        };
+
+        let watchdog: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = new Promise<void>(resolve => {
+            watchdog = setTimeout(() => {
+                console.warn('[SyncEngine] Sync run timed out');
+                setSyncStatus('error');
+                toast.error(tr("Sync incomplete"), { id: 'sync' });
+                resolve();
+            }, RUN_TIMEOUT_MS);
+        });
+        inFlight = Promise.race([run(), timedOut]).finally(() => { clearTimeout(watchdog); inFlight = null; });
+        return inFlight;
+    }, [isOffline, setSyncStatus, setLastSynced, refreshQueueCount]);
 
     // Listen for online/offline events
     useEffect(() => {

@@ -187,17 +187,10 @@ export const localStatusOpenAtom = atom<boolean>(false);
 
 // ── Offline / Sync State ─────────────────────────────────────────────────────
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'pending';
-export interface SyncProgress {
-    phase: 'push' | 'pull';
-    done: number;
-    total: number;
-    label: string;
-}
 export const isOfflineModeAtom = atomWithStorage<boolean>('offlineMode', false);
 export const syncStatusAtom = atom<SyncStatus>('idle');
 export const syncQueueCountAtom = atom<number>(0);
 export const lastSyncedAtAtom = atomWithStorage<string | null>('lastSyncedAt', null);
-export const syncProgressAtom = nullableAtom<SyncProgress>();
 // ────────────────────────────────────────────────────────────────────────────
 
 export const workflowStepAtom = atom<

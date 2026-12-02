@@ -2358,6 +2358,7 @@ export const esCatalog: Record<string, string> = {
   // ── Shared progress toasts ───────────────────────────────────────────────
   'Uploading Changes': 'Subiendo Cambios',
   'Pulling Updates': 'Descargando Actualizaciones',
+  'Sync incomplete': 'Sincronización incompleta',
   'Generating PDF': 'Generando el PDF',
   'Export Complete': 'Exportación Completa',
   'Process finished successfully': 'El proceso terminó con éxito',
