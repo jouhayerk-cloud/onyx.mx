@@ -5,7 +5,8 @@ import { buildStoneFigure } from './stone';
 import { buildFurnitureFigure } from './furniture';
 import { buildMirrorFigure, mirrorVariantOf } from './mirrors';
 import { buildSmallItemFigure } from './smallItems';
-import { currentTypeId, resolveVariant } from '../variantOptions';
+import { buildTurtleTypeFigure } from './turtle';
+import { currentTypeId, resolveVariant, foldVariant } from '../variantOptions';
 
 /**
  * One hairline figure per canonical Type (src/lib/canonicalType.ts ids). Each group builder returns null for ids that
@@ -15,6 +16,9 @@ export function buildTypeFigure(rawId: string | null | undefined, dims: Dims | n
     if (!rawId) return null;
     // Unified Types (variantOptions UNIFIED_TYPE_IDS): a luminary is a wall panel (every wall panel is lit), a tower lamp is a floor lamp.
     const id = currentTypeId(rawId) ?? rawId;
+    if (id === 'turtle' || ((id === 'mini-carving' || id === 'mini carving') && foldVariant(variant).includes('turtle'))) {
+        return buildTurtleTypeFigure(dims, { lit: false });
+    }
     // Mirrors have one drawing per shape (round, squared, rectangular); the variant is the Shape text.
     if (id === 'mirror') return buildMirrorFigure(mirrorVariantOf(variant), dims);
     // The sub-shape: an option value or the legacy Shape text, resolved against the Type's options (variantOptions.ts); every builder gets the option VALUE.

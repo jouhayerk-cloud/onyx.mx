@@ -26,7 +26,8 @@ export type AxoExtraClass =
     | 'fountain-yinyang-rect'
     | 'couch-angled'
     | 'bar-l-shaped'
-    | 'sconce-set';
+    | 'sconce-set'
+    | 'turtle';
 
 export const AXO_EXTRA_CLASSES: AxoExtraClass[] = [
     'lamp-table',
@@ -42,6 +43,7 @@ export const AXO_EXTRA_CLASSES: AxoExtraClass[] = [
     'couch-angled',
     'bar-l-shaped',
     'sconce-set',
+    'turtle',
 ];
 
 export interface AxoPoint2D {
@@ -145,6 +147,8 @@ export function getAxoExtraLabel(cls: AxoExtraClass): string {
             return tr('L-Shaped Bar');
         case 'sconce-set':
             return tr('Round Sconces 3 Pieces Set');
+        case 'turtle':
+            return tr('Turtle');
     }
 }
 
@@ -227,6 +231,11 @@ export function classifyExtra(shape: string = '', type: string = ''): AxoExtraCl
         has('sconce', 'sconces', 'arbotante', 'arbotantes', 'wall sconce', 'wall sconces')
     ) {
         return 'sconce-set';
+    }
+
+    // 1f. Carved Onyx Turtle (ML8261AN, ML8262OL, ML8263X — lamps & mini carvings)
+    if (has('turtle', 'turtles', 'tortuga', 'tortugas')) {
+        return 'turtle';
     }
 
     // 3. Lamps — check specific tower & pendant lamps FIRST so prose mentioning floor/table never hijacks them
@@ -2964,6 +2973,263 @@ export function drawSconceSetDiameterCallouts(
 }
 
 /**
+ * Carved Onyx Turtle (ML8261AN, ML8262OL, ML8263X):
+ * Domed faceted carapace with hexagonal scute seams, low translucent plinth base,
+ * sculpted head, swept crescent front flippers, rear paddles, and short tail.
+ */
+function drawTurtle(
+    ctx: CanvasRenderingContext2D,
+    geo: { W: number; H: number; D: number },
+    helpers: AxoDrawHelpers,
+): void {
+    const { W, H, D } = geo;
+    const isLamp = /lamp|lampara|luminary/i.test(`${helpers.shapeText ?? ''} ${lastClassifiedShapeText}`);
+
+    // Keep natural low-profile sea-turtle proportions inside bounding box
+    const domeTop = Math.min(H * 0.36, Math.max(W, D) * 0.30);
+    const baseH = Math.max(0.9, domeTop * 0.22);
+    const shellH = domeTop - baseH;
+    const cx = W * 0.50;
+    const cz = D * 0.54;
+    const rx = W * 0.285;
+    const rz = D * 0.335;
+
+    type Pt3 = { x: number; y: number; z: number };
+
+    const shadeForNormal = (nx: number, nz: number): { fill: string; shade: string } => {
+        // Directional shading matching axonometric.ts (+x/+z lighting)
+        if (nx > 0.22 && nz < 0.25) {
+            return { fill: helpers.colorRight, shade: 'rgba(0, 0, 0, 0.14)' };
+        }
+        if (nx < -0.15 || nz > 0.25) {
+            return { fill: helpers.colorLeft, shade: 'rgba(0, 0, 0, 0.32)' };
+        }
+        return { fill: helpers.colorRight, shade: 'rgba(0, 0, 0, 0.20)' };
+    };
+
+    const drawExtrudedPart = (
+        ring2d: Array<{ x: number; z: number }>,
+        yBot: number,
+        yTop: number,
+        topPtsY?: number[],
+    ) => {
+        const n = ring2d.length;
+        const walls: Array<{ pts: Pt3[]; depth: number; fill: string; shade: string }> = [];
+        for (let i = 0; i < n; i++) {
+            const a = ring2d[i];
+            const b = ring2d[(i + 1) % n];
+            const ytA = topPtsY ? topPtsY[i] : yTop;
+            const ytB = topPtsY ? topPtsY[(i + 1) % n] : yTop;
+            const mx = (a.x + b.x) * 0.5;
+            const mz = (a.z + b.z) * 0.5;
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            // Outward normal (assuming clockwise or CCW, use centroid sign)
+            const cAvgX = ring2d.reduce((s, p) => s + p.x, 0) / n;
+            const cAvgZ = ring2d.reduce((s, p) => s + p.z, 0) / n;
+            const nx = mx - cAvgX;
+            const nz = mz - cAvgZ;
+            const len = Math.hypot(nx, nz) || 1;
+            const { fill, shade } = shadeForNormal(nx / len, nz / len);
+            if (dx * dx + dz * dz < 1e-6) continue;
+            walls.push({
+                pts: [
+                    { x: a.x, y: yBot, z: a.z },
+                    { x: b.x, y: yBot, z: b.z },
+                    { x: b.x, y: ytB, z: b.z },
+                    { x: a.x, y: ytA, z: a.z },
+                ],
+                depth: mx + mz,
+                fill,
+                shade,
+            });
+        }
+        walls.sort((u, v) => v.depth - u.depth);
+        for (const wall of walls) {
+            drawPolygonFace(ctx, helpers, wall.pts, wall.fill, wall.shade);
+        }
+        const topPoly: Pt3[] = ring2d.map((p, i) => ({
+            x: p.x,
+            y: topPtsY ? topPtsY[i] : yTop,
+            z: p.z,
+        }));
+        drawPolygonFace(ctx, helpers, topPoly, helpers.colorTop, 'rgba(255, 255, 255, 0.08)');
+    };
+
+    // 1. Rear flippers (back-left & back-right paddles) + short notched tail
+    const rearRightFlipper = [
+        { x: cx + W * 0.07, z: cz + D * 0.22 },
+        { x: cx + W * 0.17, z: cz + D * 0.25 },
+        { x: cx + W * 0.23, z: cz + D * 0.36 },
+        { x: cx + W * 0.16, z: cz + D * 0.40 },
+        { x: cx + W * 0.06, z: cz + D * 0.33 },
+    ];
+    const tailPts = [
+        { x: cx - W * 0.04, z: cz + D * 0.31 },
+        { x: cx + W * 0.04, z: cz + D * 0.31 },
+        { x: cx + W * 0.02, z: cz + D * 0.43 },
+        { x: cx - W * 0.02, z: cz + D * 0.43 },
+    ];
+    const rearLeftFlipper = [
+        { x: cx - W * 0.07, z: cz + D * 0.22 },
+        { x: cx - W * 0.06, z: cz + D * 0.33 },
+        { x: cx - W * 0.16, z: cz + D * 0.40 },
+        { x: cx - W * 0.23, z: cz + D * 0.36 },
+        { x: cx - W * 0.17, z: cz + D * 0.25 },
+    ];
+
+    // Far-right crescent front flipper (higher x+z -> drawn before carapace)
+    const frontRightFlipper = [
+        { x: cx + W * 0.16, z: cz - D * 0.20 },
+        { x: cx + W * 0.36, z: cz - D * 0.16 },
+        { x: cx + W * 0.48, z: cz - D * 0.02 },
+        { x: cx + W * 0.46, z: cz + D * 0.12 },
+        { x: cx + W * 0.33, z: cz + D * 0.04 },
+        { x: cx + W * 0.21, z: cz - D * 0.01 },
+    ];
+
+    // Near-left crescent front flipper (lower x+z -> drawn after carapace)
+    const frontLeftFlipper = [
+        { x: cx - W * 0.16, z: cz - D * 0.20 },
+        { x: cx - W * 0.21, z: cz - D * 0.01 },
+        { x: cx - W * 0.33, z: cz + D * 0.04 },
+        { x: cx - W * 0.46, z: cz + D * 0.12 },
+        { x: cx - W * 0.48, z: cz - D * 0.02 },
+        { x: cx - W * 0.36, z: cz - D * 0.16 },
+    ];
+
+    const flipH = Math.max(0.8, baseH * 0.72);
+    drawExtrudedPart(rearRightFlipper, 0, flipH);
+    drawExtrudedPart(tailPts, 0, flipH * 0.85);
+    drawExtrudedPart(rearLeftFlipper, 0, flipH);
+    drawExtrudedPart(frontRightFlipper, 0, flipH);
+
+    // 2. Low oval plastron/plinth base under the shell
+    const rimN = 12;
+    const baseRing2d: Array<{ x: number; z: number }> = [];
+    for (let i = 0; i < rimN; i++) {
+        const a = (i / rimN) * Math.PI * 2;
+        baseRing2d.push({
+            x: cx + rx * 0.94 * Math.cos(a),
+            z: cz + rz * 0.94 * Math.sin(a),
+        });
+    }
+    drawExtrudedPart(baseRing2d, 0, baseH);
+
+    // Subtle warm backlit under-shell lamp glow on lamp variants
+    if (isLamp && !helpers.isWireframe) {
+        const pGlow = toCanvas(helpers, cx, baseH * 0.55, cz);
+        const glowR = Math.max(rx, rz) * helpers.scale * 0.55;
+        const grad = ctx.createRadialGradient(pGlow.x, pGlow.y, 1, pGlow.x, pGlow.y, glowR);
+        grad.addColorStop(0, 'rgba(255, 248, 210, 0.38)');
+        grad.addColorStop(1, 'rgba(255, 248, 210, 0)');
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(pGlow.x, pGlow.y, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // 3. Domed Faceted Onyx Carapace (3 concentric rings: rim -> mid costal bevel -> hexagonal crown)
+    const outerRing: Pt3[] = [];
+    const midRing: Pt3[] = [];
+    const crownRing: Pt3[] = [];
+    for (let i = 0; i < rimN; i++) {
+        const a = (i / rimN) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        outerRing.push({ x: cx + rx * ca, y: baseH, z: cz + rz * sa });
+        midRing.push({ x: cx + rx * 0.72 * ca, y: baseH + shellH * 0.62, z: cz + rz * 0.72 * sa });
+        crownRing.push({ x: cx + rx * 0.36 * ca, y: baseH + shellH, z: cz + rz * 0.44 * sa });
+    }
+
+    const shellFacets: Array<{ pts: Pt3[]; depth: number; fill: string; shade: string }> = [];
+    const addBand = (lo: Pt3[], hi: Pt3[], upperBand: boolean) => {
+        for (let i = 0; i < rimN; i++) {
+            const j = (i + 1) % rimN;
+            const pts = [lo[i], lo[j], hi[j], hi[i]];
+            const mx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) * 0.25;
+            const mz = (pts[0].z + pts[1].z + pts[2].z + pts[3].z) * 0.25;
+            const nx = (mx - cx) / (rx || 1);
+            const nz = (mz - cz) / (rz || 1);
+            const s = shadeForNormal(nx, nz);
+            shellFacets.push({
+                pts,
+                depth: mx + mz + (upperBand ? 0 : 0.05),
+                fill: upperBand ? helpers.colorTop : s.fill,
+                shade: upperBand ? 'rgba(255, 255, 255, 0.06)' : s.shade,
+            });
+        }
+    };
+    addBand(outerRing, midRing, false);
+    addBand(midRing, crownRing, true);
+    shellFacets.sort((u, v) => v.depth - u.depth);
+    for (const f of shellFacets) {
+        drawPolygonFace(ctx, helpers, f.pts, f.fill, f.shade);
+    }
+
+    // Top crown vertebral plateau
+    drawPolygonFace(
+        ctx,
+        helpers,
+        crownRing,
+        helpers.colorTop,
+        isLamp && !helpers.isWireframe ? 'rgba(255, 252, 232, 0.22)' : 'rgba(255, 255, 255, 0.14)',
+    );
+
+    // Hexagonal vertebral & costal scute crease lines across the carapace
+    ctx.save();
+    ctx.lineWidth = Math.max(1.1, (helpers.lineWidth ?? 1.8) * 0.65);
+    ctx.strokeStyle = helpers.colorOutline ?? '#111111';
+    const scuteZ = [cz - rz * 0.22, cz + rz * 0.08, cz + rz * 0.30];
+    for (const sz of scuteZ) {
+        const pL = toCanvas(helpers, cx - rx * 0.32, baseH + shellH * 0.96, sz);
+        const pR = toCanvas(helpers, cx + rx * 0.32, baseH + shellH * 0.96, sz);
+        ctx.beginPath();
+        ctx.moveTo(pL.x, pL.y);
+        ctx.lineTo(pR.x, pR.y);
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. Near-left crescent front flipper
+    drawExtrudedPart(frontLeftFlipper, 0, flipH);
+
+    // 5. Sculpted head & upward-tilted neck facing front-right (-z)
+    const headBase = [
+        { x: cx - W * 0.055, z: cz - rz * 0.86 },
+        { x: cx + W * 0.055, z: cz - rz * 0.86 },
+        { x: cx + W * 0.080, z: cz - rz * 1.24 },
+        { x: cx + W * 0.045, z: cz - rz * 1.48 },
+        { x: cx - W * 0.045, z: cz - rz * 1.48 },
+        { x: cx - W * 0.080, z: cz - rz * 1.24 },
+    ];
+    const headTopY = [
+        baseH + shellH * 0.26,
+        baseH + shellH * 0.26,
+        baseH + shellH * 0.42,
+        baseH + shellH * 0.48,
+        baseH + shellH * 0.48,
+        baseH + shellH * 0.42,
+    ];
+    drawExtrudedPart(headBase, baseH * 0.40, baseH + shellH * 0.46, headTopY);
+
+    if (!helpers.isWireframe) {
+        ctx.save();
+        ctx.fillStyle = '#111827';
+        const eyeR = Math.min(3.5, Math.max(1.5, W * helpers.scale * 0.014));
+        for (const sx of [-1, 1]) {
+            const pEye = toCanvas(helpers, cx + sx * W * 0.058, baseH + shellH * 0.43, cz - rz * 1.32);
+            ctx.beginPath();
+            ctx.arc(pEye.x, pEye.y, eyeR, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+/**
  * Dispatches drawing of an extra axonometric geometry class onto a 2D canvas.
  * Follows the exact shading, stroke, and projection conventions of axonometric.ts.
  */
@@ -3018,6 +3284,9 @@ export function drawExtra(
             break;
         case 'sconce-set':
             drawSconceSet(ctx, geo, helpers);
+            break;
+        case 'turtle':
+            drawTurtle(ctx, geo, helpers);
             break;
     }
 
