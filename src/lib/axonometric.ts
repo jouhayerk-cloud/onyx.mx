@@ -826,6 +826,12 @@ export function resolveAxoGeometry(
         W = layout.W;
         H = layout.H;
         D = layout.D;
+    } else if (extra === 'turtle') {
+        if (!w_cm && !h_cm && !d_cm) {
+            W = 25;
+            H = 25;
+            D = 25;
+        }
     }
 
     return { W, H, D, geom, isMirror, extra, mirrorClass, panelVariant, sconceDiameters };

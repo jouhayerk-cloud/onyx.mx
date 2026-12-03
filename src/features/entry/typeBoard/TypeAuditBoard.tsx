@@ -111,6 +111,7 @@ const VARIANT_NAMES: Record<VariantKey, string> = {
     rectangular: 'Rectangular',
     cylinder: 'Cylinder',
     cube: 'Cube',
+    turtle: 'Turtle',
 };
 
 const text = (v: unknown): string => (v == null ? '' : String(v).trim());

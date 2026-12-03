@@ -62,6 +62,7 @@ const FORM_ROUND = opt('round', 'Round', ['circle', 'circular', 'oval', 'redondo
 const FORM_FREE = opt('free-form', 'Free Form', ['freeform', 'free form', 'organic', 'organico', 'wavy']);
 const FORM_IRREGULAR = opt('irregular', 'Irregular');
 const FORM_OVAL = opt('oval', 'Oval', ['ovalado', 'ovular']);
+const FORM_TURTLE = opt('turtle', 'Turtle', ['turtles', 'tortuga', 'tortugas']);
 
 const SIZES_ALL = [opt('large', 'Large', ['grande']), opt('medium', 'Medium', ['mediano', 'mediana']), opt('small', 'Small', ['chico', 'chica', 'pequeno', 'pequena']), opt('mini', 'Mini')];
 
@@ -83,7 +84,7 @@ export const UNIFIED_TYPE_IDS: Readonly<Record<string, string>> = { 'luminary': 
 /** Options are ordered by how often the live inventory uses them; the drawing never depends on the order. */
 export const SUB_SHAPES: Readonly<Record<string, TypeSubShapes>> = {
     'pendant': ids('pendant', 'form', 'Form', [FORM_CYLINDER, FORM_SQUARED_COLUMN], 'cylinder'),
-    'table-lamp': ids('table-lamp', 'form', 'Form', [FORM_SQUARED_COLUMN, FORM_CYLINDER, FORM_CUBE], 'squared', [TOP_AXIS]),
+    'table-lamp': ids('table-lamp', 'form', 'Form', [FORM_SQUARED_COLUMN, FORM_CYLINDER, FORM_CUBE, FORM_TURTLE], 'squared', [TOP_AXIS]),
     'floor-lamp': ids('floor-lamp', 'form', 'Form', [FORM_SQUARED_COLUMN], 'squared', [TOP_AXIS]),
     'sconce-set': ids('sconce-set', 'form', 'Form', [opt('round-3-set', 'Round 3 Pieces Set', ['round', 'round sconces 3 pieces set', '3 pieces set', '3 piece set', 'sconces 3 pieces set', 'set', 'redondo'])], 'round-3-set'),
     'bowl': ids('bowl', 'size', 'Size', SIZES_ALL, 'medium'),

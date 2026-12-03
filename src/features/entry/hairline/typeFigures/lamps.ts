@@ -11,6 +11,7 @@ import {
     rectX,
 } from '../../../welcome/hairline/engine';
 import { resolveVariant } from '../variantOptions';
+import { buildTurtleFigure } from './turtle';
 
 export type LampId = 'pendant' | 'table-lamp' | 'floor-lamp' | 'sconce-set';
 
@@ -21,7 +22,7 @@ export const LAMP_FIGURE_IDS: readonly string[] = [
     'sconce-set',
 ];
 
-export type LampVariant = 'cylinder' | 'squared' | 'cube' | 'rectangular';
+export type LampVariant = 'cylinder' | 'squared' | 'cube' | 'rectangular' | 'turtle';
 
 export type LampTop = 'open' | 'closed';
 
@@ -58,6 +59,13 @@ const SQUARED_WORDS = new Set([
     'tower',
 ]);
 
+const TURTLE_WORDS = new Set([
+    'turtle',
+    'turtles',
+    'tortuga',
+    'tortugas',
+]);
+
 function cleanWord(str: string): string {
     return str
         .toLowerCase()
@@ -74,6 +82,7 @@ function cleanWord(str: string): string {
 export function lampVariantOf(shape: string | null | undefined, id?: string): LampVariant {
     const raw = cleanWord(shape ?? '');
     if (raw) {
+        if (TURTLE_WORDS.has(raw)) return 'turtle';
         if (CUBE_WORDS.has(raw)) return 'cube';
         if (RECTANGULAR_WORDS.has(raw)) return 'rectangular';
         if (CYLINDER_WORDS.has(raw)) return 'cylinder';
@@ -81,6 +90,7 @@ export function lampVariantOf(shape: string | null | undefined, id?: string): La
 
         const tokens = raw.split(/[\s_\-/]+/);
         for (const t of tokens) {
+            if (TURTLE_WORDS.has(t)) return 'turtle';
             if (CUBE_WORDS.has(t)) return 'cube';
             if (RECTANGULAR_WORDS.has(t)) return 'rectangular';
             if (CYLINDER_WORDS.has(t)) return 'cylinder';
@@ -127,6 +137,7 @@ export const VARIANT_DEFAULTS: Record<LampId, Record<string, Dims>> = {
         cylinder:    { w: 14, h: 38, d: 14 },
         cube:        { w: 22, h: 22, d: 22 },
         rectangular: { w: 26, h: 40, d: 14 },
+        turtle:      { w: 25, h: 12, d: 25 },
     },
     'floor-lamp': {
         squared:     { w: 28, h: 145, d: 28 },
@@ -974,6 +985,8 @@ export function buildLampFigure(
                 : buildPendant(cam, dims);
         case 'table-lamp':
             switch (resolvedVariant) {
+                case 'turtle':
+                    return buildTurtleFigure(cam, dims, { lit: true });
                 case 'cylinder':
                     return buildTableLampCylinder(cam, dims);
                 case 'cube':
