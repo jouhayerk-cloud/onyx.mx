@@ -40,6 +40,10 @@ export interface CatalogCard {
     vendorColor: string;
     /** AI title (detailed_description), else ''. */
     title: string;
+    /** inventory.invoice_title, else ''. */
+    invoiceTitle: string;
+    /** The item's own Type (short_description): `type` is the plural section label. */
+    kind: string;
     shape: string;
     color: string;
     material: string;

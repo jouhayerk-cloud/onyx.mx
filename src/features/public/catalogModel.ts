@@ -39,11 +39,17 @@ export function bandGradient(shades: readonly string[] | undefined): string {
 
 /** Drive images come as full-size lh3 links: ask the CDN for a list-sized WebP. */
 export const thumbSrc = (url: string) =>
-    /^https:\/\/lh3\.googleusercontent\.com\/d\/[^=?]+(=[\w-]*)?$/.test(url) ? `${url.split('=')[0]}=w400-rw` : url;
+    /^https:\/\/lh3\.googleusercontent\.com\/d\/[^=?]+(=[\w-]*)?$/.test(url) ? `${url.split('=')[0]}=w800-rw` : url;
 
-export const cardTitle = (c: CatalogCard) => c.title || [c.shape, c.color, c.material].filter(Boolean).join(' · ') || c.type;
-
-export function cardSize({ specs }: CatalogCard): string {
-    const dims = [specs?.lengthCm, specs?.widthCm, specs?.heightCm].filter(Boolean);
-    return dims.length ? `${dims.join(' × ')} cm` : '';
+/** "Shape Type Color Material W × H × L cm": the inventory list's deterministic title, repeated words once. */
+export function cardSpecTitle(c: CatalogCard): string {
+    const words = new Map<string, string>();
+    for (const w of [c.shape, c.kind || c.type, c.color, c.material].join(' ').split(/\s+/)) {
+        if (w && !words.has(w.toLowerCase())) words.set(w.toLowerCase(), w);
+    }
+    const dims = [c.specs?.widthCm, c.specs?.heightCm, c.specs?.lengthCm].filter(Boolean);
+    return [...words.values(), dims.length ? `${dims.join(' × ')} cm` : ''].filter(Boolean).join(' ');
 }
+
+/** The invoice title; items without one show the AI title. */
+export const cardInvoiceTitle = (c: CatalogCard) => c.invoiceTitle || c.title;
