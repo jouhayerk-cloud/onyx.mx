@@ -48,7 +48,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // loaded batch): the failed import surfaces as that step's error, and the
 // toast offers the reload for when the work is saved.
 window.addEventListener('vite:preloadError', (event) => {
-  if (!hasUnsavedWork()) {
+  // At most one automatic reload a minute: a stale cached page (or GitHub Pages rate-limiting us) fails the
+  // same import again, and reloading every time loops and keeps the rate limit going.
+  const lastAuto = Number(sessionStorage.getItem('onyx_preload_reload') || 0);
+  if (!hasUnsavedWork() && Date.now() - lastAuto > 60_000) {
+    sessionStorage.setItem('onyx_preload_reload', String(Date.now()));
     event.preventDefault();
     window.location.reload();
     return;
