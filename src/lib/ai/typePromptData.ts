@@ -741,11 +741,11 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
             mustInclude: ['form', 'colour', 'material', 'type'],
         },
         description: {
-            angle: 'How this slab of translucent stone mounts flush to a wall and radiates dramatic diffused light when backlit.',
+            angle: 'How this translucent stone panel, framed by a perimeter skirting, mounts to a wall and radiates diffused light when backlit.',
             structure: [
                 'One opening sentence: identify as a backlit wall-mounted stone luminary panel with its stone variety and color.',
-                'One sentence stating vertical height, width, thickness, and single slab or paired configuration.',
-                'Two to three bullet points explaining backlighting illumination diffusion, edge profile finish, and wall mounting cleat.',
+                'One sentence stating vertical height, width, frame depth (the depth dimension is the perimeter skirting, not the stone thickness), and single or paired configuration.',
+                'Two to three bullet points explaining backlighting illumination diffusion, the perimeter frame/skirting, and wall mounting cleat.',
                 'One closing sentence highlighting residential feature wall, foyer, or commercial hospitality installation.',
             ],
             maxWords: 95,
@@ -759,7 +759,7 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
         },
         colours: {
             max: 3,
-            note: 'Dominant colour is evaluated across the broad face of the stone slab under direct backlighting.',
+            note: 'Dominant colour is evaluated across the broad stone face under direct backlighting. The depth dimension (usually 10 cm) is the perimeter frame/skirting around the face, not the stone thickness.',
         },
         forbidden: [
             'tabletop placement',
@@ -790,10 +790,10 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
             mustInclude: ['colour', 'material', 'type'],
         },
         description: {
-            angle: 'How the fine painted figurative scene merges with the natural stone veining of a polished wall slab.',
+            angle: 'How the fine painted figurative scene merges with the natural stone veining of a polished wall panel face.',
             structure: [
                 'One opening sentence: present the painted stone wall art panel with its stone variety and primary coloration.',
-                'One sentence providing exact frame or slab height, width, and thickness from the record.',
+                'One sentence providing exact height, width and frame depth from the record (the depth dimension is the perimeter skirting, not the stone thickness).',
                 'Two to three bullet points detailing artist-painted composition, mineral background integration, and wall hanging hardware.',
                 'One closing sentence suggesting gallery wall, study, or living room placement.',
             ],
@@ -808,7 +808,7 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
         },
         colours: {
             max: 3,
-            note: 'Dominant colour is read from the stone slab background surrounding the painted composition.',
+            note: 'Dominant colour is read from the stone background surrounding the painted composition.',
         },
         forbidden: [
             'lit',
@@ -849,7 +849,7 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
             structure: [
                 'One opening sentence: identify as a framed wall mirror with its stone frame variety and color.',
                 'One sentence giving overall frame dimensions, glass aperture size, and frame geometry.',
-                'Two to three bullet points highlighting stone frame edge profile, mirror silvering clarity, and reinforced mounting brackets.',
+                'Two to three bullet points highlighting the stone frame and its perimeter skirting, mirror silvering clarity, and reinforced mounting brackets.',
                 'One closing sentence describing powder room vanity, hallway, or bedroom dressing placement.',
             ],
             maxWords: 85,
@@ -1106,7 +1106,7 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
         descriptionNoun: 'Luminary',
         angle: 'Standing or suspended stone luminary with material, variety, colour, shape, dimensions, and how light passes through translucent stone.',
         structure: [
-            'Sentence 1: Identify as a stone luminary with material variety, colour tone, shape, size, and weight if recorded.',
+            'Sentence 1: Identify as a stone luminary with material variety, colour tone, shape, size, and weight only if recorded (never mention missing or unrecorded weight).',
             'Sentence 2-3: Light transmission: translucent stone emits a soft, even glow when lit.',
             'Sentence 4-5: Room placement: corner, kitchen island, dining table, or reading area.',
         ],
@@ -1121,7 +1121,7 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
         descriptionNoun: null,
         angle: 'Vessel identification, size, weight, colour tone, surface banding, and placement as a table centerpiece or decorative display.',
         structure: [
-            'Sentence 1: Identify vessel with material variety, vendor colour, shape, size tier, and weight.',
+            'Sentence 1: Identify vessel with material variety, vendor colour, shape, size tier, and weight only if recorded (never mention missing or unrecorded weight).',
             'Sentence 2: Surface character: pale, iridescent, or banded tones across the polished stone.',
             'Sentence 3: Placement: table centerpiece, console, shelf, or entry accent.',
         ],
@@ -1134,14 +1134,14 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
         typeIds: ['wall-panel', 'panel-pair', 'painted-wall-panel', 'mirror'],
         lit: false, // wall-panel is lit; painted-wall-panel and mirror are NOT lit
         descriptionNoun: null,
-        angle: 'Wall fixture, dimensions, thickness depth, weight, stone variety, painted subject if recorded, and wall mounting requirements.',
+        angle: 'Wall fixture, face dimensions, frame depth, weight if recorded, stone variety, painted subject if recorded, and wall mounting requirements.',
         structure: [
-            'Sentence 1: State panel/mirror type, material, color/subject, dimensions, and weight.',
-            'Sentence 2: Stone edge thickness, banding, or painted scene details from record.',
+            'Sentence 1: State panel/mirror type, material, color/subject, dimensions, and weight only if recorded (never mention missing or unrecorded weight).',
+            'Sentence 2: Visible banding, veining, or painted scene on the face. The depth dimension (usually 10 cm) is the perimeter frame/skirting around the face, not the stone thickness (only a frameless panel with a small depth of about 2-3 cm uses it as its panel thickness): never call the piece a solid slab or solid stone, and never say the stone is that thick.',
             'Sentence 3: Wall hanging placement and mounting load guidance.',
         ],
         vocabulary: ['Wall Panel', 'Pair', 'Backlit', 'Painted', 'Round', 'Squared', 'Rectangular', 'Wall Mirror'],
-        forbidden: ['lamp', 'translucent on painted panels', 'sales team'],
+        forbidden: ['lamp', 'translucent on painted panels', 'sales team', 'solid slab', 'solid stone', 'cm thick', 'stone depth'],
     },
     {
         family: 'rocks',
@@ -1151,7 +1151,7 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
         descriptionNoun: null,
         angle: 'Natural stone formation, substantial weight, color tone, and outdoor garden, entry, or focal placement.',
         structure: [
-            'Sentence 1: Identify natural rock, fountain, sculpture, or sphere with stone variety, dimensions, and weight.',
+            'Sentence 1: Identify natural rock, fountain, sculpture, or sphere with stone variety, dimensions, and weight only if recorded (never mention missing or unrecorded weight).',
             'Sentence 2: Stone texture, natural uncarved surface, or recorded sculpture subject.',
             'Sentence 3: Setting: garden, patio, foyer, or architectural landscape placement.',
         ],
@@ -1166,7 +1166,7 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
         descriptionNoun: null,
         angle: 'Substantial stone furniture, table height and surface dimensions, weight, stone facing, and residential or commercial seating/dining.',
         structure: [
-            'Sentence 1: Identify table, couch, chair, or bar with stone variety, shape, dimensions, and weight.',
+            'Sentence 1: Identify table, couch, chair, or bar with stone variety, shape, dimensions, and weight only if recorded (never mention missing or unrecorded weight).',
             'Sentence 2: Surface finish, top slab presence, and stable stone base.',
             'Sentence 3: Living room, dining, lounge, or hospitality placement.',
             'Sentence 4: Delivery and handling guidance for heavy stone furniture.',
@@ -1182,7 +1182,7 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
         descriptionNoun: null,
         angle: 'Rustic stone wine rack, exact hole count from record, dimensions, weight, and freestanding bottle display.',
         structure: [
-            'Sentence 1: State stone variety, recorded hole count, overall dimensions, and weight.',
+            'Sentence 1: State stone variety, recorded hole count, overall dimensions, and weight only if recorded (never mention missing or unrecorded weight).',
             'Sentence 2: Natural rustic stone exterior and carved circular apertures.',
             'Sentence 3: Freestanding bar, cellar, or dining room display.',
             'Sentence 4: Note bottle capacity matches hole count.',
