@@ -3116,7 +3116,9 @@ async function drawCatalogSummaryPages(
     cursor: { y: number | null } = { y: null },
     includeAxoGrid = false,
     /** Season Catalog: a small full-axo grid of every item under the table. */
-    smallAxoGrid = false
+    smallAxoGrid = false,
+    /** Collects each small-grid cell's rectangle so the caller can link it to the item's page once that page exists. */
+    axoLinks?: SummaryAxoLink[]
 ) {
     await yieldToUi(true);
 
@@ -3505,7 +3507,7 @@ async function drawCatalogSummaryPages(
     doc.text(totalWtStr, xWeight + colWeightW - 3, rowY + 5.5, { align: 'right' });
 
     cursor.y = rowY + totalRowH + 6;
-    if (smallAxoGrid) await drawSummaryAxoElementGrid(doc, results, M, PW, PH, startPage, isLandscape, cursor, { cols: isLandscape ? 10 : 7, small: true });
+    if (smallAxoGrid) await drawSummaryAxoElementGrid(doc, results, M, PW, PH, startPage, isLandscape, cursor, { cols: isLandscape ? 14 : 10, small: true, links: axoLinks });
     await yieldToUi(true);
 }
 
@@ -3516,6 +3518,9 @@ async function drawCatalogSummaryPages(
  * - Large bold text quantity count badge on the axo element.
  * - Tag ID text directly below the axo element (no frames, no containers).
  */
+/** A summary grid cell waiting for its item's page number: page is the summary page it sits on. */
+interface SummaryAxoLink { page: number; x: number; y: number; w: number; h: number; item: CatalogArtifact }
+
 async function drawSummaryAxoElementGrid(
     doc: any,
     items: CatalogArtifact[],
@@ -3526,7 +3531,7 @@ async function drawSummaryAxoElementGrid(
     isLandscape: boolean,
     cursor: { y: number | null },
     /** small: the Season summary's compact grid (more columns, smaller badge and tag). */
-    opts: { cols?: number; small?: boolean } = {}
+    opts: { cols?: number; small?: boolean; links?: SummaryAxoLink[] } = {}
 ) {
     if (!items || items.length === 0) return;
 
@@ -3538,7 +3543,7 @@ async function drawSummaryAxoElementGrid(
     const cellW = (fullW - (cols - 1) * gapX) / cols;
     const pad = 0.6;
     const axoSize = cellW - pad * 2;
-    const labelH = small ? 5 : 8;
+    const labelH = small ? 4.5 : 8;
     const cellH = axoSize + pad * 2 + labelH;
     const bottomLimit = PH - 18;
 
@@ -3576,6 +3581,7 @@ async function drawSummaryAxoElementGrid(
         for (let c = 0; c < renderedRow.length; c++) {
             const { axoUrl, tagId, qty } = renderedRow[c];
             const cellX = M + c * (cellW + gapX);
+            opts.links?.push({ page: doc.getCurrentPageInfo().pageNumber, x: cellX, y: curY, w: cellW, h: cellH, item: rowSlice[c] });
             const axoX = cellX + pad;
             const axoY = curY + pad;
             // Large white container
@@ -3592,26 +3598,26 @@ async function drawSummaryAxoElementGrid(
             // Large text count badge on the axo element
             const qtyStr = String(qty);
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(small ? 9 : 16);
+            doc.setFontSize(small ? 7 : 16);
             const textW = doc.getTextWidth(qtyStr);
-            const badgeH = small ? 5.2 : 9.5;
+            const badgeH = small ? 4.2 : 9.5;
             const badgeW = Math.max(badgeH, textW + 4.5);
             const badgeX = axoX + axoSize - badgeW - 1;
             const badgeY = axoY + 1;
             doc.setFillColor(15, 23, 42);
             doc.roundedRect(badgeX, badgeY, badgeW, badgeH, badgeH / 2, badgeH / 2, 'F');
             doc.setTextColor(255, 255, 255);
-            doc.text(qtyStr, badgeX + badgeW / 2, badgeY + (small ? 3.7 : 6.7), { align: 'center' });
+            doc.text(qtyStr, badgeX + badgeW / 2, badgeY + (small ? 3.0 : 6.7), { align: 'center' });
 
             // Tag ID text directly below the axo element (no frame, no container)
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(small ? 6.5 : 11.5);
+            doc.setFontSize(small ? 5.5 : 11.5);
             doc.setTextColor(15, 23, 42);
             let fitTag = tagId;
             while (fitTag.length > 4 && doc.getTextWidth(fitTag) > cellW - 2) {
                 fitTag = fitTag.slice(0, -1);
             }
-            doc.text(fitTag, cellX + cellW / 2, axoY + axoSize + (small ? 3.6 : 5.6), { align: 'center' });
+            doc.text(fitTag, cellX + cellW / 2, axoY + axoSize + (small ? 3.2 : 5.6), { align: 'center' });
         }
 
         curY += cellH + gapY;
@@ -5041,10 +5047,13 @@ export async function exportCatalogPdf(
             byType.set(t, [...(byType.get(t) || []), it]);
         }
         const summaryTitle = [config.title, config.subtitle].filter(Boolean).join(' · ');
+        // Summary axo cells link to their item's first page; item pages come later, so the links are added at the end
+        const axoLinks: SummaryAxoLink[] = [];
+        const itemPage = new Map<CatalogArtifact, number>();
         for (const [type, list] of byType) {
             if (includeSummary) {
                 onProgress?.(Math.round(5 + (processedCount / totalItems) * 85), `Summary ${type}...`);
-                await drawCatalogSummaryPages(doc, list, M, PW, PH, addPage, true, summaryTitle, type, { y: null }, false, true);
+                await drawCatalogSummaryPages(doc, list, M, PW, PH, addPage, true, summaryTitle, type, { y: null }, false, true, axoLinks);
             }
             for (const item of list) {
                 processedCount++;
@@ -5052,10 +5061,18 @@ export async function exportCatalogPdf(
                 await yieldToUi();
                 for (let pg = 0; pg < itemCatalogPages(item); pg++) {
                     addPage();
+                    if (pg === 0) itemPage.set(item, doc.getCurrentPageInfo().pageNumber);
                     await drawCatalogHubPageLandscapeGrid(doc, item, M, PW, PH, { current: processedCount, total: totalItems }, true, pg);
                 }
             }
         }
+        for (const l of axoLinks) {
+            const target = itemPage.get(l.item);
+            if (!target) continue;
+            doc.setPage(l.page);
+            doc.link(l.x, l.y, l.w, l.h, { pageNumber: target });
+        }
+        doc.setPage(doc.getNumberOfPages());
     } else if (exportType === 'catalog') {
         if (isCompactMode) {
             // Compact: a summary per vendor (no general one), then that vendor's pages.
