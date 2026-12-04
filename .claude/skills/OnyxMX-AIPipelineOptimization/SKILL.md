@@ -11,7 +11,7 @@ Every inventory AI feature (Catalog Hub, Add/Edit Entry Generate, Batch Create h
 
 | File | Role |
 |------|------|
-| `models.ts` | Job → model map (`content`, `segmentation`, `translate`, `triage`, `bgReplace`, `video`). The only place pipeline model IDs (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-nano-banana-2.1`, `gemini-omni-1.2-flash`) and `thinkingLevel` configs are written. |
+| `models.ts` | Job → model map (`content`, `segmentation`, `translate`, `triage`, `bgReplace`, `video`). The only place pipeline model IDs (`gemini-4-hydrogen`, `gemini-4-argon`, `gemini-4-neon`, `gemini-nano-banana-2.1`, `gemini-omni-1.2-flash`) and `thinkingLevel` configs are written. |
 | `keys.ts` | The one Gemini key resolver (saved key, legacy chat key, then build-time `VITE_GEMINI_API_KEY`). |
 | `client.ts` | The only Gemini caller: REST, `x-goog-api-key` header, JSON schema output, `thinkingLevel` config on Gemini 3/4 (omitting deprecated `thinkingBudget`/custom `temperature`), timeout, retry/backoff, and `modelChain` fallback cascade. `generateText` / `generateJson`. |
 | `limiter.ts` | Concurrency per job class (text / image / video). |
@@ -21,7 +21,7 @@ Every inventory AI feature (Catalog Hub, Add/Edit Entry Generate, Batch Create h
 | `persist.ts` | `buildAiPatch` / `saveAiPatch`: the one writer. Merges `processed_media_urls` and `spatial_masks`, never rebuilds them. |
 | `errors.ts` | User-facing error text (through `tr()`). |
 
-Documented exceptions: background replacement (`src/lib/bgReplace.ts`), `SceneComposerView`, and video (`src/lib/videoAI.ts` via `/v1beta/interactions`) consume `AI_MODELS` / `modelChain` from `src/lib/ai/models.ts`; `OnyxChat`, `useOnyxAgent` (Gemini 4 Hydrogen / 3.8 Flash / 4 Argon), and `BotOrb` (`gemini-3.8-live`) handle conversational and Live audio flows.
+Documented exceptions: background replacement (`src/lib/bgReplace.ts`), `SceneComposerView`, and video (`src/lib/videoAI.ts` via `/v1beta/interactions`) consume `AI_MODELS` / `modelChain` from `src/lib/ai/models.ts` (`bgReplace` and `video` stay on Nano Banana / Omni because `gemini-4-hydrogen` is text-output-only); `OnyxChat`, `useOnyxAgent` (Gemini 4 Hydrogen / 4 Argon / 4 Neon), and `BotOrb` (`gemini-3.8-live`) handle conversational and Live audio flows.
 
 ## Process ids
 

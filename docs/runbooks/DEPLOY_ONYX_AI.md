@@ -78,15 +78,15 @@ Expected: `onyx-ai` status `ACTIVE`.
 Found in `index.ts`:
 - **Payload Size Bound:** Max 200 KB (`buffer.byteLength > 200 * 1024` at `index.ts:78`). Exceeding returns HTTP 413 `Payload too large`.
 - **Turn Bound:** Max 50 messages (`contents.length > 50` at `index.ts:106`). Exceeding returns HTTP 400 `Too many messages`.
-- **Output Token Cap:** `maxOutputTokens` is clamped to a maximum of 8,192 (`MAX_OUTPUT_TOKENS = 8192` at `index.ts:118`), preventing unbounded generation costs.
-- **Generation Controls:** Clamps `temperature` [0, 2], `topP` [0, 1], `topK` [1, 100], and `thinkingBudget` [-1, 8192] (`index.ts:119-142`).
+- **Output Token Cap:** `maxOutputTokens` is clamped to a maximum of 32,768 (`MAX_OUTPUT_TOKENS = 32768` at `index.ts:118`), preventing unbounded generation costs while accommodating Gemini 4 thinking tokens.
+- **Generation Controls:** Gemini 4 models use `thinkingConfig.thinkingLevel` (`low`, `medium`, `high`, `xhigh`) instead of `temperature`, `topP`, `topK`, or `thinkingBudget`. Legacy non-3/4 models clamp `temperature` [0, 2], `topP` [0, 1], `topK` [1, 100], and `thinkingBudget` [-1, 32768].
 - **Model Whitelist (`ALLOWED_MODELS` at `index.ts:16-23`):**
+  - `gemini-4-hydrogen` (default if unspecified)
+  - `gemini-4-argon`
+  - `gemini-4-neon`
+  - `gemini-4-carbon`
   - `gemini-3.8-flash`
-  - `gemini-3.7-flash`
-  - `gemini-3.6-flash`
-  - `gemini-3.1-pro-preview`
-  - `gemini-2.5-flash` (default if unspecified)
-  - `gemini-2.5-pro`
+  - `gemini-3.5-flash-lite`
   Any other model returns HTTP 400 `Model not allowed`.
 - **Rate Limiting:** UNVERIFIED / None in code. There is no in-memory or database-backed per-user rate limiter in `index.ts`. Upstream Gemini API limits apply (will relay HTTP 429).
 - **Cost / Token Auditing:** UNVERIFIED / None in code. The function does not record token metrics or cost into `onyxchan_audit` or database tables.
@@ -109,7 +109,7 @@ Found in `index.ts`:
 | `413` | `Payload too large` | Request body exceeds 200 KB (204,800 bytes) | Reduce prompt context or message sizes below 200 KB |
 | `400` | `Invalid JSON` | Request body is not well-formed JSON | Fix JSON formatting in client request |
 | `400` | `Missing messages parameter` | JSON root lacks `messages` field | Provide `messages` array or object in request body |
-| `400` | `Model not allowed` | `model` is not in `ALLOWED_MODELS` | Use an allowed Gemini model (default `gemini-2.5-flash`) |
+| `400` | `Model not allowed` | `model` is not in `ALLOWED_MODELS` | Use an allowed Gemini model (default `gemini-4-hydrogen`) |
 | `400` | `Too many messages` | `contents` array exceeds 50 items | Prune message history to 50 or fewer entries |
 | `500` | `Server configuration error` | `GEMINI_API_KEY` secret is not configured in Supabase | Set secret with `supabase secrets set GEMINI_API_KEY=...` |
 | `500` | `Internal server error` | Unhandled runtime exception (network failure, etc.) | Inspect Edge Function logs in Supabase Dashboard |

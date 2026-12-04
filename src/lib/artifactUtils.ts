@@ -61,6 +61,8 @@ export interface PublicArtifactRecord {
     codes: { aq: string | null; ld: string | null };
     retailUsd: number | null;
     images: string[];
+    /** Transparent header cutouts (spatial_masks), newest artifact function only. */
+    cutouts?: string[];
     icon: string | null;
     cutoutUrl?: string | null;
     cleanPhotoUrl?: string | null;

@@ -178,6 +178,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
             const blob = await exportCatalogPdf(itemsToExport as any, {
                 title: cfg.title || 'ONYX COLLECTION',
                 method: cfg.method || 'grid',
+                subtitle: cfg.subtitle,
                 includeSummary: cfg.includeSummary,
                 exportType: 'catalog'
             }, (p: number, s: string) => {

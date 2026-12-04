@@ -401,9 +401,7 @@ function createSeededStoneCanvases(specs: ParsedItemSpecs, size = 1024): {
                 srcCols,
                 srcRows,
                 gridN,
-                gridN,
-                specs.archetype === 'bowl' || specs.archetype === 'canoe',
-                true
+                gridN
             );
             denseGrid = normalized.map(hexToRgb);
         }

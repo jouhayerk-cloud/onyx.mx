@@ -63,7 +63,7 @@ export const PROCESS_META: Record<ProcessId, ProcessMeta> = {
     img_clean:          { short: 'P',  label: 'Clean PNG', hint: 'Clean the photo and replace the background',   group: 'image' },
     img_enhance:        { short: 'E',  label: 'Enhance', hint: 'Re-clean the cleaned photo: mirror reflections, pieces at the edges', group: 'image' },
     image_segmentation: { short: 'M',  label: 'Mask', hint: 'Cut the piece out and trace its outline (mask and SVG)',        group: 'image' },
-    hex_map:            { short: 'H',  label: 'Hex map', hint: 'Sample the 60x60 colour map',     group: 'image' },
+    hex_map:            { short: 'H',  label: 'Hex map', hint: 'Sample the 120x120 colour map',     group: 'image' },
     video_proc:         { short: 'V',  label: 'Video', hint: 'Analyse the video',       group: 'image' },
 };
 

@@ -1,6 +1,5 @@
 import { tr } from './i18n';
 import type { AxoDrawHelpers } from './axoExtra';
-import { enhanceStoneColor } from './canonicalColors';
 
 /**
  * axoMirrors.ts — Natural stone slab mirror icon renderer for the axonometric rasteriser.

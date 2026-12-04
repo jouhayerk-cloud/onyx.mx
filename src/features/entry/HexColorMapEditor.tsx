@@ -2,10 +2,9 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { Pipette, Sparkles, RotateCcw, Plus, Check, Sliders, RefreshCw, Wand2, Trash2 } from 'lucide-react';
 import { Key, cx } from '../../components/ui';
 import { tr } from '../../lib/i18n';
-import { getCleanImageUrl, extractFileId, fetchImageBatch, extractItemHexString } from '../../lib/utils';
+import { getCleanImageUrl, extractFileId, fetchImageBatch, extractRawItemHexString } from '../../lib/utils';
 import { generateAxonometricDataUrl, parseHexMapString, resolveItemColor } from '../../lib/axonometric';
 import {
-    boostBowlHexColor,
     extractCustomBandShades,
     hexMapShades,
     isBowlItem,
@@ -143,7 +142,7 @@ function parseItemHexGrid(row: Record<string, any>): { cols: number; rows: numbe
         }
     }
 
-    const rawStr = extractItemHexString(row) || '';
+    const rawStr = extractRawItemHexString(row) || '';
     const dimMatch = rawStr.match(/^(\d+)x(\d+):([\s\S]+)$/);
     let body = rawStr;
     if (dimMatch) {
@@ -153,7 +152,8 @@ function parseItemHexGrid(row: Record<string, any>): { cols: number; rows: numbe
     }
     const list = parseHexMapString(body).map(h => h.toUpperCase());
     if (list.length > 0 && !dimMatch) {
-        if (list.length === 3600) { cols = 60; rows = 60; }
+        if (list.length === 14400) { cols = 120; rows = 120; }
+        else if (list.length === 3600) { cols = 60; rows = 60; }
         else if (list.length === 400) { cols = 20; rows = 20; }
         else if (list.length !== cols * rows) {
             cols = Math.max(1, Math.round(Math.sqrt(list.length)));
@@ -306,8 +306,8 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
 
     // Picked color & enhancement controls
     const [pickedHex, setPickedHex] = useState<string>('#5E8C83');
-    const [vibrance, setVibrance] = useState<number>(isBowl ? 28 : 20);
-    const [brightness, setBrightness] = useState<number>(isBowl ? 14 : 8);
+    const [vibrance, setVibrance] = useState<number>(0);
+    const [brightness, setBrightness] = useState<number>(0);
     const [similarityRadius, setSimilarityRadius] = useState<number>(22);
     const [selectedBarSlot, setSelectedBarSlot] = useState<number | null>(null);
 
@@ -388,15 +388,14 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
             if (a < 50 || isBlackBg) {
                 extracted.push('#FFFFFF');
             } else {
-                const rawHex = rgbToHex(r, g, b);
-                extracted.push(isBowl ? boostBowlHexColor(rawHex, true) : rawHex);
+                extracted.push(rgbToHex(r, g, b));
             }
         }
         setCols(targetCols);
         setRows(targetRows);
         setBaseCells(extracted);
         setWorkingCells(extracted);
-    }, [isBowl]);
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -549,8 +548,8 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
     const handleReset = () => {
         setWorkingCells(baseCells);
         setCustomShades(extractCustomBandShades(row));
-        setVibrance(isBowl ? 28 : 20);
-        setBrightness(isBowl ? 14 : 8);
+        setVibrance(0);
+        setBrightness(0);
         setSelectedBarSlot(null);
         toast(tr('Reset to stored hex map.'));
     };

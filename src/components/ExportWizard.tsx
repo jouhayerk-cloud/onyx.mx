@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
     ArrowLeft,
     BookOpen,
+    CalendarRange,
     Check,
     ChevronRight,
     Columns2,
@@ -24,7 +25,9 @@ import './exportWizard.css';
 
 export interface ExportConfig {
     title: string;
-    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog';
+    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog' | 'season';
+    /** Season Catalog cover subtitle, e.g. "Catalog 1" (title is e.g. "Winter 2026"). */
+    subtitle?: string;
     includeImages: boolean;
     includeSummary: boolean;
     notes: string;
@@ -86,6 +89,18 @@ const EXPORT_FORMATS: ExportFormatSpec[] = [
         visuals: 'Hero Photo + Axo',
         financials: 'Retail + Codes',
         icon: FileText
+    },
+    {
+        id: 'season',
+        category: 'catalog',
+        name: 'Season Catalog',
+        subtitle: 'Cover with Type figures and stone strip, every clean room photo, sorted by Type and color.',
+        paper: 'Landscape A4',
+        orientation: 'Horizontal',
+        density: '1 / Page',
+        visuals: 'All Clean Room Photos',
+        financials: 'Retail + Codes',
+        icon: CalendarRange
     },
     {
         id: 'compact',
@@ -222,6 +237,30 @@ const FormatSkeleton: React.FC<{ method: ExportConfig['method']; large?: boolean
                 <rect x="10" y="107" width="78" height="3" rx="1" fill={ink} opacity="0.28" />
                 <rect x="10" y="114" width="38" height="5" rx="1.5" fill={accent} opacity="0.55" />
                 <rect x="62" y="112" width="26" height="9" rx="1.5" fill={ink} opacity="0.45" />
+            </svg>
+        );
+    }
+
+    if (method === 'season') {
+        const strip = ['#E8DCC4', '#C9A36B', '#8B6B4A', '#F2EEE6', '#B7C4B0', '#6E5A4B', '#D9C7A7', '#A68A64', '#EFE6D4'];
+        return (
+            <svg viewBox="0 0 140 98" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="134" height="92" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {strip.map((c, i) => (
+                    <rect key={i} x={3 + i * (134 / strip.length)} y="76" width={134 / strip.length + 0.1} height="19" fill={c} />
+                ))}
+                <rect x="10" y="10" width="52" height="7" rx="1.5" fill={ink} opacity="0.78" />
+                <rect x="10" y="21" width="30" height="4" rx="1.2" fill={ink} opacity="0.34" />
+                {[0, 1, 2, 3, 4].map(col => {
+                    const x = 14 + col * 24;
+                    const y = 38;
+                    return (
+                        <g key={col}>
+                            <polygon points={`${x + 9},${y} ${x + 17},${y + 4} ${x + 17},${y + 12} ${x + 9},${y + 16} ${x + 1},${y + 12} ${x + 1},${y + 4}`} fill="none" stroke={accent} strokeWidth="0.9" />
+                            <rect x={x + 6} y={y + 20} width="6" height="2.6" rx="1" fill={ink} opacity="0.55" />
+                        </g>
+                    );
+                })}
             </svg>
         );
     }
@@ -765,7 +804,7 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
 
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
-                                        {tr("Export Title")}
+                                        {config.method === 'season' ? tr("Season Title") : tr("Export Title")}
                                     </label>
                                     <input
                                         autoFocus
@@ -773,9 +812,24 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                                         value={config.title}
                                         onChange={e => setConfig({ ...config, title: e.target.value })}
                                         className="ew-input"
-                                        placeholder={tr("Enter catalog title...")}
+                                        placeholder={config.method === 'season' ? 'Winter 2026' : tr("Enter catalog title...")}
                                     />
                                 </div>
+
+                                {config.method === 'season' && (
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                            {tr("Subtitle")}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={config.subtitle || ''}
+                                            onChange={e => setConfig({ ...config, subtitle: e.target.value })}
+                                            className="ew-input"
+                                            placeholder="Catalog 1"
+                                        />
+                                    </div>
+                                )}
 
                                 {showBruteInput && (
                                     <div className="space-y-1.5">

@@ -29,7 +29,7 @@ const PUBLIC_FIELDS = [
   'short_description', 'detailed_description', 'generated_description',
   'generated_color', 'generated_type',
   'media_urls', 'processed_media_urls', 'generated_png_url', 'generated_svg_url',
-  'generated_image_urls', 'axo_icon_url',
+  'generated_image_urls', 'axo_icon_url', 'spatial_masks',
   'status', 'book_barcode', 'book_retail', 'book_aq_code', 'book_land_code'
 ].join(',')
 
@@ -112,6 +112,33 @@ function processedImages(item: Record<string, unknown>): string[] {
   return out
 }
 
+// Transparent cutouts per photo angle, the ones the PDF catalog header floats
+// (getItemCutoutPngs in src/lib/pdfExport.ts): spatial_masks.angle_N holds
+// [{ cutoutUrl | mask | pngUrl }], newest first. Processed output only.
+function cutoutImages(item: Record<string, unknown>): string[] {
+  let map: Record<string, unknown> = {}
+  const raw = item.spatial_masks
+  if (raw && typeof raw === 'object') map = raw as Record<string, unknown>
+  else if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+    try { map = JSON.parse(raw) || {} } catch (_e) { map = {} }
+  }
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (let i = 0; i < 12 && out.length < 3; i++) {
+    let e: unknown = map[`angle_${i}`]
+    if (Array.isArray(e)) e = e[0]
+    const o = e as Record<string, unknown> | null
+    const u = typeof e === 'string' ? e : o && typeof o === 'object' ? (o.cutoutUrl || o.mask || o.pngUrl) : null
+    if (!isHttp(u) || isVideo(u)) continue
+    const clean = cleanImageUrl(u)
+    const key = driveId(clean) || clean
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(clean)
+  }
+  return out
+}
+
 // ── Copy ─────────────────────────────────────────────────────────────────────
 // AI bodies are stored as HTML for Shopify. The public record carries TEXT, so
 // no stored markup is ever served to a browser: breaks become newlines, tags
@@ -160,6 +187,7 @@ function publicArtifact(item: Record<string, unknown>) {
     codes: { aq: s(item.book_aq_code) || null, ld: s(item.book_land_code) || null },
     retailUsd: num(item.book_retail),
     images,
+    cutouts: cutoutImages(item),
     icon: isHttp(item.axo_icon_url) ? cleanImageUrl(item.axo_icon_url) : null,
     cutoutUrl: isHttp(item.generated_png_url) ? cleanImageUrl(item.generated_png_url) : (images[0] || null),
     cleanPhotoUrl: (() => {
@@ -308,6 +336,7 @@ serve(async (req) => {
     if (item && artifact) {
       legacy = { ...item }
       delete legacy.processed_media_urls
+      delete legacy.spatial_masks
       delete legacy.book_aq_code
       delete legacy.book_land_code
       legacy.media_urls = artifact.images.join(',')
