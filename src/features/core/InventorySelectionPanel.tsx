@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
 import {
     SquareCheckBig,
@@ -11,6 +11,7 @@ import {
     BookOpen,
     Sparkles,
     Pipette,
+    Share2,
 } from 'lucide-react';
 import { ExportWizard } from '../../components/ExportWizard';
 import {
@@ -34,6 +35,9 @@ import {
 import { normalizeInventoryData, calculateCodesAndPrices, collectExportImages, getCleanImageUrl } from '../../lib/utils';
 import toast from '../onyxIsland/notify/toast';
 import { tr } from '../../lib/i18n';
+
+// Lazy: it pulls in pdfExport (the catalog order and colour bars).
+const CatalogShareModal = lazy(() => import('./CatalogShareModal').then(m => ({ default: m.CatalogShareModal })));
 
 /** Shared Inventory batch-selection Ribbon bar + catalog PDF export wizard. */
 export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ className = '' }) => {
@@ -59,6 +63,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
     const [catalogExportProgress, setCatalogExportProgress] = useState(0);
     const [catalogExportStatus, setCatalogExportStatus] = useState('');
     const [catalogPdfBlobUrl, setCatalogPdfBlobUrl] = useState<string | null>(null);
+    const [isShareOpen, setIsShareOpen] = useState(false);
 
     const hasSelection = selectedIds.length > 0;
     const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
@@ -316,6 +321,19 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                             <BookOpen size={16} strokeWidth={2} aria-hidden="true" />
                             <span>{tr('Catalog')}</span>
                         </button>
+
+                        {isAdminOrDev && (
+                            <button
+                                type="button"
+                                onClick={() => setIsShareOpen(true)}
+                                className="utb-batch-tile"
+                                title={tr('Share catalog')}
+                                aria-label={tr('Share catalog')}
+                            >
+                                <Share2 size={16} strokeWidth={2} aria-hidden="true" />
+                                <span>{tr('Share')}</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* Group 4: Studio / AI */}
@@ -364,6 +382,17 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                     moduleName="Onyx Collection"
                     pdfBlobUrl={catalogPdfBlobUrl}
                 />
+            )}
+
+            {isShareOpen && isAdminOrDev && (
+                <Suspense fallback={null}>
+                    <CatalogShareModal
+                        records={getSelectedItems() as any}
+                        rate={liveEx || fixedEx || 18.0}
+                        workbookPrefix={workbookPrefix || '1'}
+                        onClose={() => setIsShareOpen(false)}
+                    />
+                </Suspense>
             )}
         </>
     );
