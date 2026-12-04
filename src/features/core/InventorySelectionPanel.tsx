@@ -12,6 +12,7 @@ import {
     Sparkles,
     Pipette,
     Share2,
+    ClipboardPaste,
 } from 'lucide-react';
 import { ExportWizard } from '../../components/ExportWizard';
 import {
@@ -34,7 +35,8 @@ import {
 } from '../../lib/atoms';
 import { normalizeInventoryData, calculateCodesAndPrices, collectExportImages, getCleanImageUrl } from '../../lib/utils';
 import toast from '../onyxIsland/notify/toast';
-import { tr } from '../../lib/i18n';
+import { tr, trf } from '../../lib/i18n';
+import { selectByTags } from '../../lib/tagSelection';
 
 // Lazy: it pulls in pdfExport (the catalog order and colour bars).
 const CatalogShareModal = lazy(() => import('./CatalogShareModal').then(m => ({ default: m.CatalogShareModal })));
@@ -79,6 +81,16 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
         }
         setSelectedIds(filteredIds);
         toast.success(`Selected ${filteredIds.length} items`);
+    };
+
+    const handlePasteTags = async () => {
+        // Safari or a denied permission: fall back to typing/pasting into a prompt.
+        const text = await navigator.clipboard.readText().catch(() => window.prompt(tr('Paste tags')) ?? '');
+        const { ids, missing } = selectByTags(allInventory, text);
+        if (!ids.length) { toast.error(tr('No tag in that text matches an item')); return; }
+        setSelectedIds(ids);
+        toast.success(trf('{n} items selected', { n: ids.length }));
+        if (missing.length) toast.error(`${trf('{n} not found', { n: missing.length })}: ${missing.slice(0, 8).join(' ')}`);
     };
 
     const handleCopyTags = () => {
@@ -227,6 +239,17 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                     >
                         <SquareCheckBig size={16} strokeWidth={2} aria-hidden="true" />
                         <span>{tr('All')}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handlePasteTags}
+                        className="utb-batch-tile"
+                        aria-label={tr('Paste tags')}
+                        title={tr('Paste tags')}
+                    >
+                        <ClipboardPaste size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>{tr('Paste')}</span>
                     </button>
 
                     <button

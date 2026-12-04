@@ -57,7 +57,7 @@ export type CatalogResponse =
 
 /**
  * Public link of a catalog; index.html forwards it to catalog.html. The label is the title, only there to be read:
- * `code` (catalogs.code) alone selects the catalog. Position inside it lives in the hash: #type=<name>, #tag=<tagid>.
+ * `code` (catalogs.code) alone selects the catalog. The open Type lives in the hash (#type=<name>); an open item has its own ?tagid=<tag> address.
  */
 export const catalogUrl = (code: string, title = '') => {
     const label = title.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);

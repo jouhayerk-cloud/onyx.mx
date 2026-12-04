@@ -4111,6 +4111,10 @@ export const esCatalog: Record<string, string> = {
   'Hairline axo summary + PNG cutouts manifest. Zero financial data.': 'Resumen axo hairline + manifiesto con recortes PNG. Sin datos financieros.',
   // Share catalog
   'Share catalog': 'Compartir catálogo',
+  'Paste tags': 'Pegar etiquetas',
+  'Paste': 'Pegar',
+  'No tag in that text matches an item': 'Ninguna etiqueta del texto coincide con un artículo',
+  '{n} not found': '{n} no encontradas',
   'Share': 'Compartir',
   'Publish': 'Publicar',
   'Copy link': 'Copiar enlace',
