@@ -534,6 +534,10 @@ export const CONTENT_SCHEMA_826 = {
     propertyOrdering: ['shopifyTitle', 'invoiceTitle', 'body', 'dominantColors'],
 } as const;
 
+/** Argentinian blue onyx ("Blue Argentina", "Argentinian Blue") is not Mexican: its copy must never say so. */
+export const isArgentinianBlue826 = (item: any): boolean =>
+    /argentin/i.test(`${item?.vendorColor ?? ''} ${item?.color ?? ''} ${item?.material ?? ''}`);
+
 /**
  * Builds the content prompt for Book 826 items.
  */
@@ -543,8 +547,10 @@ export function buildContentPrompt826(
 ): BuiltPrompt {
     const guidance = typeGuidance826For(item);
     const invoiceTitle = buildInvoiceTitle826(item);
+    const argentinian = isArgentinianBlue826(item);
 
-    const prompt = `You are writing catalogue copy for Rare Earth Gallery's Book 826 collection of Mexican stone artifacts.
+    const prompt = `You are writing catalogue copy for Rare Earth Gallery's Book 826 collection of ${argentinian ? 'natural' : 'Mexican'} stone artifacts.${argentinian ? `
+ORIGIN RULE: this piece is Argentinian blue onyx, quarried in Argentina. Call it Argentinian blue onyx; NEVER call it Mexican onyx, Mexican stone or Mexican.` : ''}
 You are inspecting the attached image of the item. Your titles and description MUST be directly informed by the visual patterns and colors visible in the stone.
 
 Your goal is to produce accurate, strictly factual product copy adhering to owner-approved rules:
@@ -626,7 +632,7 @@ export function buildCharacterAiPrompt826(
         ? opts.siblingDescriptors.map(s => `"${s}"`).join(', ')
         : 'none';
 
-    const prompt = `You are cataloguing natural Mexican stone pieces for Onyx.mx.
+    const prompt = `You are cataloguing natural ${isArgentinianBlue826(item) ? 'Argentinian' : 'Mexican'} stone pieces for Onyx.mx.
 Look at the attached photo of this ${label} (${shape}, stone/colour: ${material} / ${colour}).
 Write a 2 to 5 word visual descriptor ("character") that identifies THIS exact piece's stone pattern, veining, or colour zone so a warehouse picker can tell it apart from identical ${label} siblings.
 
