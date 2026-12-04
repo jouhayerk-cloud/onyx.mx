@@ -3,6 +3,7 @@ import { Loader2, ArrowDown } from 'lucide-react';
 import toast from '../../features/onyxIsland/notify/toast';
 import { tr } from '../../lib/i18n';
 import { hasUnsavedWork } from '../../lib/workGuard';
+import { canStartPull } from '../../lib/pullGuard';
 
 export function PullToRefresh() {
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -85,7 +86,7 @@ export function PullToRefresh() {
 
             // Only activate if we are at the absolute top of the scrollable container
             const scrollContainer = document.querySelector('.app-content');
-            const isAtTop = !scrollContainer || scrollContainer.scrollTop <= 0;
+            const isAtTop = canStartPull(e.target) && (!scrollContainer || scrollContainer.scrollTop <= 0);
 
             if (isAtTop) {
                 touchStartRef.current = { 
