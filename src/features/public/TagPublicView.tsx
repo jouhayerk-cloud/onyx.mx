@@ -649,7 +649,6 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                     <div className="tv-foot-logos">
                         <img className="tv-logo-reg" src={RARE_EARTH_LOGO} alt="Rare Earth Gallery" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
                         <img src={ART_OF_DECOR_LOGO} alt="Art of Decor" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
-                        <img src={`${import.meta.env.BASE_URL}favicon.png`} alt="Onyx" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
                     </div>
                 </footer>
             </main>
