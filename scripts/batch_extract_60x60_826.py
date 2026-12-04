@@ -14,6 +14,7 @@ import os
 import json
 import io
 import time
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
@@ -23,6 +24,7 @@ GRID = 120
 CELLS = GRID * GRID
 DIMS = f'{GRID}x{GRID}'
 COMMIT = '--commit' in sys.argv
+MAX_SQL_BYTES = 900_000
 
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 MIRROR_ITEM_IDS = {
@@ -178,9 +180,12 @@ def process_item(item):
         except Exception:
             existing_sp = []
 
-    existing_bitmap_url = None
-    if isinstance(existing_sp, list) and len(existing_sp) > 0 and isinstance(existing_sp[0], dict):
-        existing_bitmap_url = existing_sp[0].get('bitmap_url')
+    if not isinstance(existing_sp, list):
+        existing_sp = [existing_sp] if isinstance(existing_sp, dict) else []
+    is_map = lambda p: isinstance(p, dict) and (p.get('type') == 'pixel_map' or p.get('hex_string') or p.get('hexString'))
+    # Pinned colour-bar shades survive the re-sample; old bitmaps (previews of the old grid) do not.
+    pinned_shades = next((p['band_shades'] for p in existing_sp if is_map(p) and isinstance(p.get('band_shades'), list) and len(p['band_shades']) >= 2), None)
+    other_points = [p for p in existing_sp if not is_map(p)]
 
     pmu = item.get('processed_media_urls') or {}
     if isinstance(pmu, str):
@@ -228,11 +233,10 @@ def process_item(item):
             "rows": GRID,
             "hex_string": hex_string
         }
-        if idx == 0 and existing_bitmap_url:
-            sp_entry["bitmap_url"] = existing_bitmap_url
+        if idx == 0 and pinned_shades:
+            sp_entry["band_shades"] = pinned_shades
 
         spatial_points.append(sp_entry)
-        pmu[f"_pixel_map_hex_{idx}"] = hex_string
 
     # Select the most vivid angle (e.g. backlit "lights on") for _pixel_map_hex
     best_idx = 0
@@ -242,8 +246,13 @@ def process_item(item):
             best_vivid = score
             best_idx = i
 
+    # No duplicates: per-angle maps live in spatial_points only. _pixel_map_hex (hero) stays because
+    # the public tag page and the artifact edge function read only that key.
+    for k in [k for k in pmu if re.match(r'^_pixel_map_hex_\d+$', k)] + ['_bitmap_url']:
+        pmu.pop(k, None)
     pmu["_pixel_map_hex"] = angle_hex_strings[best_idx]
     pmu["dimensions"] = DIMS
+    spatial_points += other_points
 
     return {
         "id": item_db_id,
@@ -303,32 +312,61 @@ def main():
     elapsed = time.time() - start_time
     print(f"\nAll {len(results)} items extracted at {DIMS} in {elapsed:.1f}s.")
 
-    # Write SQL update
-    sql_file = os.path.join(os.path.dirname(__file__), f'update_826_{DIMS}.sql')
-    print(f"Writing SQL updates to {sql_file}...")
-    with open(sql_file, 'w', encoding='utf-8') as f:
-        f.write("BEGIN;\n\n")
-        for res in results:
-            sp_json = json.dumps(res['spatial_points']).replace("'", "''")
-            pmu_json = json.dumps(res['processed_media_urls']).replace("'", "''")
-            f.write(
-                f"-- {res['item_id']} ({res['barcode']}) - {res['photo_count']} photos | Mirror: {res['is_mirror']} | Stone cells: {res['stone_cells']}/{CELLS}\n"
-                f"UPDATE inventory\n"
-                f"SET spatial_points = '{sp_json}'::jsonb,\n"
-                f"    processed_media_urls = '{pmu_json}'::jsonb,\n"
-                f"    updated_at = NOW()\n"
-                f"WHERE id = '{res['id']}';\n\n"
-            )
-        f.write("COMMIT;\n")
+    # Write SQL in files under MAX_SQL_BYTES: the Management API behind `supabase db query`
+    # answered 413 to a 5.3 MB file. Each file is one transaction.
+    sql_dir = os.path.join(os.path.dirname(__file__), f'update_826_{DIMS}')
+    os.makedirs(sql_dir, exist_ok=True)
+    for old in os.listdir(sql_dir):
+        if old.endswith('.sql'):
+            os.remove(os.path.join(sql_dir, old))
+    results.sort(key=lambda r: r['item_id'])
+    sql_files, chunk = [], []
+    for stmt in (s for res in results for s in item_statements(res)):
+        if chunk and sum(map(len, chunk)) + len(stmt) > MAX_SQL_BYTES:
+            sql_files.append(write_sql(sql_dir, len(sql_files) + 1, chunk))
+            chunk = []
+        chunk.append(stmt)
+    if chunk:
+        sql_files.append(write_sql(sql_dir, len(sql_files) + 1, chunk))
+    total_mb = sum(os.path.getsize(p) for p in sql_files) / 1e6
+    print(f"Wrote {len(sql_files)} SQL files ({total_mb:.1f} MB) to {sql_dir}")
 
     if not COMMIT:
-        print(f"Dry run: SQL written to {sql_file}, database untouched. Re-run with --commit to apply.")
+        print("Dry run: database untouched. Re-run with --commit to apply.")
         return
-    print(f"Executing SQL updates in Supabase linked database...")
-    run_supabase_sql(sql_file=sql_file)
+    for i, sql_file in enumerate(sql_files, 1):
+        print(f"Applying {os.path.basename(sql_file)} ({i}/{len(sql_files)})...")
+        run_supabase_sql(sql_file=sql_file)  # raises on failure: earlier parts stay applied, later ones do not run
     print("Database updates committed successfully!")
+    verify()
 
-    # Verify
+def item_statements(res):
+    """One item as UPDATEs under MAX_SQL_BYTES each: the first replaces spatial_points (angle 0 first, so readers
+    always see a valid hero) and processed_media_urls; the rest append the remaining angles."""
+    q = lambda v: json.dumps(v).replace("'", "''")
+    groups, cur = [], []
+    for p in res['spatial_points']:
+        if cur and len(q(cur + [p])) > MAX_SQL_BYTES - 200_000:
+            groups.append(cur)
+            cur = []
+        cur.append(p)
+    groups.append(cur)
+    head = (f"-- {res['item_id']} ({res['barcode']}) - {res['photo_count']} photos | Mirror: {res['is_mirror']} | "
+            f"Stone cells: {res['stone_cells']}/{CELLS}\n")
+    out = [head + f"UPDATE inventory SET spatial_points = '{q(groups[0])}'::jsonb, "
+                  f"processed_media_urls = '{q(res['processed_media_urls'])}'::jsonb, updated_at = NOW() "
+                  f"WHERE id = '{res['id']}';\n\n"]
+    out += [f"UPDATE inventory SET spatial_points = spatial_points || '{q(g)}'::jsonb WHERE id = '{res['id']}';\n\n"
+            for g in groups[1:]]
+    return out
+
+def write_sql(sql_dir, n, statements):
+    sql_file = os.path.join(sql_dir, f'part_{n:03d}.sql')
+    with open(sql_file, 'w', encoding='utf-8') as f:
+        f.write("BEGIN;\n\n" + ''.join(statements) + "COMMIT;\n")
+    return sql_file
+
+def verify():
     verify_query = f"""
     SELECT json_build_object(
         'total_826', count(*),
