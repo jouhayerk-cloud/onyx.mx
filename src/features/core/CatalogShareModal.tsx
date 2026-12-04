@@ -140,7 +140,7 @@ export const CatalogShareModal: React.FC<CatalogShareModalProps> = ({ records, r
         >
             <div ref={sheetRef} className="cs-sheet liquid-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
                 <header className="cs-bar cs-bar--head">
-                    <h2 id={titleId} className="cs-title">{tr('Share catalog')}</h2>
+                    <h2 id={titleId} className="cs-title">{tr('Live Catalog')}</h2>
                     <Key variant="quiet" iconOnly label={tr('Close')} icon={<X size={16} aria-hidden="true" />} disabled={saving} onClick={close} />
                 </header>
 
