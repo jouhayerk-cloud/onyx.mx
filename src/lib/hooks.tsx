@@ -303,6 +303,9 @@ export const useDatabase = () => {
       clearTimeout(timer);
       clearTimeout(hardTimeout);
       console.error('❌ [DB] useDatabase failed:', err?.message || err);
+      // The database module failed to download (stale page after a deploy, offline, rate limit): the local DB is fine,
+      // so never wipe it; the vite:preloadError handler in main.tsx deals with reloading.
+      if (/dynamically imported module|Importing a module script failed|Failed to fetch|error loading dynamically/i.test(String(err?.message || err))) return;
       const lastReload = parseInt(localStorage.getItem('onyx_last_reload') || '0');
       if (Date.now() - lastReload > 15000) {
         localStorage.setItem('onyx_last_reload', Date.now().toString());
