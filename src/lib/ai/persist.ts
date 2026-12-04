@@ -356,7 +356,6 @@ export async function buildAiPatch(
                     hex_string: photo.hexString,
                     bitmap_url: bUrl || null,
                 });
-                map[`_pixel_map_hex_${photo.index ?? idx}`] = photo.hexString;
             }
         }
 
@@ -382,6 +381,9 @@ export async function buildAiPatch(
             // non-square items (Chief review, 25 Oct 2026). spatial_points above still
             // keeps every angle's own correctly-dimensioned grid, just not averaged.
             map._pixel_map_hex = pixelMaps[0].hex_string;
+            map.dimensions = pixelMaps[0].dimensions;
+            // Per-angle copies live in spatial_points only (Ramses, 3 Dec 2026): drop old _pixel_map_hex_N duplicates.
+            for (const k of Object.keys(map)) if (/^_pixel_map_hex_\d+$/.test(k)) delete map[k];
             if (pixelMaps[0].bitmap_url) map._bitmap_url = pixelMaps[0].bitmap_url;
         }
     }

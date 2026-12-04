@@ -2092,6 +2092,8 @@ async function drawCatalogHubPagePortrait(
     // TAGID + Retail + Acquisition Code line: EXACT same width as [ Barcode ] [ QR ]
     const tagTextY = topY + barH + 3.2;
     drawFormattedTagCode(doc, codes, blockX, tagTextY, 9, false, itemDataObj, totalCodesW);
+    // Clicking the barcode, QR or tag id opens the item's public viewer page (?tagid=)
+    if (barcode && barcode !== '—') doc.link(blockX, topY, totalCodesW, tagTextY + 1.5 - topY, { url: tagPageUrl(barcode) });
 
     // Row 1: cutouts (left) beside the codes block; the title starts below that row. No cutouts: title beside the codes.
     const hasCutouts = loadedCutouts.length > 0 && totalCutoutsW > 0;
@@ -2304,6 +2306,31 @@ async function drawCatalogHubPagePortrait(
  * designed with Apple HIG precision to sit next to the Axo in the bottom carousel.
  * Redundant 'OVERALL' text eliminated.
  */
+/** Width, height, depth and weight in one row of four cells inside a single card (Season Catalog bottom strip). */
+function drawHorizontalImperialSizesCard(doc: any, norm: any, x: number, y: number, w: number, h: number) {
+    const cols = [
+        { label: 'WIDTH', val: cmToImperial(norm.widthCm) || toImp(norm.widthCm, 'in') || '—' },
+        { label: 'HEIGHT', val: cmToImperial(norm.heightCm) || toImp(norm.heightCm, 'in') || '—' },
+        { label: 'DEPTH', val: cmToImperial(norm.lengthCm) || toImp(norm.lengthCm, 'in') || '—' },
+        { label: 'WEIGHT', val: toImp(norm.weightKg, 'lbs') || '—' },
+    ];
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(x, y, w, h, 1.2, 1.2, 'S');
+    const cellW = w / cols.length;
+    cols.forEach((c, i) => {
+        const cx = x + i * cellW;
+        if (i > 0) doc.line(cx, y + 5, cx, y + h - 5);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.setTextColor(100, 116, 139);
+        doc.text(c.label, cx + cellW / 2, y + h / 2 - 2.5, { align: 'center' });
+        doc.setFontSize(12);
+        doc.setTextColor(15, 23, 42);
+        doc.text(c.val, cx + cellW / 2, y + h / 2 + 5, { align: 'center' });
+    });
+}
+
 function drawVerticalImperialSizesCard(
     doc: any,
     norm: any,
@@ -2398,8 +2425,9 @@ async function drawCatalogHubPageLandscapeGrid(
     PW: number, 
     PH: number, 
     pageInfo?: { current: number; total: number },
-    /** Season Catalog: the QR opens the public tag page; everywhere else it carries the bare tag id. */
-    linkQr = false,
+    /** Season Catalog page: the QR opens the public tag page (elsewhere it carries the bare tag id), photos at equal
+     *  size and a bottom strip with the sizes and the axo in separate cards. */
+    season = false,
     /** Which UNITS_PER_PAGE slice of a multi-quantity canoe / lamp this page shows (0-based). */
     unitPage = 0
 ) {
@@ -2493,7 +2521,7 @@ async function drawCatalogHubPageLandscapeGrid(
 
     let qrDataUrl = '';
     try {
-        qrDataUrl = await tagQrDataUrl(linkQr ? tagPageUrl(barcode) : barcode.replace(/\s+/g, ''), getVendorColor(barcode));
+        qrDataUrl = await tagQrDataUrl(season ? tagPageUrl(barcode) : barcode.replace(/\s+/g, ''), getVendorColor(barcode));
     } catch (e) {}
 
     let barDataUrl = '';
@@ -2514,6 +2542,8 @@ async function drawCatalogHubPageLandscapeGrid(
     // TAGID + Retail + Acquisition Code line: EXACT same width as [ Barcode ] [ QR ]
     const tagTextY = topY + barH + 3.2;
     drawFormattedTagCode(doc, codes, blockX, tagTextY, 9, false, itemDataObj, totalCodesW);
+    // Clicking the barcode, QR or tag id opens the item's public viewer page (?tagid=)
+    if (barcode && barcode !== '—') doc.link(blockX, topY, totalCodesW, tagTextY + 1.5 - topY, { url: tagPageUrl(barcode) });
 
     // Row 1: cutouts (left) beside the codes block; the title starts below that row. No cutouts: title beside the codes.
     const hasCutouts = loadedCutouts.length > 0 && totalCutoutsW > 0;
@@ -2612,6 +2642,47 @@ async function drawCatalogHubPageLandscapeGrid(
     const isSingleImg = imgs.length <= 1;
     const isTowerTwoImg = isTower && (imgs.length === 2 || imgs.length === 3);
     const hideBottomCarousel = isSingleImg || isTowerTwoImg;
+
+    if (season) {
+        // =========================================================================
+        // SEASON: photos at equal size full width; below, the sizes card and the axo card side by side, apart
+        // =========================================================================
+        const stripH = 30, stripGap = 6;
+        const photosH = contentH - stripH - stripGap;
+        if (unitGroups) {
+            await drawUnitPhotoGrid(doc, unitGroups, perUnit, isTower, M, contentY, fullW, photosH);
+        } else if (imgs.length > 0) {
+            // One row up to 4 photos (a single bowl's 3 views), two rows past that, at most 8
+            const shown = imgs.slice(0, 8);
+            const cols = shown.length <= 4 ? shown.length : Math.ceil(shown.length / 2);
+            const rows = Math.ceil(shown.length / cols);
+            const gap = 6;
+            const cellW = (fullW - (cols - 1) * gap) / cols;
+            const cellH = (photosH - (rows - 1) * gap) / rows;
+            for (let i = 0; i < shown.length; i++) {
+                const data = await loadImgData(shown[i], 800, false, '#FFFFFF', 4);
+                if (data) drawContain(doc, data, M + (i % cols) * (cellW + gap), contentY + Math.floor(i / cols) * (cellH + gap), cellW, cellH, 1.0);
+            }
+        } else {
+            try {
+                const heroAxo = await getAdvancedAxoDataUrl(norm, itemDataObj);
+                if (heroAxo) drawAxoContain(doc, heroAxo, M, contentY, fullW, photosH, 0.8);
+            } catch (e) {}
+        }
+
+        const stripY = contentY + contentH - stripH;
+        const axoW = 64;
+        const sizesW = fullW - axoW - 10;
+        drawHorizontalImperialSizesCard(doc, norm, M, stripY, sizesW, stripH);
+        const axoX = M + sizesW + 10;
+        let axoDataUrl: string | null = null;
+        try { axoDataUrl = await getAdvancedAxoDataUrl(norm, itemDataObj); } catch (e) {}
+        if (axoDataUrl && imgs.length > 0) drawAxoContain(doc, axoDataUrl, axoX, stripY, axoW, stripH, 0.92);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.2);
+        doc.roundedRect(axoX, stripY, axoW, stripH, 1.2, 1.2, 'S');
+        return;
+    }
 
     if (unitGroups) {
         // =========================================================================
@@ -3043,7 +3114,9 @@ async function drawCatalogSummaryPages(
     heading?: string,
     /** Shared between calls so several summaries flow down the same pages; null starts a new page. */
     cursor: { y: number | null } = { y: null },
-    includeAxoGrid = false
+    includeAxoGrid = false,
+    /** Season Catalog: a small full-axo grid of every item under the table. */
+    smallAxoGrid = false
 ) {
     await yieldToUi(true);
 
@@ -3257,7 +3330,7 @@ async function drawCatalogSummaryPages(
     const baseMinRowH = 14.5; // Row height ensuring prominent 13mm hairline figures
     const lineH = 2.45;
     const lineHType = 2.80;
-    const iconSize = 13.0;
+    const iconSize = isLandscape ? 22 : 18; // large hairline figure, Type name centred under it
 
     for (let i = 0; i < sortedTypeGroups.length; i++) {
         if (i % 3 === 0) {
@@ -3271,7 +3344,7 @@ async function drawCatalogSummaryPages(
         // 1. Pre-calculate wrapped lines for Product Type
         doc.setFontSize(7.2);
         doc.setFont('helvetica', 'bold');
-        const typeTextAvailW = colTypeW - (iconSize + 5.5);
+        const typeTextAvailW = colTypeW - 4;
         const splitType = doc.splitTextToSize(group.type, typeTextAvailW);
 
         // 2. Pre-calculate wrapped lines for Colors & Material
@@ -3289,7 +3362,7 @@ async function drawCatalogSummaryPages(
         // 4. Calculate dynamic row height to fit all wrapped lines without overlapping
         const colorsReqH = (splitColors.length - 1) * lineH + 5.5;
         const sizesReqH = (splitSizes.length - 1) * lineH + 5.5;
-        const typeReqH = (splitType.length - 1) * lineHType + 5.5;
+        const typeReqH = iconSize + 3 + splitType.length * lineHType + 3;
         const currRowH = Math.max(baseMinRowH, colorsReqH, sizesReqH, typeReqH);
 
         // Page break check with dynamic row height
@@ -3308,23 +3381,17 @@ async function drawCatalogSummaryPages(
         }
 
         // 1. PRODUCT TYPE & HAIRLINE ICON (11.0mm, vertically centered)
-        let hasRenderedIcon = false;
+        const typeBlockH = iconSize + 3 + splitType.length * lineHType;
+        const typeTop = rowY + (currRowH - typeBlockH) / 2;
         try {
             const tIcon = getHairlineIconDataUrl(group.typeCanonId || group.type, null, '#1E293B');
-            if (tIcon) {
-                const iconY = rowY + (currRowH - iconSize) / 2;
-                doc.addImage(tIcon, 'PNG', xType + 2.0, iconY, iconSize, iconSize);
-                hasRenderedIcon = true;
-            }
+            if (tIcon) doc.addImage(tIcon, 'PNG', xType + (colTypeW - iconSize) / 2, typeTop, iconSize, iconSize);
         } catch (e) {}
 
-        const typeTextX = hasRenderedIcon ? xType + iconSize + 3.5 : xType + 3.0;
         doc.setFontSize(7.2);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(15, 23, 42);
-        const typeSpan = (splitType.length - 1) * lineHType + 2.4;
-        const typeBaselineY = rowY + (currRowH - typeSpan) / 2 + 1.8;
-        doc.text(splitType, typeTextX, typeBaselineY);
+        doc.text(splitType, xType + colTypeW / 2, typeTop + iconSize + 3 + 1.8, { align: 'center' });
 
         const midBaselineY = rowY + currRowH / 2 + 1.2;
 
@@ -3438,6 +3505,7 @@ async function drawCatalogSummaryPages(
     doc.text(totalWtStr, xWeight + colWeightW - 3, rowY + 5.5, { align: 'right' });
 
     cursor.y = rowY + totalRowH + 6;
+    if (smallAxoGrid) await drawSummaryAxoElementGrid(doc, results, M, PW, PH, startPage, isLandscape, cursor, { cols: isLandscape ? 10 : 7, small: true });
     await yieldToUi(true);
 }
 
@@ -3456,18 +3524,21 @@ async function drawSummaryAxoElementGrid(
     PH: number,
     startPage: () => number,
     isLandscape: boolean,
-    cursor: { y: number | null }
+    cursor: { y: number | null },
+    /** small: the Season summary's compact grid (more columns, smaller badge and tag). */
+    opts: { cols?: number; small?: boolean } = {}
 ) {
     if (!items || items.length === 0) return;
 
     const fullW = PW - 2 * M;
-    const cols = isLandscape ? 5 : 4;
+    const small = !!opts.small;
+    const cols = opts.cols ?? (isLandscape ? 5 : 4);
     const gapX = 0;
     const gapY = 0;
     const cellW = (fullW - (cols - 1) * gapX) / cols;
     const pad = 0.6;
     const axoSize = cellW - pad * 2;
-    const labelH = 8;
+    const labelH = small ? 5 : 8;
     const cellH = axoSize + pad * 2 + labelH;
     const bottomLimit = PH - 18;
 
@@ -3521,26 +3592,26 @@ async function drawSummaryAxoElementGrid(
             // Large text count badge on the axo element
             const qtyStr = String(qty);
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(16);
+            doc.setFontSize(small ? 9 : 16);
             const textW = doc.getTextWidth(qtyStr);
-            const badgeH = 9.5;
+            const badgeH = small ? 5.2 : 9.5;
             const badgeW = Math.max(badgeH, textW + 4.5);
             const badgeX = axoX + axoSize - badgeW - 1;
             const badgeY = axoY + 1;
             doc.setFillColor(15, 23, 42);
             doc.roundedRect(badgeX, badgeY, badgeW, badgeH, badgeH / 2, badgeH / 2, 'F');
             doc.setTextColor(255, 255, 255);
-            doc.text(qtyStr, badgeX + badgeW / 2, badgeY + 6.7, { align: 'center' });
+            doc.text(qtyStr, badgeX + badgeW / 2, badgeY + (small ? 3.7 : 6.7), { align: 'center' });
 
             // Tag ID text directly below the axo element (no frame, no container)
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(11.5);
+            doc.setFontSize(small ? 6.5 : 11.5);
             doc.setTextColor(15, 23, 42);
             let fitTag = tagId;
             while (fitTag.length > 4 && doc.getTextWidth(fitTag) > cellW - 2) {
                 fitTag = fitTag.slice(0, -1);
             }
-            doc.text(fitTag, cellX + cellW / 2, axoY + axoSize + 5.6, { align: 'center' });
+            doc.text(fitTag, cellX + cellW / 2, axoY + axoSize + (small ? 3.6 : 5.6), { align: 'center' });
         }
 
         curY += cellH + gapY;
@@ -4652,11 +4723,13 @@ function drawSeasonCover(doc: any, results: CatalogArtifact[], PW: number, PH: n
     // Brand logos, right-aligned on the title line (Rare Earth Gallery, then Art of Decor)
     const logoH = 6.5, logoGap = 7, logoMidY = 28;
     let lx = PW - M;
-    for (const logo of [...logos].reverse()) {
+    for (let li = logos.length - 1; li >= 0; li--) {
+        const logo = logos[li];
         if (!logo) continue;
-        const w = logoH * logo.aspectRatio;
+        const h = li === 0 ? logoH * 1.3 : logoH; // Rare Earth Gallery 30% larger (2026-12-03)
+        const w = h * logo.aspectRatio;
         lx -= w;
-        doc.addImage(logo.dataUrl, 'PNG', lx, logoMidY - logoH / 2, w, logoH);
+        doc.addImage(logo.dataUrl, 'PNG', lx, logoMidY - h / 2, w, h);
         lx -= logoGap;
     }
 
@@ -4688,8 +4761,8 @@ function drawSeasonCover(doc: any, results: CatalogArtifact[], PW: number, PH: n
     const rows = Math.ceil(n / cols);
     const top = y + 10, areaH = bandY - 10 - top;
     const cellW = W / cols;
-    const cellH = Math.min(cellW, areaH / rows);
-    const icon = Math.min(cellW, cellH) * 0.42;
+    const cellH = Math.min(cellW + 12, areaH / rows);
+    const icon = Math.min(cellW * 0.78, cellH - 13);
     const gridTop = top + (areaH - cellH * rows) / 2;
     [...types].forEach(([type, { shape, count }], i) => {
         const cx = x0 + (i % cols) * cellW + cellW / 2;
@@ -4697,10 +4770,15 @@ function drawSeasonCover(doc: any, results: CatalogArtifact[], PW: number, PH: n
         const canonId = canonicalType(type, shape).id || type.toLowerCase().replace(/\s+/g, '-');
         const png = getHairlineIconDataUrl(canonId, null, '#1E293B');
         if (png) doc.addImage(png, 'PNG', cx - icon / 2, cy, icon, icon);
+        // Type (shape) name under the figure, then its item count
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(doc.splitTextToSize(type.toUpperCase(), cellW - 4)[0] || '', cx, cy + icon + 4, { align: 'center' });
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(11);
         doc.setTextColor(30, 41, 59);
-        doc.text(String(count), cx, cy + icon + 8, { align: 'center' });
+        doc.text(String(count), cx, cy + icon + 10, { align: 'center' });
     });
 }
 
@@ -4958,7 +5036,7 @@ export async function exportCatalogPdf(
         for (const [type, list] of byType) {
             if (includeSummary) {
                 onProgress?.(Math.round(5 + (processedCount / totalItems) * 85), `Summary ${type}...`);
-                await drawCatalogSummaryPages(doc, list, M, PW, PH, addPage, true, summaryTitle, type);
+                await drawCatalogSummaryPages(doc, list, M, PW, PH, addPage, true, summaryTitle, type, { y: null }, false, true);
             }
             for (const item of list) {
                 processedCount++;

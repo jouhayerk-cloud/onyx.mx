@@ -646,7 +646,8 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
                 }
             }
             pmuObj._pixel_map_hex = hexString;
-            pmuObj._pixel_map_hex_0 = hexString;
+            // The map lives in spatial_points; no per-angle _pixel_map_hex_N copies (Ramses, 3 Dec 2026).
+            for (const k of Object.keys(pmuObj)) if (/^_pixel_map_hex_\d+$/.test(k)) delete pmuObj[k];
             pmuObj.dimensions = dims;
             if (bitmapUrl) pmuObj._bitmap_url = bitmapUrl;
             pmuObj._band_shades = finalShades.join(',');
