@@ -60,6 +60,9 @@ export const CatalogShareModal: React.FC<CatalogShareModalProps> = ({ records, r
         }
     };
     const reload = async () => setCatalogs(await listCatalogs());
+    // Closing mid-write would create or change a public link that nobody was shown.
+    const saving = !!busy && busy !== 'list';
+    const close = () => { if (!saving) onClose(); };
 
     useEffect(() => {
         const opener = document.activeElement as HTMLElement | null;
@@ -132,13 +135,13 @@ export const CatalogShareModal: React.FC<CatalogShareModalProps> = ({ records, r
     return createPortal(
         <div
             className="ui-root cs-overlay"
-            onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
+            onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
         >
             <div ref={sheetRef} className="cs-sheet liquid-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
                 <header className="cs-bar cs-bar--head">
                     <h2 id={titleId} className="cs-title">{tr('Share catalog')}</h2>
-                    <Key variant="quiet" iconOnly label={tr('Close')} icon={<X size={16} aria-hidden="true" />} onClick={onClose} />
+                    <Key variant="quiet" iconOnly label={tr('Close')} icon={<X size={16} aria-hidden="true" />} disabled={saving} onClick={close} />
                 </header>
 
                 <div className="cs-body">

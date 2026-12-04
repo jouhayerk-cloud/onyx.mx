@@ -147,6 +147,7 @@ export function catalogCard(row: Record<string, unknown>) {
     tag,
     codeSuffix: `${(retail && onyxRound(retail)) || ''}${aq === '-' ? '' : aq}`,
     type: text(entry.type),
+    colorGroup: text(entry.colorGroup),
     fig: {
       typeId: text(fig.typeId),
       motif: text(fig.motif) || null,

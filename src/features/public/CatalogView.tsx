@@ -166,9 +166,9 @@ const TypePage: React.FC<{ data: Catalog; types: [string, CatalogCard[]][]; type
                 </nav>
             </header>
             <main className="cat-page">
-                {groupBy(items, c => (c.color || '').trim().toLowerCase()).map(([key, group]) => (
-                    <section key={key} aria-label={group[0].color || type}>
-                        {group[0].color && <h2>{group[0].color}</h2>}
+                {groupBy(items, c => (c.colorGroup || '').toLowerCase()).map(([color, group]) => (
+                    <section key={color} aria-label={color || type}>
+                        {color && <h2>{color}</h2>}
                         <ul className="cat-rows">{group.map(c => <Row key={c.tag} card={c} />)}</ul>
                     </section>
                 ))}
@@ -250,7 +250,7 @@ export const CatalogView: React.FC<{ id: string }> = ({ id }) => {
             </Screen>
             {tag && (
                 <ChunkBoundary>
-                    <div ref={itemRef} tabIndex={-1} aria-label={tag}>
+                    <div ref={itemRef} role="region" tabIndex={-1} aria-label={tag}>
                         <Suspense fallback={<State over title="Loading item" />}>
                             <TagPublicView key={tag} tagId={tag} onBack={closeItem} sold={card?.sold} />
                         </Suspense>
