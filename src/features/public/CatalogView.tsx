@@ -10,7 +10,7 @@ import { ShapeFigure } from '../entry/hairline/ShapeFigure';
 import type { Motif } from '../entry/hairline/types';
 import { ART_OF_DECOR_LOGO } from '../../lib/artOfDecorLogo';
 import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
-import { bandGradient, cardInvoiceTitle, cardSpecTitle, groupBy, tagParts, thumbSrc } from './catalogModel';
+import { bandGradient, cardInvoiceTitle, cardSpecTitle, groupBy, tagParts, thumbSrc, totalLine } from './catalogModel';
 import './CatalogView.css';
 
 const TagPublicView = React.lazy(() => import('./TagPublicView'));
@@ -36,7 +36,6 @@ async function fetchCatalog(id: string): Promise<Load> {
 
 const typeHref = (type: string) => `#type=${encodeURIComponent(type)}`;
 const tagHref = (tag: string) => `./?tagid=${encodeURIComponent(tag)}`;
-const countLabel = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
 
 // Same drawing as the PDF cover: the figure is classified from the Type id alone.
 const Figure: React.FC<{ fig: CatalogFigure }> = ({ fig }) => {
@@ -102,14 +101,14 @@ const Cover: React.FC<{ data: Catalog; types: [string, CatalogCard[]][] }> = ({ 
                         <a href={typeHref(type)}>
                             <span className="cat-type-fig"><Figure fig={items[0].fig} /></span>
                             <span className="cat-type-name">{type}</span>
-                            <span className="cat-type-count">{countLabel(items.length)}</span>
+                            <span className="cat-type-count">{totalLine(items)}</span>
                         </a>
                     </li>
                 ))}
             </ul>
         </nav>
 
-        <p className="cat-total">{countLabel(data.items.length)}</p>
+        <p className="cat-total">{totalLine(data.items)}</p>
         <div className="cat-cover-band" aria-hidden>
             {data.items.map(c => <span key={c.tag} style={{ backgroundImage: bandGradient(c.shades) }} />)}
         </div>
@@ -170,7 +169,8 @@ const TypePage: React.FC<{ data: Catalog; types: [string, CatalogCard[]][]; type
                     {types.map(([name, list]) => (
                         <a key={name} href={typeHref(name)} aria-current={name === type ? 'page' : undefined}>
                             <span className="cat-rail-fig"><Figure fig={list[0].fig} /></span>
-                            <span>{name} <small>{list.length}</small></span>
+                            <span>{name}</span>
+                            <small>{totalLine(list)}</small>
                         </a>
                     ))}
                 </nav>
