@@ -131,6 +131,7 @@ import { OnyxLogo, OnyxMiniLogo } from '../../components/OnyxLogo';
 import toast from '../onyxIsland/notify/toast';
 import userIcons from '../../components/userIcons';
 import { supabase } from '../../lib/supabase';
+import { syncSelect, SYNC_PAGE_SIZE } from '../../lib/database';
 
 import {
     ArrowUpDown, ArrowUp, ArrowDown, Share2, Copy, ExternalLink, Layout, ShoppingBag,
@@ -1860,9 +1861,9 @@ export function MainHeader() {
                 const fetchAll = async (table: 'inventory' | 'production') => {
                     let all: any[] = [];
                     let page = 0;
-                    const pageSize = 1000;
+                    const pageSize = SYNC_PAGE_SIZE;
                     while (true) {
-                        const { data, error } = await supabase.from(table).select('*').range(page * pageSize, (page + 1) * pageSize - 1);
+                        const { data, error } = await supabase.from(table).select(syncSelect(table)).order('id').range(page * pageSize, (page + 1) * pageSize - 1);
                         if (error || !data || data.length === 0) break;
                         all = [...all, ...data];
                         if (data.length < pageSize) break;

@@ -511,6 +511,16 @@ function storedOf(raw: any, n: any, media: RunMedia[]): RunItem['stored'] {
     const pm = Array.isArray(points) ? points.find((p: any) => p?.type === 'pixel_map' || p?.hex_string) : null;
     if (pm?.hex_string) {
         hexMap = { hexString: String(pm.hex_string), bitmapUrl: urlOrUndef(pm.bitmap_url), cols: Number(pm.cols) || 60, rows: Number(pm.rows) || 60 };
+    } else {
+        // Synced rows carry no spatial_points (INVENTORY_SYNC_COLUMNS): the main-map copy says the item has one,
+        // so the Batch wizard does not queue a regeneration over every saved map.
+        let pmu: any = raw.processed_media_urls ?? n.processedMediaUrls;
+        if (typeof pmu === 'string') { try { pmu = JSON.parse(pmu); } catch { pmu = null; } }
+        const hex = pmu && typeof pmu === 'object' ? pmu._pixel_map_hex : null;
+        if (typeof hex === 'string' && hex) {
+            const [c, r] = String(pmu.dimensions || '').split('x').map(Number);
+            hexMap = { hexString: hex, bitmapUrl: urlOrUndef(pmu._bitmap_url), cols: c || 60, rows: r || 60 };
+        }
     }
     return { photos, hexMap, axoIconUrl: urlOrUndef(raw.axo_icon_url ?? raw.axoIconUrl) };
 }

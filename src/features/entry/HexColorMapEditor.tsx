@@ -15,7 +15,7 @@ import {
 import { clearAxoIconCache } from '../../lib/axoIconCache';
 import { invalidateItemShades } from '../../lib/itemShades';
 import { supabase } from '../../lib/supabase';
-import { getDatabase } from '../../lib/database';
+import { getDatabase, INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 import { uploadCleanedImage } from '../../lib/bgReplace';
 import toast from '../onyxIsland/notify/toast';
 import type { EntryPhoto } from './entryModel';
@@ -606,7 +606,14 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
 
             // Build updated spatial_points preserving any other entries
             let existingSp: any[] = [];
-            const rawSp = row?.spatial_points || row?.spatialPoints;
+            let rawSp = row?.spatial_points || row?.spatialPoints;
+            if (row?.id) {
+                // Merge into the stored entries, never a local copy: synced rows carry no spatial_points.
+                const { data: fresh, error: spErr } = await supabase
+                    .from('inventory').select('spatial_points').eq('id', String(row.id)).single();
+                if (spErr) throw new Error(spErr.message);
+                rawSp = fresh?.spatial_points;
+            }
             if (rawSp) {
                 if (typeof rawSp === 'string') {
                     try { existingSp = JSON.parse(rawSp); } catch {}
@@ -655,7 +662,7 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
 
             // Persist to Supabase & RxDB if this is an existing row in DB
             if (row?.id) {
-                const { data: saved, error } = await supabase
+                const { data: savedRow, error } = await supabase
                     .from('inventory')
                     .update({
                         spatial_points: nextSpatialPoints as any,
@@ -663,10 +670,11 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
                         updated_at: new Date().toISOString(),
                     })
                     .eq('id', String(row.id))
-                    .select('*')
+                    .select(INVENTORY_SYNC_COLUMNS)
                     .single();
 
                 if (error) throw new Error(error.message);
+                const saved: any = savedRow;
 
                 try {
                     const db: any = await getDatabase();

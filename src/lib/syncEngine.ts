@@ -15,50 +15,57 @@ import {
     syncQueueCountAtom,
     lastSyncedAtAtom,
 } from './atoms';
-import { getDatabase } from './database';
+import { getDatabase, syncSelect, SYNC_PAGE_SIZE } from './database';
 import { supabase } from './supabase';
 import toast from '../features/onyxIsland/notify/toast';
 import { tr } from './i18n';
 
-const LAST_SYNC_KEY = 'onyx_last_synced_at';
-// A table pull that takes longer than this is abandoned (request aborted) so sync can never hang.
+export const LAST_SYNC_KEY = 'onyx_last_synced_at';
+// A page that takes longer than this is abandoned (request aborted) so sync can never hang.
 const PULL_TIMEOUT_MS = 30_000;
 
-/** Delta pull: only fetch records updated since last sync. ok=false when the pull failed or timed out. */
-async function deltaPull(table: SyncTable, collection: any, since: string | null): Promise<{ count: number; ok: boolean }> {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), PULL_TIMEOUT_MS);
-    try {
-        let query = supabase.from(table).select('*');
-        if (since) {
-            query = query.gte('updated_at', since);
-        }
-
-        const { data, error } = await query.abortSignal(ctrl.signal);
-        if (error) {
-            console.warn(`[SyncEngine] Delta pull failed for ${table}:`, error.message);
-            return { count: 0, ok: false };
-        }
-        if (!data || data.length === 0) return { count: 0, ok: true };
-
-        // Upsert changed records into local DB
-        for (let i = 0; i < data.length; i += 150) {
-            const chunk = data.slice(i, i + 150).map((d: any) => ({
-                ...d,
-                id: String(d.id),
-            }));
-            try {
-                await collection.bulkUpsert(chunk);
-            } catch (e) {
-                console.warn(`[SyncEngine] Delta upsert chunk error (${table}):`, e);
+/** Delta pull: only fetch records updated since last sync, in pages. ok=false when a page failed or timed out. */
+export async function deltaPull(table: SyncTable, collection: any, since: string | null): Promise<{ count: number; ok: boolean }> {
+    let count = 0;
+    // Ordered by id: rows only ever join the updated_at >= since set mid-pull, so offset pages can repeat a row, never skip one.
+    for (let page = 0; ; page++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), PULL_TIMEOUT_MS);
+        try {
+            let query = supabase.from(table).select(syncSelect(table)).order('id')
+                .range(page * SYNC_PAGE_SIZE, (page + 1) * SYNC_PAGE_SIZE - 1);
+            if (since) {
+                // 5 min back: checkpoints come from this device's clock, updated_at from the server or other devices.
+                query = query.gte('updated_at', new Date(Date.parse(since) - 5 * 60_000).toISOString());
             }
+
+            const { data, error } = await query.abortSignal(ctrl.signal);
+            if (error) {
+                console.warn(`[SyncEngine] Delta pull failed for ${table}:`, error.message);
+                return { count, ok: false };
+            }
+            if (!data || data.length === 0) return { count, ok: true };
+
+            // Upsert changed records into local DB
+            for (let i = 0; i < data.length; i += 150) {
+                const chunk = data.slice(i, i + 150).map((d: any) => ({
+                    ...d,
+                    id: String(d.id),
+                }));
+                try {
+                    await collection.bulkUpsert(chunk);
+                } catch (e) {
+                    console.warn(`[SyncEngine] Delta upsert chunk error (${table}):`, e);
+                }
+            }
+            count += data.length;
+            if (data.length < SYNC_PAGE_SIZE) return { count, ok: true };
+        } catch (err) {
+            console.warn(`[SyncEngine] Delta pull failed for ${table}:`, err);
+            return { count, ok: false };
+        } finally {
+            clearTimeout(timer);
         }
-        return { count: data.length, ok: true };
-    } catch (err) {
-        console.warn(`[SyncEngine] Delta pull failed for ${table}:`, err);
-        return { count: 0, ok: false };
-    } finally {
-        clearTimeout(timer);
     }
 }
 
