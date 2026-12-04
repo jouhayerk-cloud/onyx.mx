@@ -141,8 +141,8 @@ export default defineConfig(({ mode }) => {
                 // 2026-05-02 to 2026-09-30 offline mode never ran.
                 navigateFallback: 'index.html',
                 navigateFallbackAllowlist: [/^(?!\/__).*/],
-                // The Phomemo designer and the public crate manifest are their own pages: never answer them with the app shell.
-                navigateFallbackDenylist: [/\/phomemo-designer\//, /\/crate\.html/],
+                // The Phomemo designer, the public crate manifest and the public catalog are their own pages: never answer them with the app shell.
+                navigateFallbackDenylist: [/\/phomemo-designer\//, /\/crate\.html/, /\/catalog\.html/],
             },
             // Every path here is RELATIVE, and that is the whole point. The site
             // is served from /onyx.mx/, not from the domain root, so a leading
@@ -186,6 +186,18 @@ export default defineConfig(({ mode }) => {
                 categories: ['business', 'productivity', 'utilities'],
             },
         }),
+        {
+            // VitePWA tags every HTML entry. A catalog visitor must not register the app's service worker (it
+            // precaches the whole staff app) nor be offered to install it.
+            name: 'onyx-catalog-no-pwa',
+            enforce: 'post' as const,
+            transformIndexHtml: {
+                order: 'post' as const,
+                handler: (html: string, ctx: { filename: string }) => ctx.filename.endsWith('catalog.html')
+                    ? html.replace(/<link rel="manifest"[^>]*>|<script id="vite-plugin-pwa:[^>]*><\/script>/g, '')
+                    : html,
+            },
+        },
     ].filter(Boolean),
     // ⚠️  SECURITY: loadEnv() above uses an empty prefix, so `env` contains
     // EVERY variable from .env.local — including SUPABASE_SERVICE_ROLE_KEY
@@ -217,6 +229,7 @@ export default defineConfig(({ mode }) => {
           main: fileURLToPath(new URL('./index.html', import.meta.url)),
           viewer: fileURLToPath(new URL('./iFrameViewer.html', import.meta.url)),
           crate: fileURLToPath(new URL('./crate.html', import.meta.url)),
+          catalog: fileURLToPath(new URL('./catalog.html', import.meta.url)),
         },
         output: {
           // Function form: same vendor groups as before, plus Vite's own preload helper in a chunk of its

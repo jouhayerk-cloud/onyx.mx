@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
 import {
     SquareCheckBig,
@@ -11,6 +11,8 @@ import {
     BookOpen,
     Sparkles,
     Pipette,
+    Share2,
+    ClipboardPaste,
 } from 'lucide-react';
 import { ExportWizard } from '../../components/ExportWizard';
 import {
@@ -33,7 +35,11 @@ import {
 } from '../../lib/atoms';
 import { normalizeInventoryData, calculateCodesAndPrices, collectExportImages, getCleanImageUrl } from '../../lib/utils';
 import toast from '../onyxIsland/notify/toast';
-import { tr } from '../../lib/i18n';
+import { tr, trf } from '../../lib/i18n';
+import { selectByTags } from '../../lib/tagSelection';
+
+// Lazy: it pulls in pdfExport (the catalog order and colour bars).
+const CatalogShareModal = lazy(() => import('./CatalogShareModal').then(m => ({ default: m.CatalogShareModal })));
 
 /** Shared Inventory batch-selection Ribbon bar + catalog PDF export wizard. */
 export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ className = '' }) => {
@@ -59,6 +65,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
     const [catalogExportProgress, setCatalogExportProgress] = useState(0);
     const [catalogExportStatus, setCatalogExportStatus] = useState('');
     const [catalogPdfBlobUrl, setCatalogPdfBlobUrl] = useState<string | null>(null);
+    const [isShareOpen, setIsShareOpen] = useState(false);
 
     const hasSelection = selectedIds.length > 0;
     const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
@@ -74,6 +81,16 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
         }
         setSelectedIds(filteredIds);
         toast.success(`Selected ${filteredIds.length} items`);
+    };
+
+    const handlePasteTags = async () => {
+        // Safari or a denied permission: fall back to typing/pasting into a prompt.
+        const text = await navigator.clipboard.readText().catch(() => window.prompt(tr('Paste tags')) ?? '');
+        const { ids, missing } = selectByTags(allInventory, text);
+        if (!ids.length) { toast.error(tr('No tag in that text matches an item')); return; }
+        setSelectedIds(ids);
+        toast.success(trf('{n} items selected', { n: ids.length }));
+        if (missing.length) toast.error(`${trf('{n} not found', { n: missing.length })}: ${missing.slice(0, 8).join(' ')}`);
     };
 
     const handleCopyTags = () => {
@@ -224,6 +241,20 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                         <span>{tr('All')}</span>
                     </button>
 
+                    {/* Staff only: pasting searches all items, past the list's Vendor role filter. */}
+                    {isAdminOrDev && (
+                        <button
+                            type="button"
+                            onClick={handlePasteTags}
+                            className="utb-batch-tile"
+                            aria-label={tr('Paste tags')}
+                            title={tr('Paste tags')}
+                        >
+                            <ClipboardPaste size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('Paste')}</span>
+                        </button>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => { setSelectedIds([]); toast.success(tr('Selection Cleared')); }}
@@ -316,6 +347,19 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                             <BookOpen size={16} strokeWidth={2} aria-hidden="true" />
                             <span>{tr('Catalog')}</span>
                         </button>
+
+                        {isAdminOrDev && (
+                            <button
+                                type="button"
+                                onClick={() => setIsShareOpen(true)}
+                                className="utb-batch-tile"
+                                title={tr('Share catalog')}
+                                aria-label={tr('Share catalog')}
+                            >
+                                <Share2 size={16} strokeWidth={2} aria-hidden="true" />
+                                <span>{tr('Share')}</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* Group 4: Studio / AI */}
@@ -364,6 +408,17 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                     moduleName="Onyx Collection"
                     pdfBlobUrl={catalogPdfBlobUrl}
                 />
+            )}
+
+            {isShareOpen && isAdminOrDev && (
+                <Suspense fallback={null}>
+                    <CatalogShareModal
+                        records={getSelectedItems() as any}
+                        rate={liveEx || fixedEx || 18.0}
+                        workbookPrefix={workbookPrefix || '1'}
+                        onClose={() => setIsShareOpen(false)}
+                    />
+                </Suspense>
             )}
         </>
     );

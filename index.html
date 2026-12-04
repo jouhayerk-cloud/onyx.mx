@@ -4,6 +4,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="referrer" content="no-referrer" />
+  <!-- Public catalog link (?catalog=): go to its own light page before the app loads. -->
+  <script>if (new URLSearchParams(location.search).has('catalog')) { window.stop(); location.replace('catalog.html' + location.search + location.hash); }
+    addEventListener('popstate', () => { if (new URLSearchParams(location.search).has('catalog')) location.reload(); });</script>
   <!-- viewport-fit=cover: the layout extends under the notch and the home
        indicator on iOS, so content scrolls behind the translucent top bar
        instead of stopping at a letterboxed edge. It is what makes the

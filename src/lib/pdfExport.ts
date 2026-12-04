@@ -4693,11 +4693,31 @@ function itemPhotosPerUnit(item: CatalogArtifact): number {
 }
 
 /** Season Catalog grouping: the item's catalog Type, its raw shape (for the hairline figure) and its color name. */
-function seasonKeyOf(item: CatalogArtifact): { type: string; shape: string; color: string } {
+export function seasonKeyOf(item: CatalogArtifact): { type: string; shape: string; color: string } {
     const d = item.data || item;
     const norm = normalizeInventoryData(d);
     const color = String(norm.color || d.color || d.Color || norm.generatedColor || '').trim().toUpperCase();
     return { type: catalogTypeOf(norm, d).type, shape: (norm.shape || d.shape || d.Shape || '').trim(), color };
+}
+
+/**
+ * Catalog order, shared by the PDF export and the live catalog publisher. Every format sorts by vendor, then the tag's
+ * book and item index count (EM826 1, 2, 3...), then type / shape for items that share an index or have no tag.
+ * The Season Catalog then groups by Type and color.
+ */
+export function sortCatalogItems<T extends CatalogArtifact>(items: T[], season: boolean): T[] {
+    const sorted = [...items].sort((a, b) => {
+        const kA = catalogSortKey(a);
+        const kB = catalogSortKey(b);
+        const num = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1);
+        return kA.vendor.localeCompare(kB.vendor) || num(kA.book, kB.book) || num(kA.index, kB.index) || kA.type.localeCompare(kB.type) || kA.sizeRank - kB.sizeRank || kA.shape.localeCompare(kB.shape) || kA.tag.localeCompare(kB.tag);
+    });
+    // Stable sort: Type, then color, keeping the tag order inside each color
+    if (season) sorted.sort((a, b) => {
+        const kA = seasonKeyOf(a), kB = seasonKeyOf(b);
+        return kA.type.toUpperCase().localeCompare(kB.type.toUpperCase()) || kA.color.localeCompare(kB.color);
+    });
+    return sorted;
 }
 
 /** Season Catalog cover: title and subtitle with the brand logos to their right, a hairline figure + item count per Type,
@@ -4802,19 +4822,7 @@ export async function exportCatalogPdf(
     // Control pages (Label Print Studio) never carry a summary
     const includeSummary = config.includeSummary !== false && !config.control;
 
-    // Every catalog format exports sorted by vendor, then the tag's book and item index count (EM826 1, 2, 3...),
-    // then type / shape for items that share an index or have no tag.
-    results = [...results].sort((a, b) => {
-        const kA = catalogSortKey(a);
-        const kB = catalogSortKey(b);
-        const num = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1);
-        return kA.vendor.localeCompare(kB.vendor) || num(kA.book, kB.book) || num(kA.index, kB.index) || kA.type.localeCompare(kB.type) || kA.sizeRank - kB.sizeRank || kA.shape.localeCompare(kB.shape) || kA.tag.localeCompare(kB.tag);
-    });
-    // Stable sort: Type, then color, keeping the tag order inside each color
-    if (isSeason) results.sort((a, b) => {
-        const kA = seasonKeyOf(a), kB = seasonKeyOf(b);
-        return kA.type.toUpperCase().localeCompare(kB.type.toUpperCase()) || kA.color.localeCompare(kB.color);
-    });
+    results = sortCatalogItems(results, isSeason);
 
     // Warm every image before drawing. A grid page only ever draws the first
     // three of an item, so do not pay to decode the rest.
