@@ -1,6 +1,6 @@
 # Live shareable Winter Inventory catalog: research
 
-4 Dec 2026. Branch `research/live-catalog-viewer`, from `origin/main` 5a884dc6. Nothing deployed, no database writes.
+4 Dec 2026. Branch `research/live-catalog-viewer`, on `origin/main` dc663b89 (includes the sync fix e3be8442). Nothing deployed, no database writes.
 
 ## 1. Recommendation
 
@@ -34,10 +34,10 @@ revoke all on public.catalogs from anon;
 ```
 
 - "Season 826" is a selection shortcut at publish time, not a stored filter. Membership is frozen; the data shown is current. "Update catalog" rewrites `items` under the same id, so the link and QR keep working.
-- `inventory` is the only source (the `*_826` tables are retired, `src/lib/database.ts:467`). Production rows are out of scope.
+- `inventory` is the only source (the `*_826` tables are retired, `src/lib/database.ts:494`). Production rows are out of scope.
 - Items without `book_barcode` cannot open a detail page: leave them out at publish and say how many were left out.
 
-The current Inventory "share" link (`?artifact=inventory&ids=`, `UnifiedInventoryView.tsx:1680`) opens inside the signed-in app. It is not a public catalog and can stay as it is.
+The current Inventory "share" link (`?artifact=inventory&ids=`, `UnifiedInventoryView.tsx:1681`) opens inside the signed-in app. It is not a public catalog and can stay as it is.
 
 ## 3. Endpoint
 
@@ -65,7 +65,7 @@ Same public-field rules as the tag record:
 
 ### Reading rows without the hex maps
 
-A 120x120 map is 14,400 cells joined as `#RRGGBB,`: 115,201 characters (measured on a live `?tagid=` response, 119 KB in total). It is stored per angle in `spatial_points` and **also** for the hero in `processed_media_urls._pixel_map_hex` (`src/lib/ai/persist.ts:380`). The catalog needs `processed_media_urls` for the clean-room images, so a plain select pulls it for every row. All 222 v826 items average 111 KB of `processed_media_urls`, 24 MB for the book.
+A 120x120 map is 14,400 cells joined as `#RRGGBB,`: 115,201 characters (measured on a live `?tagid=` response, 119 KB in total). It is stored per angle in `spatial_points` and **also** for the hero in `processed_media_urls._pixel_map_hex` (`src/lib/ai/persist.ts:383`). The catalog needs `processed_media_urls` for the clean-room images, so a plain select pulls it for every row. All 222 v826 items average 111 KB of `processed_media_urls`, 24 MB for the book.
 
 Strip the key inside Postgres with one function, callable by the service role only:
 
@@ -81,7 +81,7 @@ where c.id = p_id and c.revoked_at is null
 order by e.n;
 ```
 
-Why shades are stored at publish time: the public `getItemBandShades` needs the hex map, or a pinned `band_shades`. Computing 500 maps in the function costs about 7 million cells of parsing, too much for an edge function CPU budget. The staff app already holds the maps and uses the PDF code, so bars match the PDF exactly. They are the one thing that can go stale; "Update catalog" refreshes them.
+Why shades are stored at publish time: the public `getItemBandShades` needs the hex map, or a pinned `band_shades`. Computing 500 maps in the function costs about 7 million cells of parsing, too much for an edge function CPU budget. The staff app already holds each item's hero map locally (`processed_media_urls._pixel_map_hex`, plus pinned `_band_shades`) and uses the PDF code, so it needs no extra reads. Synced rows no longer carry `spatial_points` (section 9); the hex map editor writes pins to both places (`HexColorMapEditor.tsx:638,660`). Check before phase 4 whether any older pin exists only in `spatial_points`, and read those rows by id if so. They are the one thing that can go stale; "Update catalog" refreshes them.
 
 Send `Cache-Control: public, max-age=300`.
 
@@ -154,7 +154,7 @@ Effort is focused agent-session time, with owner review between phases.
 
 | Phase | Work | Effort | Done when |
 |---|---|---|---|
-| 0 | Owner answers (section 10); sync no longer pulls hex maps (section 9) | - | |
+| 0 | Owner answers (section 10). The sync fix is already on `main` | - | |
 | 1 | `catalogGrouping.ts` extracted from `pdfExport` with a small check that Types and order are unchanged | 2 h | PDF output identical, typecheck passes |
 | 2 | `catalog.html`, entry, cover and Type page on fixture JSON; shared theme file | 6-8 h | Owner approves the look on iPhone and desktop |
 | 3 | Migration (table, RLS, read function) and `?catalogid=` mode | 3-4 h | Response checked field by field; no hex, no raw URL, no MXN; revoked id gives 404 |
@@ -175,9 +175,14 @@ Total about 20 to 24 hours. Phases 2 and 3 can run in parallel once the response
 
 From about 03:00 to 03:41 UTC on 4 Dec, `?tagid=` lookups hung, REST returned 522 / 546 / 504 and Postgres logged statement timeouts, while the project reported `ACTIVE_HEALTHY`. The owner restarted the project and it answered again at 03:41.
 
-**Likely cause (not proven; I saw no CPU, memory or disk-IO metrics):** full-row inventory reads grew with the 120x120 maps. Both sync paths use `select('*')` on `inventory` (`src/lib/database.ts:432`, `src/lib/syncEngine.ts:32`), so each full sync of each device now moves roughly 100 MB of `spatial_points` and `processed_media_urls`, nearly all of it v826. In the six hours before the restart, most logged statement timeouts were `SELECT inventory.*` requests, the first at 22:31 UTC on 3 Dec.
+**Likely cause (not proven; I saw no CPU, memory or disk-IO metrics):** full-row inventory reads grew with the 120x120 maps. At the time, both sync paths used `select('*')` on `inventory`, so each full sync of each device moved roughly 100 MB of `spatial_points` and `processed_media_urls`, nearly all of it v826. In the six hours before the restart, most logged statement timeouts were `SELECT inventory.*` requests, the first at 22:31 UTC on 3 Dec.
 
-A restart does not remove this. Fix separately, before phase 3: keep hex maps out of list sync (explicit column list, or a separate table loaded per item), and check the item with 4.15 MB of `spatial_points`.
+**Fixed on `main` (e3be8442, by the parent session):** bulk pulls use `INVENTORY_SYNC_COLUMNS` (every column except `spatial_points`) in 100-row keyset pages. I read the diff; I did not measure the new sync size or test it.
+
+Two things that fix leaves, both relevant here:
+
+- `processed_media_urls` is still synced, with the hero map inside: about 24 MB for v826. Moving that copy out later would shrink sync and the catalog read, and the publish step would then read maps by id.
+- The catalog function must use its own explicit read (section 3), never `select('*')`.
 
 ## 10. Decisions for the owner
 
