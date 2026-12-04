@@ -59,8 +59,8 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
     // 2. Table Lamp
     {
         typeId: 'table-lamp',
-        noun: 'Table Lamp',
-        nounPlural: 'Table Lamps',
+        noun: 'Table Luminary',
+        nounPlural: 'Table Luminaries',
         descriptionNoun: 'Luminary',
         lit: true,
         shopifyType: 'Home Decor > Table Lamps',
@@ -108,8 +108,8 @@ export const TYPE_PROMPT_SPECS: readonly TypePromptSpec[] = [
     // 3. Floor Lamp
     {
         typeId: 'floor-lamp',
-        noun: 'Floor Lamp',
-        nounPlural: 'Floor Lamps',
+        noun: 'Floor Luminary',
+        nounPlural: 'Floor Luminaries',
         descriptionNoun: 'Luminary',
         lit: true,
         shopifyType: 'Home Decor > Floor Lamps',

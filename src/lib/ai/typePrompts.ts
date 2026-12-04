@@ -275,7 +275,8 @@ export function typeGuidance826For(item: any): string {
     // An exact-only match sent mirrors, panels, rocks and small items to the lamps spec.
     const famSpec = FAMILY_826_SPECS.find(f => familyKey === f.family || familyKey.startsWith(`${f.family}-`)) || FAMILY_826_SPECS[0];
     const typeNoun = famSpec.family === 'lamps'
-        ? `"${entry?.labelEN ?? 'Floor Lamp'}" (a Tower Lamp is a Floor Lamp; never call a floor or tower piece a Table Lamp)`
+        // Owner rule (3 Dec 2026): AI titles say Luminary; labelEN keeps "Lamp" for the deterministic invoice title.
+        ? `"${(entry?.labelEN ?? 'Floor Lamp').replace(/\bLamp\b/, 'Luminary')}" (a Tower piece is a Floor Luminary; never call a floor or tower piece a Table Luminary; never write the word lamp)`
         : `"${entry?.labelEN ?? (rawType || 'the recorded Type')}" -- this piece is NOT a lamp, tower or luminary unless its Type says so`;
 
     const invoiceTitle = buildInvoiceTitle826(item);
