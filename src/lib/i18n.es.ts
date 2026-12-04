@@ -4110,7 +4110,7 @@ export const esCatalog: Record<string, string> = {
   '7 dense flat canoe strips combining 3 angles, stone band & scan.': '7 tiras compactas de canoa con 3 ángulos, banda de color y escaneo.',
   'Hairline axo summary + PNG cutouts manifest. Zero financial data.': 'Resumen axo hairline + manifiesto con recortes PNG. Sin datos financieros.',
   // Share catalog
-  'Share catalog': 'Compartir catálogo',
+  'Live Catalog': 'Catálogo en vivo',
   'Paste tags': 'Pegar etiquetas',
   'Paste': 'Pegar',
   'No tag in that text matches an item': 'Ninguna etiqueta del texto coincide con un artículo',

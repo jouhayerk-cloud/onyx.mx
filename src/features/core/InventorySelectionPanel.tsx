@@ -11,7 +11,7 @@ import {
     BookOpen,
     Sparkles,
     Pipette,
-    Share2,
+    Radio,
     ClipboardPaste,
 } from 'lucide-react';
 import { ExportWizard } from '../../components/ExportWizard';
@@ -272,6 +272,25 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
 
                 {/* Command Groups */}
                 <div className="utb-batch-actions">
+                    {/* Live Catalog from the selection; the sheet also lists and revokes published ones. */}
+                    {isAdminOrDev && (
+                        <>
+                            <div className="utb-batch-group">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsShareOpen(true)}
+                                    className="utb-batch-tile utb-batch-tile--primary"
+                                    title={tr('Live Catalog')}
+                                    aria-label={tr('Live Catalog')}
+                                >
+                                    <Radio size={16} strokeWidth={2.1} aria-hidden="true" />
+                                    <span>{tr('Live')}</span>
+                                </button>
+                            </div>
+                            <span className="utb-batch-sep" aria-hidden="true" />
+                        </>
+                    )}
+
                     {/* Group 2: Operations */}
                     <div className="utb-batch-group" role="group" aria-label={tr('Operations')}>
                         <button
@@ -348,18 +367,6 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                             <span>{tr('Catalog')}</span>
                         </button>
 
-                        {isAdminOrDev && (
-                            <button
-                                type="button"
-                                onClick={() => setIsShareOpen(true)}
-                                className="utb-batch-tile"
-                                title={tr('Share catalog')}
-                                aria-label={tr('Share catalog')}
-                            >
-                                <Share2 size={16} strokeWidth={2} aria-hidden="true" />
-                                <span>{tr('Share')}</span>
-                            </button>
-                        )}
                     </div>
 
                     {/* Group 4: Studio / AI */}
