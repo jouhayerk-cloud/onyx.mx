@@ -3,7 +3,7 @@ import { DEFAULT_EXCHANGE_RATE } from './consts';
 import { calculateCodesAndPrices, toTitleCase, getCleanImageUrl, collectExportImages, collectAllImages, isGoogleHostedUrl, cmToImperial, formatWeightImperialOnly, normalizeInventoryData, extractFileId, fetchImageBatch, extractItemHexString, extractRawItemHexString, trimTransparentCanvas, getProductCategoryAndType, normalizeBrandTerms, isVideoFile, isVideoMime } from './utils';
 import QRCode from 'qrcode';
 import { getVendorColor } from './excelStyles';
-import { unitPhotoIndex, photosPerUnit } from './unitPhoto';
+import { unitPhotoIndex, photosPerUnit, unitPhotoGroups } from './unitPhoto';
 import JsBarcode from 'jsbarcode';
 import { generateAxonometricDataUrl, resolveItemColor, normalizeHexMapTexture, parseHexMapString, extractItemHexMapString } from './axonometric';
 import { itemBandShades, isCanoeItem } from './canonicalColors';
@@ -58,11 +58,11 @@ function tagPageUrl(tagId: string): string {
  * small-size scans need. margin 4 is the quiet zone the QR spec asks for.
  *
  * Pure black on white for readability (vendor colour was removed, 2026-12-02).
- * A bare tag id is turned into the public tag-page link, so every PDF QR opens the
- * item viewer instead of showing plain text.
+ * Encodes `data` as given: labels and catalogs carry the bare tag id; only the Season Catalog
+ * passes the public tag-page link (tagPageUrl), 2026-12-03.
  */
 export async function tagQrDataUrl(data: string, _vendorArgb?: string): Promise<string> {
-    const qr = QRCode.create(/^https?:\/\//i.test(data) ? data : tagPageUrl(data), { errorCorrectionLevel: 'M' });
+    const qr = QRCode.create(data, { errorCorrectionLevel: 'M' });
     const n = qr.modules.size;
     const margin = 4;
     const px = 12; // pixels per module, keeps edges sharp in print
@@ -693,7 +693,6 @@ function drawHeaderCompact(doc: any, item: CatalogArtifact, M: number, PW: numbe
 
 import { ART_OF_DECOR_LOGO } from './artOfDecorLogo';
 import { RARE_EARTH_LOGO } from './rareEarthLogo';
-import { ONYX_MX_LOGO } from './onyxLogo';
 import { buildTypeFigure } from '../features/entry/hairline/typeFigures';
 import { buildMotifFigure } from '../features/entry/hairline/figures/motifFigures';
 import { buildFamilyFigure } from '../features/entry/hairline/figures/familyFigures';
@@ -816,8 +815,9 @@ export function getHairlineIconDataUrl(
     return dataUrl;
 }
 
-function renderStyledMarketingHtml(doc: any, html: string, x: number, y: number, width: number, maxH: number) {
-    if (!html) return;
+/** Returns the y the text stopped at (y when there is no text). */
+function renderStyledMarketingHtml(doc: any, html: string, x: number, y: number, width: number, maxH: number): number {
+    if (!html) return y;
     let currentY = y;
     const endYLimit = y + maxH;
 
@@ -911,6 +911,7 @@ function renderStyledMarketingHtml(doc: any, html: string, x: number, y: number,
         }
         currentY += 3.5;
     }
+    return currentY;
 }
 
 interface LogoData {
@@ -1344,6 +1345,7 @@ export function generateNormalizedHexSquareDataUrl(
             if (!dimMatch && rawHexList.length > 0) {
                 const len = rawHexList.length;
                 if (len === 3600) { sCols = 60; sRows = 60; }
+                else if (len === 14400) { sCols = 120; sRows = 120; }
                 else if (len === 400) { sCols = 20; sRows = 20; }
                 else if (len === 100) { sCols = 10; sRows = 10; }
                 else if (len === 64) { sCols = 8; sRows = 8; }
@@ -1358,19 +1360,16 @@ export function generateNormalizedHexSquareDataUrl(
 
         const targetGridSize = 24;
         let normalizedColors: string[] = [];
-        const bowl = /\b(bowls?|canoes?|canoas?|cuencos?|taz[oó]n(?:es)?|plat[oó]n(?:es)?|vessels?|batea)\b/i.test(
-            `${norm?.shape || itemData?.shape || ''} ${norm?.shortDescription || itemData?.short_description || ''} ${norm?.generatedType || itemData?.generated_type || ''}`
-        );
 
         if (rawHexList.length > 0) {
-            normalizedColors = normalizeHexMapTexture(rawHexList, sCols, sRows, targetGridSize, targetGridSize, bowl);
+            normalizedColors = normalizeHexMapTexture(rawHexList, sCols, sRows, targetGridSize, targetGridSize);
         }
 
         if (!normalizedColors || normalizedColors.length === 0) {
             const extColors = getItemExtractedColors(norm, itemData);
             const hexes = extColors.map(c => `rgb(${c.rgb.join(',')})`);
             const baseHexes = hexes.length > 0 ? hexes : ['#e2d7c5', '#c8b69b', '#9b8064', '#5a4634'];
-            normalizedColors = normalizeHexMapTexture(baseHexes, 4, 4, targetGridSize, targetGridSize, bowl);
+            normalizedColors = normalizeHexMapTexture(baseHexes, 4, 4, targetGridSize, targetGridSize);
         }
 
         if (!normalizedColors || normalizedColors.length === 0) return null;
@@ -1912,6 +1911,64 @@ export function buildDeterministicTitle(norm: any, itemDataObj: any, includeImpe
     return mainTitleStr;
 }
 
+/**
+ * A multi-quantity canoe / lamp's photos as captioned cells: canoes one unit per row (top, side, side), lamps on/off pairs,
+ * tower lamps up to 3 units a row so the tall photos stay large. Photos past the last unit follow uncaptioned.
+ */
+/** Units of a multi-quantity canoe / lamp shown per catalog page (2026-12-03): a qty-6 canoe takes 3 pages. */
+const UNITS_PER_PAGE = 2;
+
+/** This page's slice of the item's unit photo groups (page is 0-based); null when the item is not grouped. */
+function pageUnitGroups(item: CatalogArtifact, page: number): { groups: string[][]; rest: string[]; firstUnit: number } | null {
+    const norm = normalizeInventoryData(item.data || item);
+    const all = unitPhotoGroups(getItemImages(item).filter(u => !isHexMapUrl(u)), parseInt(String(norm.quantity), 10) || 1, itemPhotosPerUnit(item));
+    if (!all) return null;
+    const pages = Math.ceil(all.groups.length / UNITS_PER_PAGE);
+    const p = Math.min(Math.max(0, page), pages - 1);
+    const groups = all.groups.slice(p * UNITS_PER_PAGE, (p + 1) * UNITS_PER_PAGE);
+    return { groups, rest: p === pages - 1 ? all.rest : [], firstUnit: p * UNITS_PER_PAGE + 1 };
+}
+
+/** How many catalog pages an item takes: one per UNITS_PER_PAGE units when grouped, else one. */
+function itemCatalogPages(item: CatalogArtifact): number {
+    const norm = normalizeInventoryData(item.data || item);
+    const all = unitPhotoGroups(getItemImages(item).filter(u => !isHexMapUrl(u)), parseInt(String(norm.quantity), 10) || 1, itemPhotosPerUnit(item));
+    return all ? Math.ceil(all.groups.length / UNITS_PER_PAGE) : 1;
+}
+
+/** The header cutouts for a unit page: one per unit on it. Null when the item is not grouped. */
+function pageUnitCutouts(item: CatalogArtifact, page: number): string[] | null {
+    const g = pageUnitGroups(item, page);
+    if (!g) return null;
+    const n = parseInt(String(normalizeInventoryData(item.data || item).quantity), 10) || 1;
+    return g.groups.flatMap((_, i) => getItemCutoutPngs(item, { k: g.firstUnit + i, n }).slice(0, 1));
+}
+
+async function drawUnitPhotoGrid(doc: any, unitGroups: { groups: string[][]; rest: string[]; firstUnit?: number }, perUnit: number, tower: boolean, x: number, y: number, w: number, h: number) {
+    const capOf = (j: number) => perUnit === 3 ? (j === 0 ? 'TOP' : 'SIDE') : (j === 0 ? 'LIGHTS ON' : 'LIGHTS OFF');
+    const first = unitGroups.firstUnit ?? 1;
+    const cells = unitGroups.groups.flatMap((g, u) => g.map((url, j) => ({ url, cap: `UNIT ${first + u} · ${capOf(j)}` })))
+        .concat(unitGroups.rest.map(url => ({ url, cap: '' })));
+    const cols = perUnit === 3 ? 3 : Math.min(cells.length, tower ? 6 : 4);
+    const rows = Math.ceil(cells.length / cols);
+    const gap = 3, capH = 5;
+    const cellW = (w - (cols - 1) * gap) / cols;
+    const cellH = h / rows;
+    for (let i = 0; i < cells.length; i++) {
+        const gx = x + (i % cols) * (cellW + gap);
+        const gy = y + Math.floor(i / cols) * cellH;
+        const data = await loadImgData(cells[i].url, 800, false, '#FFFFFF', 4);
+        if (data) drawContain(doc, data, gx, gy, cellW, cellH - capH - 1, 1.0);
+        if (cells[i].cap) {
+            doc.setFontSize(6.5);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(100, 116, 139);
+            doc.text(cells[i].cap, gx + cellW / 2, gy + cellH - 2, { align: 'center' });
+        }
+    }
+    return rows;
+}
+
 async function drawCatalogHubPagePortrait(
     doc: any, 
     item: CatalogArtifact, 
@@ -1919,7 +1976,10 @@ async function drawCatalogHubPagePortrait(
     PW: number, 
     PH: number, 
     pageInfo?: { current: number; total: number },
-    imageIndex: number = 0
+    imageIndex: number = 0,
+    linkQr = false,
+    /** Which UNITS_PER_PAGE slice of a multi-quantity canoe / lamp this page shows (0-based). */
+    unitPage = 0
 ) {
     const norm = normalizeInventoryData(item.data || item); 
     const codes: Partial<CatalogArtifact['codes']> = item.codes || {};
@@ -1961,12 +2021,16 @@ async function drawCatalogHubPagePortrait(
 
     // Resolve cutout PNG(s) to place to the left of the title (multi-cutout if qty matches & lights on)
     const topY = M;
-    const cutoutUrls = getItemCutoutPngs(item);
+    const cutoutUrls = pageUnitCutouts(item, unitPage) ?? getItemCutoutPngs(item);
     interface LoadedCutout { dataUrl: string; w: number; h: number; }
     const loadedCutouts: LoadedCutout[] = [];
-    const maxCutoutH = 30;
-    const maxEachCutoutW = cutoutUrls.length > 1 ? 26 : 36;
-    const cutoutGap = 2.5;
+    // Cutouts get their own row left of the codes block (48 mm), the title then runs full width below
+    const maxCutoutH = 24;
+    const cutoutGap = 3;
+    // Color bubbles sit right of the cutouts in the same row (about 34 mm with their names)
+    const headerColors = getItemExtractedColors(norm, itemDataObj);
+    const cutoutRowW = PW - 2 * M - 48 - 4 - (headerColors.length ? 34 : 0);
+    const maxEachCutoutW = Math.min(48, (cutoutRowW - (cutoutUrls.length - 1) * cutoutGap) / Math.max(1, cutoutUrls.length));
 
     for (const cUrl of cutoutUrls) {
         try {
@@ -2007,7 +2071,7 @@ async function drawCatalogHubPagePortrait(
 
     let qrDataUrl = '';
     try {
-        qrDataUrl = await tagQrDataUrl(tagPageUrl(barcode), getVendorColor(barcode));
+        qrDataUrl = await tagQrDataUrl(linkQr ? tagPageUrl(barcode) : barcode.replace(/\s+/g, ''), getVendorColor(barcode));
     } catch (e) {}
 
     let barDataUrl = '';
@@ -2029,67 +2093,95 @@ async function drawCatalogHubPagePortrait(
     const tagTextY = topY + barH + 3.2;
     drawFormattedTagCode(doc, codes, blockX, tagTextY, 9, false, itemDataObj, totalCodesW);
 
-    const titleGap = totalCutoutsW > 0 ? 3.5 : 0;
-    const titleX = M + totalCutoutsW + titleGap;
-    const titleW = blockX - titleX - 4.0;
+    // Row 1: cutouts (left) beside the codes block; the title starts below that row. No cutouts: title beside the codes.
+    const hasCutouts = loadedCutouts.length > 0 && totalCutoutsW > 0;
+    const cutoutRowH = Math.max(maxCutoutActualH, tagTextY + 2.0 - topY);
+    if (hasCutouts) {
+        let currCutX = M;
+        for (const c of loadedCutouts) {
+            doc.addImage(c.dataUrl, 'PNG', currCutX, topY + (cutoutRowH - c.h) / 2, c.w, c.h);
+            currCutX += c.w + cutoutGap;
+        }
+        if (headerColors.length) {
+            const nb = Math.min(4, headerColors.length);
+            drawVerticalColorBubbles(doc, headerColors, M + totalCutoutsW + 5, topY + Math.max(0, (cutoutRowH - nb * 3.6) / 2), 4);
+        }
+    }
+    const titleTop = hasCutouts ? topY + cutoutRowH + 4 : topY;
+    const titleX = M;
+    const titleW = hasCutouts ? fullW : blockX - titleX - 4.0;
 
     // 2. Main Title, Shopify Subtitle, and Classification
     const shopifySubTitle = getShopifyTitleSubtitle(norm, itemDataObj, mainTitleStr);
 
+    // Line steps sized to the fonts (12.5-13 pt is ~4.6 mm tall): the old 4.3 mm steps made lines collide
     doc.setFontSize(12.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
     const splitTitle = doc.splitTextToSize(mainTitleStr, titleW);
-    doc.text(splitTitle, titleX, topY + 4.5);
+    doc.text(splitTitle, titleX, titleTop + 4.5, { lineHeightFactor: 1.2 });
 
-    let currTitleY = topY + 4.5 + (splitTitle.length > 1 ? (splitTitle.length - 1) * 4.3 : 0);
+    let currTitleY = titleTop + 4.5 + (splitTitle.length - 1) * 12.5 * 0.3528 * 1.2;
 
     // Shopify Title as Subtitle directly under deterministic title
     if (shopifySubTitle) {
-        currTitleY += 4.3;
+        currTitleY += 5.2;
         doc.setFontSize(9.5);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(51, 65, 85);
         const splitShopify = doc.splitTextToSize(shopifySubTitle, titleW);
-        doc.text(splitShopify, titleX, currTitleY);
-        currTitleY += (splitShopify.length > 1 ? (splitShopify.length - 1) * 3.8 : 0);
+        doc.text(splitShopify, titleX, currTitleY, { lineHeightFactor: 1.2 });
+        currTitleY += (splitShopify.length - 1) * 9.5 * 0.3528 * 1.2;
     }
 
-    // Classification line
+    // Classification line (wrapped: it used to run off the page edge)
     if (classificationStr) {
-        currTitleY += 4.2;
+        currTitleY += 4.6;
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(100, 116, 139);
-        doc.text(classificationStr, titleX, currTitleY);
+        const splitClass = doc.splitTextToSize(classificationStr, titleW);
+        doc.text(splitClass, titleX, currTitleY, { lineHeightFactor: 1.2 });
+        currTitleY += (splitClass.length - 1) * 8 * 0.3528 * 1.2;
+    }
+
+    // Book 826 character_ai: the item's saved visual fingerprint (2 to 5 words, e.g. "honey bands, milky top")
+    const characterAi = String(norm.character_ai || itemDataObj.character_ai || '').trim();
+    if (characterAi) {
+        currTitleY += 4.8;
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'italic');
+        doc.setTextColor(51, 65, 85);
+        const splitChar = doc.splitTextToSize(characterAi.charAt(0).toUpperCase() + characterAi.slice(1), titleW);
+        doc.text(splitChar, titleX, currTitleY, { lineHeightFactor: 1.2 });
+        currTitleY += (splitChar.length - 1) * 9 * 0.3528 * 1.2;
     }
 
     // Color glass bubble indicators stacked vertically under the classification subtitle
-    const extractedColors = getItemExtractedColors(norm, itemDataObj);
+    // Without cutouts the bubbles stay under the titles
     let afterBubblesY = currTitleY + 2.0;
-    if (extractedColors.length > 0) {
-        afterBubblesY = drawVerticalColorBubbles(doc, extractedColors, titleX, currTitleY + 2.0, 4);
+    if (headerColors.length > 0 && !hasCutouts) {
+        afterBubblesY = drawVerticalColorBubbles(doc, headerColors, titleX, currTitleY + 2.0, 4);
     }
 
     let subY = afterBubblesY + 1.5;
 
-    // Draw cutout PNG(s) to the left of the title block
-    if (loadedCutouts.length > 0) {
-        const titleBlockTotalH = Math.max(maxCutoutActualH, subY - topY);
-        let currCutX = M;
-        for (const c of loadedCutouts) {
-            const pngY = topY + Math.max(0, (titleBlockTotalH - c.h) / 2);
-            doc.addImage(c.dataUrl, 'PNG', currCutX, pngY, c.w, c.h);
-            currCutX += c.w + cutoutGap;
-        }
-    }
-
-    const headerBottomY = Math.max(topY + maxCutoutActualH, subY, tagTextY + 2.0);
+    // Body text full width under the titles (2026-12-03), capped so the photos keep the page
+    const bodyHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
+    // The item's stone color bar, full width, separates the titles from the body
+    const bandY = Math.max(subY, tagTextY + 2.0) + 1.5;
+    drawStoneBand(doc, norm, itemDataObj, M, bandY, fullW, 2.4, 'horizontal');
+    const titlesEndY = bandY + 2.4;
+    const bodyEndY = bodyHtml ? renderStyledMarketingHtml(doc, bodyHtml, M, titlesEndY + 5, fullW, PW > PH ? 18 : 26) : 0;
+    const headerBottomY = Math.max(titlesEndY, bodyEndY - 2);
 
     // 4. Content Zone
     const contentY = headerBottomY + 3.5;
-    const contentH = PH - 58 - contentY;
+    const contentH = PH - 78 - contentY; // axo top at PH - 74, sizes panel ends PH - 19, footer rule PH - 16
     const imgs = getItemImages(item).filter(u => !isHexMapUrl(u));
+    // Multi-quantity canoes (3 photos a unit) and lamps (on / off a unit) show every unit's group on this one page
+    const perUnit = itemPhotosPerUnit(item);
+    const unitGroups = pageUnitGroups(item, unitPage);
 
     const shopifyOrInvoiceTitle = normalizeBrandTerms(
         itemDataObj.shopifyTitle || 
@@ -2114,55 +2206,50 @@ async function drawCatalogHubPagePortrait(
             }
         } catch (e) {}
 
-        const descY = contentY + contentH * 0.55;
-        const descH = contentH * 0.45;
-        const marketingHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
-        renderStyledMarketingHtml(doc, marketingHtml, M, descY, fullW, descH);
     } else if (imgs.length === 1) {
-        const imgBoxH = contentH * 0.58;
+        const imgBoxH = contentH;
         const currentImgUrl = imgs[0];
         const imgData = await loadImgData(currentImgUrl, 800, false, '#FFFFFF', 6);
         if (imgData) {
             drawContain(doc, imgData, M, contentY, fullW, imgBoxH, 1.0);
         }
-        const descY = contentY + imgBoxH + 4;
-        const descH = contentH - imgBoxH - 4;
-        const marketingHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
-        renderStyledMarketingHtml(doc, marketingHtml, M, descY, fullW, descH);
+    } else if (unitGroups) {
+        await drawUnitPhotoGrid(doc, unitGroups, perUnit, isTowerLamp(norm, itemDataObj, cleanType), M, contentY, fullW, contentH);
     } else {
         // Multiple clean room images: FIRST IMAGE LARGER, SECONDARY IMAGES & PNGS SMALLER GRID
-        const heroH = contentH * 0.44;
+        const heroH = contentH * 0.62;
         const heroImgData = await loadImgData(imgs[0], 800, false, '#FFFFFF', 6);
         if (heroImgData) {
             drawContain(doc, heroImgData, M, contentY, fullW, heroH, 1.0);
         }
 
         const secY = contentY + heroH + 2.5;
-        const secH = contentH * 0.22;
-        const secImgs = imgs.slice(1, 5);
+        const secH = contentH * 0.34;
+        // Up to 8 secondary photos, 4 a row (a single lamp can carry several)
+        const secImgs = imgs.slice(1, 9);
         const gap = 3;
-        const colW = (fullW - (secImgs.length - 1) * gap) / secImgs.length;
+        const secCols = Math.min(secImgs.length, 4);
+        const secRows = Math.ceil(secImgs.length / 4);
+        const colW = (fullW - (secCols - 1) * gap) / secCols;
+        const rowH = (secH - (secRows - 1) * gap) / secRows;
 
         for (let idx = 0; idx < secImgs.length; idx++) {
             const secData = await loadImgData(secImgs[idx], 800, false, '#FFFFFF', 4);
-            const gx = M + idx * (colW + gap);
+            const gx = M + (idx % 4) * (colW + gap);
+            const gy = secY + Math.floor(idx / 4) * (rowH + gap);
             if (secData) {
-                drawContain(doc, secData, gx, secY, colW, secH, 0.96);
+                drawContain(doc, secData, gx, gy, colW, rowH, 0.96);
                 doc.setDrawColor(241, 245, 249);
                 doc.setLineWidth(0.2);
-                doc.roundedRect(gx, secY, colW, secH, 1, 1, 'S');
+                doc.roundedRect(gx, gy, colW, rowH, 1, 1, 'S');
             }
         }
 
-        const descY = secY + secH + 4;
-        const descH = contentH - (descY - contentY);
-        const marketingHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
-        renderStyledMarketingHtml(doc, marketingHtml, M, descY, fullW, descH);
     }
 
     // 5. Advanced Axonometric icon & Horizontal Dimensions Panel at bottom
     const iconSize = 44;
-    const bottomY = PH - 48;
+    const bottomY = PH - 68;
     const axoX = M + (fullW - iconSize) / 2;
     
     try {
@@ -2310,7 +2397,11 @@ async function drawCatalogHubPageLandscapeGrid(
     M: number, 
     PW: number, 
     PH: number, 
-    pageInfo?: { current: number; total: number }
+    pageInfo?: { current: number; total: number },
+    /** Season Catalog: the QR opens the public tag page; everywhere else it carries the bare tag id. */
+    linkQr = false,
+    /** Which UNITS_PER_PAGE slice of a multi-quantity canoe / lamp this page shows (0-based). */
+    unitPage = 0
 ) {
     const norm = normalizeInventoryData(item.data || item); 
     const codes: Partial<CatalogArtifact['codes']> = item.codes || {};
@@ -2352,12 +2443,16 @@ async function drawCatalogHubPageLandscapeGrid(
 
     // Resolve cutout PNG(s) to place to the left of the title (multi-cutout if qty matches & lights on)
     const topY = M;
-    const cutoutUrls = getItemCutoutPngs(item);
+    const cutoutUrls = pageUnitCutouts(item, unitPage) ?? getItemCutoutPngs(item);
     interface LoadedCutout { dataUrl: string; w: number; h: number; }
     const loadedCutouts: LoadedCutout[] = [];
-    const maxCutoutH = 30;
-    const maxEachCutoutW = cutoutUrls.length > 1 ? 26 : 36;
-    const cutoutGap = 2.5;
+    // Cutouts get their own row left of the codes block (48 mm), the title then runs full width below
+    const maxCutoutH = 24;
+    const cutoutGap = 3;
+    // Color bubbles sit right of the cutouts in the same row (about 34 mm with their names)
+    const headerColors = getItemExtractedColors(norm, itemDataObj);
+    const cutoutRowW = PW - 2 * M - 48 - 4 - (headerColors.length ? 34 : 0);
+    const maxEachCutoutW = Math.min(48, (cutoutRowW - (cutoutUrls.length - 1) * cutoutGap) / Math.max(1, cutoutUrls.length));
 
     for (const cUrl of cutoutUrls) {
         try {
@@ -2398,7 +2493,7 @@ async function drawCatalogHubPageLandscapeGrid(
 
     let qrDataUrl = '';
     try {
-        qrDataUrl = await tagQrDataUrl(tagPageUrl(barcode), getVendorColor(barcode));
+        qrDataUrl = await tagQrDataUrl(linkQr ? tagPageUrl(barcode) : barcode.replace(/\s+/g, ''), getVendorColor(barcode));
     } catch (e) {}
 
     let barDataUrl = '';
@@ -2420,62 +2515,87 @@ async function drawCatalogHubPageLandscapeGrid(
     const tagTextY = topY + barH + 3.2;
     drawFormattedTagCode(doc, codes, blockX, tagTextY, 9, false, itemDataObj, totalCodesW);
 
-    const titleGap = totalCutoutsW > 0 ? 3.5 : 0;
-    const titleX = M + totalCutoutsW + titleGap;
-    const titleW = blockX - titleX - 4.0;
+    // Row 1: cutouts (left) beside the codes block; the title starts below that row. No cutouts: title beside the codes.
+    const hasCutouts = loadedCutouts.length > 0 && totalCutoutsW > 0;
+    const cutoutRowH = Math.max(maxCutoutActualH, tagTextY + 2.0 - topY);
+    if (hasCutouts) {
+        let currCutX = M;
+        for (const c of loadedCutouts) {
+            doc.addImage(c.dataUrl, 'PNG', currCutX, topY + (cutoutRowH - c.h) / 2, c.w, c.h);
+            currCutX += c.w + cutoutGap;
+        }
+        if (headerColors.length) {
+            const nb = Math.min(4, headerColors.length);
+            drawVerticalColorBubbles(doc, headerColors, M + totalCutoutsW + 5, topY + Math.max(0, (cutoutRowH - nb * 3.6) / 2), 4);
+        }
+    }
+    const titleTop = hasCutouts ? topY + cutoutRowH + 4 : topY;
+    const titleX = M;
+    const titleW = hasCutouts ? fullW : blockX - titleX - 4.0;
 
     // 2. Main Title, Shopify Subtitle, and Classification
     const shopifySubTitle = getShopifyTitleSubtitle(norm, itemDataObj, mainTitleStr);
 
+    // Line steps sized to the fonts (12.5-13 pt is ~4.6 mm tall): the old 4.3 mm steps made lines collide
     doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
     const splitTitle = doc.splitTextToSize(mainTitleStr, titleW);
-    doc.text(splitTitle, titleX, topY + 4.5);
+    doc.text(splitTitle, titleX, titleTop + 4.5, { lineHeightFactor: 1.2 });
 
-    let currTitleY = topY + 4.5 + (splitTitle.length > 1 ? (splitTitle.length - 1) * 4.3 : 0);
+    let currTitleY = titleTop + 4.5 + (splitTitle.length - 1) * 13 * 0.3528 * 1.2;
 
     // Shopify Title as Subtitle directly under deterministic title
     if (shopifySubTitle) {
-        currTitleY += 4.3;
+        currTitleY += 5.2;
         doc.setFontSize(9.5);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(51, 65, 85);
         const splitShopify = doc.splitTextToSize(shopifySubTitle, titleW);
-        doc.text(splitShopify, titleX, currTitleY);
-        currTitleY += (splitShopify.length > 1 ? (splitShopify.length - 1) * 3.8 : 0);
+        doc.text(splitShopify, titleX, currTitleY, { lineHeightFactor: 1.2 });
+        currTitleY += (splitShopify.length - 1) * 9.5 * 0.3528 * 1.2;
     }
 
-    // Classification line
+    // Classification line (wrapped: it used to run off the page edge)
     if (classificationStr) {
-        currTitleY += 4.2;
+        currTitleY += 4.6;
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(100, 116, 139);
-        doc.text(classificationStr, titleX, currTitleY);
+        const splitClass = doc.splitTextToSize(classificationStr, titleW);
+        doc.text(splitClass, titleX, currTitleY, { lineHeightFactor: 1.2 });
+        currTitleY += (splitClass.length - 1) * 8 * 0.3528 * 1.2;
+    }
+
+    // Book 826 character_ai: the item's saved visual fingerprint (2 to 5 words, e.g. "honey bands, milky top")
+    const characterAi = String(norm.character_ai || itemDataObj.character_ai || '').trim();
+    if (characterAi) {
+        currTitleY += 4.8;
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'italic');
+        doc.setTextColor(51, 65, 85);
+        const splitChar = doc.splitTextToSize(characterAi.charAt(0).toUpperCase() + characterAi.slice(1), titleW);
+        doc.text(splitChar, titleX, currTitleY, { lineHeightFactor: 1.2 });
+        currTitleY += (splitChar.length - 1) * 9 * 0.3528 * 1.2;
     }
 
     // Color glass bubble indicators stacked vertically under the classification subtitle
-    const extractedColors = getItemExtractedColors(norm, itemDataObj);
+    // Without cutouts the bubbles stay under the titles
     let afterBubblesY = currTitleY + 2.0;
-    if (extractedColors.length > 0) {
-        afterBubblesY = drawVerticalColorBubbles(doc, extractedColors, titleX, currTitleY + 2.0, 4);
+    if (headerColors.length > 0 && !hasCutouts) {
+        afterBubblesY = drawVerticalColorBubbles(doc, headerColors, titleX, currTitleY + 2.0, 4);
     }
 
     let subY = afterBubblesY + 1.5;
 
-    // Draw cutout PNG(s) to the left of the title block
-    if (loadedCutouts.length > 0) {
-        const titleBlockTotalH = Math.max(maxCutoutActualH, subY - topY);
-        let currCutX = M;
-        for (const c of loadedCutouts) {
-            const pngY = topY + Math.max(0, (titleBlockTotalH - c.h) / 2);
-            doc.addImage(c.dataUrl, 'PNG', currCutX, pngY, c.w, c.h);
-            currCutX += c.w + cutoutGap;
-        }
-    }
-
-    const headerBottomY = Math.max(topY + maxCutoutActualH, subY, tagTextY + 2.0);
+    // Body text full width under the titles (2026-12-03), capped so the photos keep the page
+    const bodyHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
+    // The item's stone color bar, full width, separates the titles from the body
+    const bandY = Math.max(subY, tagTextY + 2.0) + 1.5;
+    drawStoneBand(doc, norm, itemDataObj, M, bandY, fullW, 2.4, 'horizontal');
+    const titlesEndY = bandY + 2.4;
+    const bodyEndY = bodyHtml ? renderStyledMarketingHtml(doc, bodyHtml, M, titlesEndY + 5, fullW, PW > PH ? 18 : 26) : 0;
+    const headerBottomY = Math.max(titlesEndY, bodyEndY - 2);
 
     // 4. Content Area: Dynamic Image Grid
     // Rules:
@@ -2483,15 +2603,36 @@ async function drawCatalogHubPageLandscapeGrid(
     // - Tower lamps with two portrait images as main image: third size gallery hidden, two portrait images shown larger side-by-side (full contentH), Axo falls to medium size panel under description.
     // - Multi-image items: 3-tier dynamic grid with bottom carousel.
     const contentY = headerBottomY + 3.5;
-    const contentH = PH - 14 - contentY;
+    const contentH = PH - 19 - contentY; // stop above the footer rule at PH - 16
     const imgs = getItemImages(item).filter(u => !isHexMapUrl(u));
     const isTower = isTowerLamp(norm, itemDataObj, cleanType);
+    const perUnit = itemPhotosPerUnit(item);
+    const unitGroups = pageUnitGroups(item, unitPage);
 
     const isSingleImg = imgs.length <= 1;
     const isTowerTwoImg = isTower && (imgs.length === 2 || imgs.length === 3);
     const hideBottomCarousel = isSingleImg || isTowerTwoImg;
 
-    if (hideBottomCarousel) {
+    if (unitGroups) {
+        // =========================================================================
+        // CASE U: Multi-quantity canoe / lamp: every unit's photo group left, description + axo + sizes right
+        // =========================================================================
+        const rightW = 70;
+        const gridW = fullW - rightW - 6;
+        const rightX = M + gridW + 6;
+        await drawUnitPhotoGrid(doc, unitGroups, perUnit, isTower, M, contentY, gridW, contentH);
+
+        const midY = contentY;
+        const midH = contentH;
+        let axoDataUrl: string | null = null;
+        try { axoDataUrl = await getAdvancedAxoDataUrl(norm, itemDataObj); } catch (e) {}
+        const axoH = midH * 0.55;
+        if (axoDataUrl) drawAxoContain(doc, axoDataUrl, rightX, midY, rightW, axoH, 0.94);
+        doc.setDrawColor(241, 245, 249);
+        doc.setLineWidth(0.2);
+        doc.roundedRect(rightX, midY, rightW, axoH, 1, 1, 'S');
+        drawVerticalImperialSizesCard(doc, norm, rightX, midY + axoH + 3, rightW, midH - axoH - 3);
+    } else if (hideBottomCarousel) {
         // =========================================================================
         // CASE A: Single Image or Tower Lamp 2-Portrait Main Images (No Bottom Carousel)
         // =========================================================================
@@ -2533,15 +2674,9 @@ async function drawCatalogHubPageLandscapeGrid(
             } catch (e) {}
         }
 
-        // RIGHT SECTION: Compact Description + Axo & Vertical Imperial Sizes in Medium Space
-        const descMaxH = Math.min(32, contentH * 0.26);
-        const marketingHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
-        if (marketingHtml) {
-            renderStyledMarketingHtml(doc, marketingHtml, rightX, contentY + 1, rightW, descMaxH);
-        }
-
-        const midY = contentY + 1 + descMaxH + 4;
-        const midH = contentH - descMaxH - 6;
+        // RIGHT SECTION: Axo & Vertical Imperial Sizes (body text now runs under the titles)
+        const midY = contentY;
+        const midH = contentH;
 
         let axoDataUrl: string | null = null;
         try {
@@ -2646,16 +2781,9 @@ async function drawCatalogHubPageLandscapeGrid(
             }
         }
 
-        // UPPER RIGHT: Compact Description + Larger Medium Images
-        let rY = contentY + 1;
-        const descMaxH = Math.min(24, upperH * 0.22);
-        const marketingHtml = normalizeBrandTerms(item.data?.marketing_description || item.data?.generatedDescription || item.data?.generated_description || '');
-        if (marketingHtml) {
-            renderStyledMarketingHtml(doc, marketingHtml, rightX, rY, rightW, descMaxH);
-        }
-
-        const midY = rY + descMaxH + 2.5;
-        const midH = upperH - descMaxH - 3.5;
+        // UPPER RIGHT: Larger Medium Images (body text now runs under the titles)
+        const midY = contentY;
+        const midH = upperH;
 
         if (mediumImgs.length === 2) {
             const medGap = 3.5;
@@ -2752,8 +2880,9 @@ export function endImageSession() {
 function catalogWantedImages(
     results: CatalogArtifact[],
     exportType: string,
-    method: 'grid' | 'single' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon',
+    method: 'grid' | 'single' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'season',
 ): string[] {
+    if (method === 'season') return results.flatMap(r => getItemImages(r));
     if (method === 'compact' || method === 'compactGrid' || method === 'largeColor' || method === 'ribbonCanoe' || method === 'letterCanoe' || method === 'flatRibbon') return [];
     return results.flatMap(r => {
         const list = getItemImages(r);
@@ -3589,7 +3718,7 @@ function compactTitleChunks(norm: any, itemDataObj: any, unit?: { k: number; n: 
  * The item's stone shades as equal swatches: its own hex map when it has one, else the canonical palette
  * (unboosted). A hairline keeps white stones visible on white paper.
  */
-export function drawStoneBand(doc: any, norm: any, itemDataObj: any, x: number, y: number, w: number, h: number, dir: 'horizontal' | 'vertical') {
+export function getItemBandShades(norm: any, itemDataObj: any): string[] {
     const bandItem = {
         ...norm,
         ...itemDataObj,
@@ -3601,7 +3730,11 @@ export function drawStoneBand(doc: any, norm: any, itemDataObj: any, x: number, 
     };
     // Canoes take the raw hex map: the bowl lift on read is what washed their bars out (2026-11-25).
     const hexOf = isCanoeItem(bandItem) ? extractRawItemHexString : extractItemHexString;
-    const shades = itemBandShades(parseHexMapString(hexOf(itemDataObj) || hexOf(norm)), bandItem);
+    return itemBandShades(parseHexMapString(hexOf(itemDataObj) || hexOf(norm)), bandItem);
+}
+
+export function drawStoneBand(doc: any, norm: any, itemDataObj: any, x: number, y: number, w: number, h: number, dir: 'horizontal' | 'vertical') {
+    const shades = getItemBandShades(norm, itemDataObj);
     const step = (dir === 'horizontal' ? w : h) / shades.length;
     shades.forEach((hex, k) => {
         const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -4479,9 +4612,101 @@ function catalogSortKey(item: CatalogArtifact): { vendor: string; book: number; 
     return { vendor, book, index, type: t.type.toUpperCase(), sizeRank: t.sizeRank, shape, tag };
 }
 
+/** Photos stored per unit: canoes 3, lamps 2 (on / off), else 1. Same kind text as getItemCutoutPngs. */
+function itemPhotosPerUnit(item: CatalogArtifact): number {
+    const it: any = item.data || item;
+    const norm = normalizeInventoryData(it);
+    const kind = `${norm.shape || it.Shape || ''} ${norm.shortDescription || ''} ${norm.generatedType || norm.canonicalType || norm.type || it.Type || ''}`.toLowerCase();
+    const desc = (norm.description || norm.title || it.Title || '').toLowerCase();
+    return photosPerUnit(kind, /lamp|lantern|pendant|light|sconce/.test(kind) || desc.includes('lamp'));
+}
+
+/** Season Catalog grouping: the item's catalog Type, its raw shape (for the hairline figure) and its color name. */
+function seasonKeyOf(item: CatalogArtifact): { type: string; shape: string; color: string } {
+    const d = item.data || item;
+    const norm = normalizeInventoryData(d);
+    const color = String(norm.color || d.color || d.Color || norm.generatedColor || '').trim().toUpperCase();
+    return { type: catalogTypeOf(norm, d).type, shape: (norm.shape || d.shape || d.Shape || '').trim(), color };
+}
+
+/** Season Catalog cover: title and subtitle with the brand logos to their right, a hairline figure + item count per Type,
+ * and a full-width band over the bottom 20% made of every item's stone bar as a horizontal stripe (its shades left to right),
+ * stacked top to bottom in catalog order. */
+function drawSeasonCover(doc: any, results: CatalogArtifact[], PW: number, PH: number, title: string, subtitle: string, logos: (LogoData | null)[] = []) {
+    const M = PW > PH ? 50 : 18;
+    const bandY = PH * 0.8, bandH = PH - bandY;
+    const seg = bandH / Math.max(1, results.length);
+    results.forEach((it, k) => {
+        const d = it.data || it;
+        const shades = getItemBandShades(normalizeInventoryData(d), d);
+        const list = shades.length ? shades : ['#CCCCCC'];
+        const step = PW / list.length;
+        list.forEach((hex, s) => {
+            const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+            const n = m ? parseInt(m[1], 16) : 0xcccccc;
+            doc.setFillColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
+            doc.rect(s * step, bandY + k * seg, step + 0.05, seg + 0.05, 'F');
+        });
+    });
+
+    // Brand logos, right-aligned on the title line (Rare Earth Gallery, then Art of Decor)
+    const logoH = 6.5, logoGap = 7, logoMidY = 28;
+    let lx = PW - M;
+    for (const logo of [...logos].reverse()) {
+        if (!logo) continue;
+        const w = logoH * logo.aspectRatio;
+        lx -= w;
+        doc.addImage(logo.dataUrl, 'PNG', lx, logoMidY - logoH / 2, w, logoH);
+        lx -= logoGap;
+    }
+
+    const x0 = M;
+    const W = PW - 2 * M;
+    const titleW = Math.max(60, lx - x0 - 4);
+    let y = 33;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(32);
+    doc.setTextColor(15, 23, 42);
+    for (const line of doc.splitTextToSize(title || 'Season Catalog', titleW)) { doc.text(line, x0, y); y += 12; }
+    if (subtitle) {
+        y += 2;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(22);
+        for (const line of doc.splitTextToSize(subtitle, titleW)) { doc.text(line, x0, y); y += 9; }
+    }
+
+    // One cell per Type, in catalog order: its hairline figure, then how many items it has
+    const types = new Map<string, { shape: string; count: number }>();
+    for (const it of results) {
+        const k = seasonKeyOf(it);
+        const t = types.get(k.type);
+        if (t) t.count++; else types.set(k.type, { shape: k.shape, count: 1 });
+    }
+    const n = types.size;
+    if (!n) return;
+    const cols = PW > PH ? Math.min(n, 6) : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+    const rows = Math.ceil(n / cols);
+    const top = y + 10, areaH = bandY - 10 - top;
+    const cellW = W / cols;
+    const cellH = Math.min(cellW, areaH / rows);
+    const icon = Math.min(cellW, cellH) * 0.42;
+    const gridTop = top + (areaH - cellH * rows) / 2;
+    [...types].forEach(([type, { shape, count }], i) => {
+        const cx = x0 + (i % cols) * cellW + cellW / 2;
+        const cy = gridTop + Math.floor(i / cols) * cellH;
+        const canonId = canonicalType(type, shape).id || type.toLowerCase().replace(/\s+/g, '-');
+        const png = getHairlineIconDataUrl(canonId, null, '#1E293B');
+        if (png) doc.addImage(png, 'PNG', cx - icon / 2, cy, icon, icon);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(11);
+        doc.setTextColor(30, 41, 59);
+        doc.text(String(count), cx, cy + icon + 8, { align: 'center' });
+    });
+}
+
 export async function exportCatalogPdf(
     results: CatalogArtifact[], 
-    config: { title: string; method: 'grid' | 'single' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon'; logo?: string; exportType?: 'regular' | 'catalog'; includeSummary?: boolean; control?: boolean },
+    config: { title: string; method: 'grid' | 'single' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'season'; subtitle?: string; logo?: string; exportType?: 'regular' | 'catalog'; includeSummary?: boolean; control?: boolean },
     onProgress?: (p: number, s: string) => void,
     output: 'download' | 'blob' = 'download',
     onStats?: (stats: CatalogExportStats) => void,
@@ -4493,7 +4718,9 @@ export async function exportCatalogPdf(
         getSnapshot: () => results
     }, async () => {
     onProgress?.(5, 'Preparing Catalog...');
-    const exportType = config.exportType || 'regular';
+    // Season Catalog: landscape catalog page per item, sorted Type > color, a cover and a summary per Type
+    const isSeason = config.method === 'season';
+    const exportType = isSeason ? 'catalog' : (config.exportType || 'regular');
     // Control pages (Label Print Studio) never carry a summary
     const includeSummary = config.includeSummary !== false && !config.control;
 
@@ -4504,6 +4731,11 @@ export async function exportCatalogPdf(
         const kB = catalogSortKey(b);
         const num = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1);
         return kA.vendor.localeCompare(kB.vendor) || num(kA.book, kB.book) || num(kA.index, kB.index) || kA.type.localeCompare(kB.type) || kA.sizeRank - kB.sizeRank || kA.shape.localeCompare(kB.shape) || kA.tag.localeCompare(kB.tag);
+    });
+    // Stable sort: Type, then color, keeping the tag order inside each color
+    if (isSeason) results.sort((a, b) => {
+        const kA = seasonKeyOf(a), kB = seasonKeyOf(b);
+        return kA.type.toUpperCase().localeCompare(kB.type.toUpperCase()) || kA.color.localeCompare(kB.color);
     });
 
     // Warm every image before drawing. A grid page only ever draws the first
@@ -4557,16 +4789,16 @@ export async function exportCatalogPdf(
     const isCompactGrid = config.method === 'compactGrid';
     const isFlatRibbon = config.method === 'flatRibbon'; // Ribbon Labels size (7 per portrait A4), canoe layout
     const isCompactMode = config.method === 'compact' || isCompactGrid || isLargeColor || isLetter || isFlatRibbon;
-    const isLandscape = config.method === 'grid' || isCompactGrid || isRibbonCanoe;
+    const isLandscape = config.method === 'grid' || isCompactGrid || isRibbonCanoe || isSeason;
     const PW = isLetter ? (isLandscape ? 279.4 : 215.9) : isLandscape ? 297 : 210;
     const PH = isLetter ? (isLandscape ? 215.9 : 279.4) : isLandscape ? 210 : 297;
     const M = 12;
     const doc = new jsPDF({ orientation: isLandscape ? 'landscape' : 'portrait', unit: 'mm', format: isLetter ? 'letter' : 'a4' });
 
-    let [artOfDecorLogo, rareEarthLogo, onyxLogo] = await Promise.all([
+    // No Onyx-mx logo in exported PDFs (2026-12-03): the footer carries Rare Earth Gallery and Art of Decor only
+    let [artOfDecorLogo, rareEarthLogo] = await Promise.all([
         loadLogoData(ART_OF_DECOR_LOGO),
-        loadLogoData(RARE_EARTH_LOGO),
-        loadLogoData(ONYX_MX_LOGO)
+        loadLogoData(RARE_EARTH_LOGO)
     ]);
     let logoData = artOfDecorLogo;
     
@@ -4582,16 +4814,7 @@ export async function exportCatalogPdf(
                 doc.setLineWidth(0.2);
                 doc.line(M, PH - 16, PW - M, PH - 16);
 
-                const onyxTargetH = 9.5;
-                const onyxW = onyxLogo ? Math.min(26, onyxTargetH * onyxLogo.aspectRatio) : 12;
-                const onyxH = onyxLogo ? onyxW / onyxLogo.aspectRatio : onyxTargetH;
-                const yOnyx = PH - 8.5 - onyxH / 2;
-
-                if (onyxLogo) {
-                    doc.addImage(onyxLogo.dataUrl, 'PNG', M, yOnyx, onyxW, onyxH);
-                }
-
-                const mimTextX = M + (onyxLogo ? onyxW + 4 : 0);
+                const mimTextX = M;
                 doc.setFontSize(8);
                 doc.setFont('helvetica', 'bold');
                 doc.setTextColor(30, 41, 59);
@@ -4635,17 +4858,7 @@ export async function exportCatalogPdf(
             doc.setLineWidth(0.2);
             doc.line(M, PH - 16, PW - M, PH - 16);
 
-            // Left side: Big Clean Onyx Logo on left edge + MADE IN MEXICO & Page Number
-            const onyxTargetH = 9.5;
-            const onyxW = onyxLogo ? Math.min(26, onyxTargetH * onyxLogo.aspectRatio) : 12;
-            const onyxH = onyxLogo ? onyxW / onyxLogo.aspectRatio : onyxTargetH;
-            const yOnyx = PH - 8.5 - onyxH / 2;
-
-            if (onyxLogo) {
-                doc.addImage(onyxLogo.dataUrl, 'PNG', M, yOnyx, onyxW, onyxH);
-            }
-
-            const mimTextX = M + (onyxLogo ? onyxW + 4 : 0);
+            const mimTextX = M;
             doc.setFontSize(8);
             doc.setFont('helvetica', 'bold');
             doc.setTextColor(30, 41, 59);
@@ -4718,7 +4931,7 @@ export async function exportCatalogPdf(
             addPage();
             onProgress?.(Math.round(10 + ((page + 1) / totalPages) * 85), `Rendering compact page ${page + 1}/${totalPages}...`);
             await yieldToUi();
-            if (isCompactGrid || isLargeColor || isLetterCanoe) await drawCatalogCompactGridPage(doc, labels, page * itemsPerPage, M, PW, PH, { rareEarth: rareEarthLogo, artOfDecor: artOfDecorLogo, onyx: onyxLogo },
+            if (isCompactGrid || isLargeColor || isLetterCanoe) await drawCatalogCompactGridPage(doc, labels, page * itemsPerPage, M, PW, PH, { rareEarth: rareEarthLogo, artOfDecor: artOfDecorLogo, onyx: null },
                 isLetterCanoe ? { cols: 1, rows: 2, large: true, canoe: true } : isLargeColor ? { cols: 2, rows: 2, large: true } : undefined);
             else if (config.control && nextPrep) {
                 const rows = await nextPrep;
@@ -4731,7 +4944,33 @@ export async function exportCatalogPdf(
         }
     };
 
-    if (exportType === 'catalog') {
+    if (isSeason) {
+        // Cover: no footer, nothing but the titles, the Type figures and the stone strip
+        isFirstPage = false;
+        globalPageNum++;
+        drawSeasonCover(doc, results, PW, PH, config.title, config.subtitle || '', [rareEarthLogo, artOfDecorLogo]);
+        const byType = new Map<string, CatalogArtifact[]>();
+        for (const it of results) {
+            const t = seasonKeyOf(it).type;
+            byType.set(t, [...(byType.get(t) || []), it]);
+        }
+        const summaryTitle = [config.title, config.subtitle].filter(Boolean).join(' · ');
+        for (const [type, list] of byType) {
+            if (includeSummary) {
+                onProgress?.(Math.round(5 + (processedCount / totalItems) * 85), `Summary ${type}...`);
+                await drawCatalogSummaryPages(doc, list, M, PW, PH, addPage, true, summaryTitle, type);
+            }
+            for (const item of list) {
+                processedCount++;
+                onProgress?.(Math.round(5 + (processedCount / totalItems) * 85), `Processing Item ${processedCount}/${totalItems}...`);
+                await yieldToUi();
+                for (let pg = 0; pg < itemCatalogPages(item); pg++) {
+                    addPage();
+                    await drawCatalogHubPageLandscapeGrid(doc, item, M, PW, PH, { current: processedCount, total: totalItems }, true, pg);
+                }
+            }
+        }
+    } else if (exportType === 'catalog') {
         if (isCompactMode) {
             // Compact: a summary per vendor (no general one), then that vendor's pages.
             await renderCompactRuns(includeSummary);
@@ -4744,25 +4983,21 @@ export async function exportCatalogPdf(
             }
             for (let i = 0; i < results.length; i++) {
                 const item = results[i];
-                const imgs = getItemImages(item);
                 processedCount++;
                 onProgress?.(Math.round(5 + (processedCount / totalItems) * 85), `Processing Item ${processedCount}/${totalItems}...`);
                 await yieldToUi();
 
                 if (isLandscape) {
                     // HORIZONTAL PAGE: MULTIPLE CLEAN ROOM IMAGES PER PAGE
-                    addPage();
-                    await drawCatalogHubPageLandscapeGrid(doc, item, M, PW, PH, { current: i + 1, total: totalItems });
-                } else {
-                    // VERTICAL PAGE: ONE SINGLE CLEAN ROOM IMAGE PER SHEET
-                    if (imgs.length <= 1) {
+                    for (let pg = 0; pg < itemCatalogPages(item); pg++) {
                         addPage();
-                        await drawCatalogHubPagePortrait(doc, item, M, PW, PH, { current: i + 1, total: totalItems }, 0);
-                    } else {
-                        for (let j = 0; j < imgs.length; j++) {
-                            addPage();
-                            await drawCatalogHubPagePortrait(doc, item, M, PW, PH, { current: i + 1, total: totalItems }, j);
-                        }
+                        await drawCatalogHubPageLandscapeGrid(doc, item, M, PW, PH, { current: i + 1, total: totalItems }, false, pg);
+                    }
+                } else {
+                    // VERTICAL PAGE: one page per item (multi-quantity canoes / lamps: one per 2 units) with its own photos
+                    for (let pg = 0; pg < itemCatalogPages(item); pg++) {
+                        addPage();
+                        await drawCatalogHubPagePortrait(doc, item, M, PW, PH, { current: i + 1, total: totalItems }, 0, false, pg);
                     }
                 }
             }

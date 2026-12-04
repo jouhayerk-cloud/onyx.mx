@@ -9,7 +9,6 @@ import { supabase } from './supabase';
 import heic2any from 'heic2any';
 import { findContourPixels, simplifyContourPoints, trimRectPixels } from './workers/imagePixels';
 import { runPixelOp, canvasToDataUrl } from './workers/imageWorkerClient';
-import { enhanceHexMapStringForItem } from './canonicalColors';
 export { reconstructRgbPixelMap, type RgbPixel, type ReconstructedPixelMap } from './colorExtractor';
 
 export function resolveUserRole(email: string): UserRole {
@@ -2047,9 +2046,9 @@ export {
     type CrateEraFilter,
 } from './crateNaming';
 
+/** The item's hex map as stored: no bowl boost on read (Ramses, 3 Dec 2026). */
 export function extractItemHexString(itemData: any): string | undefined {
-    const raw = extractRawItemHexString(itemData);
-    return enhanceHexMapStringForItem(raw, itemData);
+    return extractRawItemHexString(itemData);
 }
 
 export function extractRawItemHexString(itemData: any): string | undefined {

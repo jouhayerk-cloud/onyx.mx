@@ -680,38 +680,6 @@ export function boostBowlHexColor(hex: string, isBowl = true): string {
     return fromHsl(h, sBoost, lBoost);
 }
 
-/** Enhances a comma/JSON hex-map string (preserving any "COLSxROWS:" prefix) ONLY when the item is a bowl (no hue shift). */
-export function enhanceHexMapStringForItem(hexMapString: string | undefined, item?: any): string | undefined {
-    if (!hexMapString || typeof hexMapString !== 'string') return hexMapString;
-    const bowl = isBowlItem(item);
-    if (!bowl) return hexMapString;
-    let prefix = '';
-    let body = hexMapString.trim();
-    const dimMatch = body.match(/^(\d+x\d+:)(['"\[#\s\S]+)$/);
-    if (dimMatch) {
-        prefix = dimMatch[1];
-        body = dimMatch[2];
-    }
-    const transformHex = (raw: string): string => {
-        const out = raw.startsWith('#') ? raw : `#${raw}`;
-        return boostBowlHexColor(out, true);
-    };
-    if (body.startsWith('[') && body.endsWith(']')) {
-        try {
-            const arr = JSON.parse(body);
-            if (Array.isArray(arr)) {
-                return prefix + JSON.stringify(arr.map((c: any) => typeof c === 'string' && /^#?[0-9a-f]{6}$/i.test(c.trim()) ? transformHex(c.trim()) : c));
-            }
-        } catch {}
-    }
-    const parts = body.split(',');
-    if (parts.length < 2) return hexMapString;
-    return prefix + parts.map(p => {
-        const t = p.trim();
-        return /^#?[0-9a-f]{6}$/i.test(t) ? transformHex(t) : p;
-    }).join(',');
-}
-
 /** A gentle lift for displayed and exported colour bars: single bowl interior lift for bowls, standard gentle liftBandColor for all other items. */
 export function liftBandColorForItem(hex: string, isBowl = false): string {
     return isBowl ? boostBowlHexColor(hex, true) : liftBandColor(hex);

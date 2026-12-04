@@ -579,14 +579,14 @@ export async function exportCrateCatalogPdf(
         const { x0, y0, w: W, h: H } = area;
         const yEnd = y0 + H;
 
-        // Brand logo (respect optional branding choice, default OnyxLogo.png)
+        // Brand logo (respect optional branding choice, default the all-brands REG logo; no Onyx-mx logo in PDFs, 2026-12-03)
         const base = (import.meta as any).env?.BASE_URL || '/';
         const logoFile =
             options.branding === 'ArtOfDecor'
                 ? 'ArtOfDecorLogo.png'
                 : options.branding === 'RareEarth'
                 ? 'REG_Logo.png'
-                : 'OnyxLogo.png';
+                : 'REG_Logo.png';
         const logoData = await loadLogoData(`${base}${logoFile}`).catch(() => null);
 
         // Prefetch primary cutout (or fallback clean photo) for all items concurrently

@@ -20,3 +20,22 @@ export function photosPerUnit(kind: string, isLamp: boolean): number {
 console.assert(unitPhotoIndex(1, 2, 4, 2) === 0 && unitPhotoIndex(2, 2, 4, 2) === 2 && unitPhotoIndex(2, 2, 3, 2) === 2 && unitPhotoIndex(3, 3, 6, 2) === 4 && unitPhotoIndex(2, 2, 4, 1) === 1 && unitPhotoIndex(1, 1, 1, 2) === 0
     && unitPhotoIndex(1, 7, 21, 3) === 0 && unitPhotoIndex(2, 7, 21, 3) === 3 && unitPhotoIndex(7, 7, 21, 3) === 18 && unitPhotoIndex(3, 3, 6, 3) === 2
     && photosPerUnit('Large Canoe', false) === 3 && photosPerUnit('Table Lamp', true) === 2, 'unitPhotoIndex');
+
+/**
+ * A multi-quantity item's photos split per unit: groups[k-1] is unit k's group (canoe [top, side, side], lamp [on, off]);
+ * rest is any photo past the last full unit. Null when the item is not grouped (qty 1, one photo per unit, or under 2 photos).
+ */
+export function unitPhotoGroups(photos: string[], qty: number, perUnit: number): { groups: string[][]; rest: string[] } | null {
+    if (qty < 2 || perUnit < 2 || photos.length < 2) return null;
+    const groups: string[][] = [];
+    for (let k = 0; k < qty && k * perUnit < photos.length; k++) groups.push(photos.slice(k * perUnit, (k + 1) * perUnit));
+    return { groups, rest: photos.slice(qty * perUnit) };
+}
+
+{
+    const p = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+    const canoe = unitPhotoGroups(p(9), 3, 3), lamp = unitPhotoGroups(p(5), 2, 2), short = unitPhotoGroups(p(6), 3, 3);
+    console.assert(canoe?.groups.length === 3 && canoe.groups[2].join() === 'p6,p7,p8' && canoe.rest.length === 0
+        && lamp?.groups[1].join() === 'p2,p3' && lamp.rest.join() === 'p4'
+        && short?.groups.length === 2 && unitPhotoGroups(p(4), 1, 2) === null && unitPhotoGroups(p(4), 3, 1) === null, 'unitPhotoGroups');
+}

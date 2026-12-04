@@ -1,37 +1,30 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { usePinchZoomRegion } from '../../lib/usePinchZoomRegion';
-import { getProductCategoryAndType, getCleanImageUrl } from '../../lib/utils';
+import { getProductCategoryAndType, normalizeInventoryData, onyxRound } from '../../lib/utils';
 import { vendors } from '../../lib/consts';
 import { fetchPublicArtifactRecord, PublicArtifactRecord } from '../../lib/artifactUtils';
 import {
     getAdvancedAxoDataUrl,
     getItemExtractedColors,
-    generateNormalizedHexSquareDataUrl,
-    getItemImages,
+    getItemBandShades,
     ExtractedColorInfo
 } from '../../lib/pdfExport';
 import { ART_OF_DECOR_LOGO } from '../../lib/artOfDecorLogo';
 import { RARE_EARTH_LOGO } from '../../lib/rareEarthLogo';
 import {
-    Maximize2,
     ChevronLeft,
-    Share2,
-    Check,
+    ChevronRight,
     Copy,
+    Check,
     Package,
-    ShieldCheck,
     X,
     Lock,
-    QrCode,
-    Sparkles,
-    Eye
+    Sun,
+    Moon,
+    Gem,
+    ZoomIn,
+    ZoomOut
 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
-import JsBarcode from 'jsbarcode';
-import { OnyxLogo } from '../../components/OnyxLogo';
 import { tr } from '../../lib/i18n';
-import { useAtomValue } from 'jotai/react';
-import { userAtom } from '../../lib/atoms';
 import '../logistics/TagView.css';
 import './TagPublicView.css';
 
@@ -76,69 +69,284 @@ const toImpStr = (val: any, type: 'in' | 'lbs' = 'in'): string => {
     return '—';
 };
 
-// ── Fullscreen Interactive Asset Inspector ───────────────────────────────────
-const FullscreenInspector: React.FC<{
+// ── Theme (Onyx.mx Edge switcher: Light · Talan · Fluorite) ──────────────────
+type TagTheme = 'light' | 'dark' | 'dim';
+const THEMES: { id: TagTheme; label: string; Icon: typeof Sun }[] = [
+    { id: 'light', label: 'Light', Icon: Sun },
+    { id: 'dark', label: 'Talan', Icon: Moon },
+    { id: 'dim', label: 'Fluorite', Icon: Gem },
+];
+const THEME_KEY = 'onyx.tagview.theme';
+const initialTheme = (): TagTheme => {
+    try {
+        const saved = localStorage.getItem(THEME_KEY);
+        if (saved === 'light' || saved === 'dark' || saved === 'dim') return saved;
+    } catch (e) { /* private mode: fall through */ }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
+// Collapsed to the active theme's icon; opens on mouse hover, tap or keyboard focus, closes after a choice.
+const ThemeSwitcher: React.FC<{ value: TagTheme; onChange: (t: TagTheme) => void }> = ({ value, onChange }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLFieldSetElement | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+        document.addEventListener('pointerdown', onDown);
+        return () => document.removeEventListener('pointerdown', onDown);
+    }, [open]);
+
+    return (
+        <fieldset
+            ref={ref}
+            className={`tv-switcher ${open ? 'is-open' : ''}`}
+            data-active={THEMES.findIndex(t => t.id === value)}
+            onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true); }}
+            onPointerLeave={e => { if (e.pointerType === 'mouse') setOpen(false); }}
+            onFocus={() => setOpen(true)}
+            onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
+        >
+            <legend className="tv-sr">{tr('Theme')}</legend>
+            {THEMES.map(({ id, label, Icon }) => (
+                <label
+                    key={id}
+                    className={`tv-switcher-opt ${value === id ? 'is-active' : ''}`}
+                    title={label}
+                    onClick={e => {
+                        if (!open) { e.preventDefault(); setOpen(true); }
+                        else if (id === value) setOpen(false);
+                    }}
+                >
+                    <input
+                        className="tv-sr"
+                        type="radio"
+                        name="tv-theme"
+                        value={id}
+                        checked={value === id}
+                        onChange={() => { onChange(id); setOpen(false); }}
+                    />
+                    <Icon size={17} strokeWidth={2} aria-hidden />
+                    <span className="tv-sr">{label}</span>
+                </label>
+            ))}
+        </fieldset>
+    );
+};
+
+// ── Fullscreen zoomable gallery ──────────────────────────────────────────────
+const MAX_ZOOM = 6;
+const clampZoom = (s: number) => Math.min(MAX_ZOOM, Math.max(1, s));
+
+const GalleryLightbox: React.FC<{
     title: string;
-    activeSrc: string;
+    images: string[];
+    index: number;
+    onIndex: (i: number) => void;
     onClose: () => void;
-}> = ({ title, activeSrc, onClose }) => {
-    usePinchZoomRegion();
+}> = ({ title, images, index, onIndex, onClose }) => {
+    const [view, setView] = useState({ s: 1, x: 0, y: 0 });
+    const stageRef = useRef<HTMLDivElement | null>(null);
+    const closeRef = useRef<HTMLButtonElement | null>(null);
+    const pointers = useRef(new Map<number, { x: number; y: number }>());
+    const gesture = useRef<{ startX: number; startY: number; dist: number; view: typeof view; lastTap: number }>({
+        startX: 0, startY: 0, dist: 0, view: { s: 1, x: 0, y: 0 }, lastTap: 0
+    });
+    const n = images.length;
+    const go = useCallback((d: number) => onIndex((index + d + n) % n), [index, n, onIndex]);
+
+    useEffect(() => { setView({ s: 1, x: 0, y: 0 }); }, [index]);
+    useEffect(() => { closeRef.current?.focus(); }, []);
+
+    // Zoom about a point given in stage coordinates relative to its centre.
+    const zoomAt = useCallback((nextS: number, px: number, py: number) => {
+        setView(v => {
+            const s = clampZoom(nextS);
+            if (s === 1) return { s: 1, x: 0, y: 0 };
+            const k = s / v.s;
+            return { s, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+        });
+    }, []);
+
+    const toStage = (clientX: number, clientY: number) => {
+        const r = stageRef.current!.getBoundingClientRect();
+        return { px: clientX - r.left - r.width / 2, py: clientY - r.top - r.height / 2 };
+    };
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') onClose();
+            else if (e.key === 'ArrowRight') go(1);
+            else if (e.key === 'ArrowLeft') go(-1);
+            else if (e.key === '+' || e.key === '=') zoomAt(view.s * 1.5, 0, 0);
+            else if (e.key === '-') zoomAt(view.s / 1.5, 0, 0);
+            else if (e.key === '0') setView({ s: 1, x: 0, y: 0 });
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
+    }, [onClose, go, zoomAt, view.s]);
+
+    // Non-passive wheel listener so the page behind never scrolls.
+    useEffect(() => {
+        const el = stageRef.current;
+        if (!el) return;
+        const onWheel = (e: WheelEvent) => {
+            e.preventDefault();
+            const { px, py } = toStage(e.clientX, e.clientY);
+            setView(v => {
+                const s = clampZoom(v.s * Math.exp(-e.deltaY * 0.0015));
+                if (s === 1) return { s: 1, x: 0, y: 0 };
+                const k = s / v.s;
+                return { s, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+            });
+        };
+        el.addEventListener('wheel', onWheel, { passive: false });
+        return () => el.removeEventListener('wheel', onWheel);
+    }, []);
+
+    const onPointerDown = (e: React.PointerEvent) => {
+        (e.target as Element).setPointerCapture?.(e.pointerId);
+        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const g = gesture.current;
+        g.view = view;
+        if (pointers.current.size === 1) {
+            g.startX = e.clientX;
+            g.startY = e.clientY;
+            const now = Date.now();
+            if (now - g.lastTap < 300) {
+                const { px, py } = toStage(e.clientX, e.clientY);
+                zoomAt(view.s > 1 ? 1 : 2.5, px, py);
+                g.lastTap = 0;
+            } else g.lastTap = now;
+        } else if (pointers.current.size === 2) {
+            const [a, b] = [...pointers.current.values()];
+            g.dist = Math.hypot(a.x - b.x, a.y - b.y);
+        }
+    };
+
+    const onPointerMove = (e: React.PointerEvent) => {
+        if (!pointers.current.has(e.pointerId)) return;
+        pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const g = gesture.current;
+        if (pointers.current.size === 2) {
+            const [a, b] = [...pointers.current.values()];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (!g.dist) return;
+            const { px, py } = toStage((a.x + b.x) / 2, (a.y + b.y) / 2);
+            const s = clampZoom(g.view.s * (dist / g.dist));
+            const k = s / g.view.s;
+            setView(s === 1 ? { s: 1, x: 0, y: 0 } : { s, x: px - (px - g.view.x) * k, y: py - (py - g.view.y) * k });
+        } else if (view.s > 1) {
+            setView({ s: g.view.s, x: g.view.x + (e.clientX - g.startX), y: g.view.y + (e.clientY - g.startY) });
+        }
+    };
+
+    const onPointerUp = (e: React.PointerEvent) => {
+        const g = gesture.current;
+        const wasSingle = pointers.current.size === 1;
+        pointers.current.delete(e.pointerId);
+        if (pointers.current.size === 1) {
+            // Second finger lifted: continue as a pan from here.
+            const [p] = [...pointers.current.values()];
+            g.startX = p.x; g.startY = p.y; g.view = view;
+            return;
+        }
+        if (wasSingle && view.s === 1 && n > 1) {
+            const dx = e.clientX - g.startX;
+            if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - g.startY)) go(dx < 0 ? 1 : -1);
+        }
+    };
 
     return (
-        <div className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-2xl flex flex-col animate-in fade-in duration-200">
-            <header className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/40">
-                <div className="flex items-center gap-3">
-                    <span className="text-xs font-mono font-bold uppercase tracking-widest text-cyan-400">
-                        HIGH RESOLUTION INSPECTION
-                    </span>
-                    <span className="text-sm font-semibold text-white truncate max-w-[200px] sm:max-w-md">{title}</span>
+        <div className="tv-lightbox" role="dialog" aria-modal="true" aria-label={title}>
+            <div className="tv-lightbox-top">
+                <span className="tv-lightbox-count">{index + 1} / {n}</span>
+                <div className="tv-lightbox-actions">
+                    <button type="button" className="tv-glass-btn" onClick={() => zoomAt(view.s / 1.5, 0, 0)} disabled={view.s <= 1} aria-label={tr('Zoom out')}>
+                        <ZoomOut size={18} strokeWidth={2} />
+                    </button>
+                    <button type="button" className="tv-glass-btn" onClick={() => zoomAt(view.s * 1.5, 0, 0)} disabled={view.s >= MAX_ZOOM} aria-label={tr('Zoom in')}>
+                        <ZoomIn size={18} strokeWidth={2} />
+                    </button>
+                    <button ref={closeRef} type="button" className="tv-glass-btn" onClick={onClose} aria-label={tr('Close')}>
+                        <X size={20} strokeWidth={2} />
+                    </button>
                 </div>
-                <button
-                    onClick={onClose}
-                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all active:scale-95"
-                    aria-label={tr("Close")}
-                >
-                    <X size={20} strokeWidth={2} />
-                </button>
-            </header>
+            </div>
 
-            <main className="flex-1 flex items-center justify-center p-6 relative overflow-hidden">
+            <div
+                ref={stageRef}
+                className={`tv-lightbox-stage ${view.s > 1 ? 'is-zoomed' : ''}`}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+            >
                 <img
-                    src={activeSrc}
-                    alt={title}
-                    className="max-w-full max-h-full object-contain select-none drop-shadow-2xl animate-in zoom-in-95 duration-300"
+                    key={images[index]}
+                    src={images[index]}
+                    alt={`${title}, ${tr('photo')} ${index + 1}`}
                     draggable={false}
+                    style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
                 />
-            </main>
+            </div>
+
+            {n > 1 && (
+                <>
+                    <button type="button" className="tv-glass-btn tv-lightbox-nav is-prev" onClick={() => go(-1)} aria-label={tr('Previous photo')}>
+                        <ChevronLeft size={22} strokeWidth={2} />
+                    </button>
+                    <button type="button" className="tv-glass-btn tv-lightbox-nav is-next" onClick={() => go(1)} aria-label={tr('Next photo')}>
+                        <ChevronRight size={22} strokeWidth={2} />
+                    </button>
+                    <div className="tv-lightbox-strip">
+                        {images.map((u, i) => (
+                            <button
+                                key={u}
+                                type="button"
+                                className={`tv-thumb ${i === index ? 'is-active' : ''}`}
+                                onClick={() => onIndex(i)}
+                                aria-label={`${tr('Photo')} ${i + 1}`}
+                                aria-current={i === index}
+                            >
+                                <img src={u} alt="" loading="lazy" />
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
         </div>
     );
 };
 
-// ── Main Luxury Catalog Public View ──────────────────────────────────────────
+// ── Main Public View ─────────────────────────────────────────────────────────
 export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) => {
     const [record, setRecord] = useState<PublicArtifactRecord | null>(null);
     const [loading, setLoading] = useState(true);
-    const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+    const [activeIndex, setActiveIndex] = useState(0);
     const [axoDataUrl, setAxoDataUrl] = useState<string | null>(null);
-    const [hexSquareDataUrl, setHexSquareDataUrl] = useState<string | null>(null);
-    const [showFullscreen, setShowFullscreen] = useState(false);
+    const [lightboxOpen, setLightboxOpen] = useState(false);
     const [copiedShare, setCopiedShare] = useState(false);
-    const [copiedCipher, setCopiedCipher] = useState(false);
-    const [showCipherQr, setShowCipherQr] = useState(false);
+    const [theme, setTheme] = useState<TagTheme>(initialTheme);
+    const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+    const [headEl, setHeadEl] = useState<HTMLElement | null>(null);
+    const [collapsed, setCollapsed] = useState(false);
 
-    const barcodeCanvasRef = useRef<HTMLCanvasElement | null>(null);
-    const currentUser = useAtomValue(userAtom);
-    const isStaffUser = Boolean(
-        currentUser && ['Developer', 'Admin', 'ClientBoss', 'Vendor'].includes(currentUser.role)
-    );
+    // The title block collapses into the bar once it scrolls under it (#tagview is the scroller).
+    useEffect(() => {
+        if (!rootEl || !headEl || typeof IntersectionObserver === 'undefined') return;
+        const io = new IntersectionObserver(
+            ([e]) => setCollapsed(!e.isIntersecting),
+            { root: rootEl, rootMargin: '-64px 0px 0px 0px', threshold: 0 }
+        );
+        io.observe(headEl);
+        return () => io.disconnect();
+    }, [rootEl, headEl]);
+
+    const changeTheme = useCallback((t: TagTheme) => {
+        setTheme(t);
+        try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* private mode */ }
+    }, []);
 
     // Lock page shell scroll
     useEffect(() => {
@@ -165,6 +373,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
         fetchPublicArtifactRecord(tagId).then(r => {
             if (!alive) return;
             setRecord(r);
+            setActiveIndex(0);
             setLoading(false);
         });
         return () => { alive = false; };
@@ -175,14 +384,19 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
     const vendorConfig = (vendors as any)[vendorCode] || { name: 'ONYX ARTISANS', color: '#9CA3AF' };
     const vendorColor = validateTagColor(vendorConfig.color, '#9CA3AF');
 
-    // Archive provenance code
     const archiveCode = useMemo(() => generateArchiveCode(tagText), [tagText]);
-    const cipherQrPayload = useMemo(() =>
-        `onyx://scan/auth?tag=${encodeURIComponent(tagText)}&code=${encodeURIComponent(archiveCode)}`,
-        [tagText, archiveCode]
-    );
 
-    // Share permalink
+    // Catalog tag line, as drawFormattedTagCode prints it: TAGID-<retail><acq code>, e.g. GE82611HNN-5989XEF.
+    const { tagRetail, tagAq } = useMemo(() => {
+        const aq = (record?.codes.aq || '').trim();
+        // book_retail is stored to the cent (DB trigger, book rate 17.0); catalogs print onyxRound of it, no decimals.
+        const r = record?.retailUsd;
+        return { tagRetail: r && r > 0 ? String(onyxRound(r)) : '', tagAq: aq && aq !== '-' ? aq : '' };
+    }, [record]);
+    const tagSuffix = `${tagRetail}${tagAq}`;
+    // EM 826111MLF-2008MOD: vendor coloured, book+item number bold, land code regular, retail bold, acq code regular.
+    const tagNum = tagText.slice(2).match(/^(\d*)(.*)$/) || ['', '', tagText.slice(2)];
+
     // Always the canonical public URL (the one printed QR codes use), whatever host this page was opened on.
     const shareUrl = useMemo(
         () => `https://jouhayerk-cloud.github.io/onyx.mx/?tagid=${encodeURIComponent(tagText)}`,
@@ -196,39 +410,24 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
         });
     }, [shareUrl]);
 
-    const handleCopyCipher = useCallback(() => {
-        navigator.clipboard.writeText(archiveCode).then(() => {
-            setCopiedCipher(true);
-            setTimeout(() => setCopiedCipher(false), 2000);
-        });
-    }, [archiveCode]);
-
-    // ── 1. Uploaded Main Title & Classification ──────────────────────────────
+    // ── Title & Classification ───────────────────────────────────────────────
     const rawItem = record?.rawItem || {};
     const shape = (rawItem.shape || record?.name || '').trim();
     const shortDesc = (rawItem.short_description && rawItem.short_description !== shape ? rawItem.short_description : '').trim();
     const color = (rawItem.color || '').trim();
     const material = (rawItem.material || '').trim();
 
-    const mainTitleParts: string[] = [];
-    if (shape || color || material) {
-        if (shape) mainTitleParts.push(shape);
-        if (shortDesc) mainTitleParts.push(shortDesc);
-        if (color) mainTitleParts.push(color);
-        if (material) mainTitleParts.push(material);
-    } else if (record) {
-        if (record.name) mainTitleParts.push(record.name);
-        if (record.stone) mainTitleParts.push(record.stone);
-    }
-
-    const mainTitleStr = useMemo(() => {
-        const rawTokens = mainTitleParts.join(' · ').split(/\s*·\s*/).filter(Boolean);
-        const uniqueTokens = Array.from(new Set(rawTokens));
-        return uniqueTokens.join(' · ').replace(/\s+/g, ' ').trim().toUpperCase() || tagText;
-    }, [mainTitleParts, tagText]);
+    // The AI title (Shopify/invoice title, else detailed_description) is the title; the deterministic SHAPE · TYPE · COLOR · MATERIAL line is the subtitle.
+    const specStr = useMemo(() => {
+        const parts = shape || color || material
+            ? [shape, shortDesc, color, material]
+            : [record?.name, record?.stone];
+        const tokens = parts.filter(Boolean).join(' · ').split(/\s*·\s*/).filter(Boolean);
+        return Array.from(new Set(tokens)).join(' · ').replace(/\s+/g, ' ').trim().toUpperCase() || tagText;
+    }, [shape, shortDesc, color, material, record, tagText]);
 
     const classificationStr = useMemo(() => {
-        if (!record) return 'ARCHITECTURAL VESSEL';
+        if (!record) return '';
         const catAndType = getProductCategoryAndType({
             shortDescription: rawItem.short_description || record.name,
             short_description: rawItem.short_description || record.name,
@@ -236,116 +435,49 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
             type: record.type,
             description: record.title || record.body
         });
-        const categoryStr = (catAndType.category || (record.type[0] ?? 'HOME DECOR')).toUpperCase();
-        const typeStr = (catAndType.type || (record.type[1] ?? record.type[0] ?? 'ACCENTS')).toUpperCase();
-        return `${categoryStr}  ›  ${typeStr}`;
+        const categoryStr = catAndType.category || record.type[0] || 'Home Decor';
+        const typeStr = catAndType.type || record.type[1] || record.type[0] || 'Accents';
+        // Some categories already carry the full path down to the type: don't repeat it.
+        return categoryStr.toLowerCase().includes(String(typeStr).toLowerCase()) ? categoryStr : `${categoryStr} › ${typeStr}`;
     }, [record, rawItem]);
 
-    // Subtitle & Marketing Description
-    const shopifyOrInvoiceTitle = useMemo(() => {
+    const aiTitle = useMemo(() => {
         if (!record) return '';
-        const raw = rawItem.shopify_title ||
-            rawItem.shopifyTitle ||
-            rawItem.invoice_title ||
-            rawItem.invoiceTitle ||
-            rawItem.detailed_description ||
-            rawItem.title ||
-            record.title ||
-            rawItem.generated_title ||
-            rawItem.generatedTitle ||
-            rawItem.description ||
-            '';
-        return String(raw).replace(/\s+/g, ' ').trim().toUpperCase();
+        const raw = rawItem.shopify_title || rawItem.shopifyTitle || rawItem.invoice_title || rawItem.invoiceTitle ||
+            rawItem.detailed_description || rawItem.title || record.title || '';
+        return String(raw).replace(/\s+/g, ' ').trim();
     }, [record, rawItem]);
+    const mainTitleStr = aiTitle || specStr;
+    const subtitle = aiTitle ? specStr : '';
 
-    const marketingHtml = useMemo(() => {
-        if (!record) return '';
-        return record.marketingHtml || rawItem.generated_description || rawItem.marketing_description || '';
-    }, [record, rawItem]);
-
-    // ── 2. Image Ordering & Hierarchy (Studio Hero First, PNG Cutouts Second) ───
-    const resolvedImages = useMemo(() => {
+    // ── Images: every clean room photo the public record carries ────────────
+    // record.images is the server's processed-only list; the raw upload (cleanPhotoUrl) is never shown.
+    const galleryImages = useMemo(() => {
         if (!record) return [];
-        const itemForImages = {
-            data: rawItem || {
-                ...record,
-                shape: record.name,
-                color: record.stone,
-                processed_media_urls: record.hexMap ? { _pixel_map_hex: record.hexMap } : undefined,
-                generated_png_url: record.cutoutUrl,
-                media_urls: record.images.join(',')
-            },
-            images: record.images,
-            generatedPngUrl: record.cutoutUrl,
-            maskUrl: record.cutoutUrl,
-            cleanPhotoUrl: record.cleanPhotoUrl
-        };
-        const list = getItemImages(itemForImages).filter(u => Boolean(u) && !u.includes('hex_map') && !u.includes('pixel_map'));
-        if (list.length > 0) return list;
-        const fallback = [record.cleanPhotoUrl, ...record.images, record.cutoutUrl].filter(Boolean) as string[];
-        return Array.from(new Set(fallback));
-    }, [record, rawItem]);
+        const list = record.images.length ? record.images : (record.cutouts ?? []);
+        return Array.from(new Set(list.filter(Boolean)));
+    }, [record]);
+    const headerCutouts = useMemo(() => (record?.cutouts ?? []).slice(0, 3), [record]);
+    const heroSrc = galleryImages[activeIndex] || galleryImages[0] || '';
 
-    const activeHeroSrc = resolvedImages[activeHeroIndex] || resolvedImages[0] || record?.cleanPhotoUrl || record?.cutoutUrl || '';
-
-    // ── 3. Extracted Color Palette Bubbles ─────────────────────────────────────
+    // ── Colors: extracted bubbles + the PDF's stone band ────────────────────
     const extractedColors: ExtractedColorInfo[] = useMemo(() => {
         if (!record) return [];
-        const norm = {
-            dominantColors: record.colors,
-            generatedColor: record.colors,
-            color: record.stone,
-            shape: record.name
-        };
-        const colors = getItemExtractedColors(norm, rawItem || norm);
-        if (colors.length > 0) return colors;
-        return (record.colors || []).slice(0, 5).map(c => ({
-            name: c.toUpperCase(),
-            rgb: [160, 160, 160] as [number, number, number]
-        }));
+        const norm = { dominantColors: record.colors, generatedColor: record.colors, color: record.stone, shape: record.name };
+        return getItemExtractedColors(norm, rawItem || norm);
     }, [record, rawItem]);
 
-    // ── 4. Normalized Hex Map Square (Stretched to square, no empty white space) ──
-    useEffect(() => {
-        if (!record) return;
-        const itemData = {
-            hexString: record.hexMap,
-            hex_string: record.hexMap,
-            processed_media_urls: record.hexMap ? { _pixel_map_hex: record.hexMap } : undefined,
-            dominant_colors: record.colors,
-            ...rawItem
-        };
-        const norm = {
-            color: record.stone,
-            dominantColors: record.colors,
-            widthCm: record.specs.widthCm,
-            heightCm: record.specs.heightCm,
-            lengthCm: record.specs.lengthCm
-        };
-        const sq = generateNormalizedHexSquareDataUrl(itemData, norm, 140);
-        setHexSquareDataUrl(sq);
-    }, [record, rawItem]);
-
-    // ── 5. Barcode (Code128 with NO retail price) ─────────────────────────────
-    useEffect(() => {
-        if (barcodeCanvasRef.current && tagText) {
-            try {
-                JsBarcode(barcodeCanvasRef.current, tagText.replace(/\s+/g, ''), {
-                    format: 'CODE128',
-                    displayValue: false,
-                    margin: 0,
-                    height: 32,
-                    width: 1.5,
-                    lineColor: '#0f172a',
-                    background: '#ffffff'
-                });
-            } catch (e) {
-                console.warn('[barcode] generation error:', e);
-            }
+    const bandShades = useMemo(() => {
+        if (!record) return [];
+        const itemData = { ...rawItem, processed_media_urls: record.hexMap ? { _pixel_map_hex: record.hexMap } : undefined };
+        try {
+            return getItemBandShades(normalizeInventoryData(itemData), itemData);
+        } catch (e) {
+            return [];
         }
-    }, [tagText, record]);
+    }, [record, rawItem]);
 
-    // ── 6. Advanced 3D Axonometric Model Generation ───────────────────────────
+    // ── 3D Axonometric ──────────────────────────────────────────────────────
     useEffect(() => {
         if (!record) return;
         let alive = true;
@@ -363,82 +495,93 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
             processed_media_urls: record.hexMap ? { _pixel_map_hex: record.hexMap } : undefined,
             ...rawItem
         };
-
-        getAdvancedAxoDataUrl(norm, itemData, { hairlineColor: '#64748b' })
-            .then(url => {
-                if (alive) setAxoDataUrl(url);
-            })
-            .catch(() => {
-                if (alive) setAxoDataUrl(record.icon);
-            });
-
+        getAdvancedAxoDataUrl(norm, itemData, { hairlineColor: theme === 'light' ? '#64748b' : '#a3a3a3' })
+            .then(url => { if (alive) setAxoDataUrl(url); })
+            .catch(() => { if (alive) setAxoDataUrl(record.icon); });
         return () => { alive = false; };
-    }, [record, rawItem]);
+    }, [record, rawItem, theme]);
 
-    // Dimensions metric & imperial strings
-    const specsDimsMetric = useMemo(() => {
-        if (!record) return '';
-        const parts = [record.specs.lengthCm, record.specs.widthCm, record.specs.heightCm].filter(Boolean);
-        return parts.length ? parts.join('×') + 'cm' : '';
+    const dimsStr = useMemo(() => {
+        const dims = record ? [record.specs.lengthCm, record.specs.widthCm, record.specs.heightCm].filter(Boolean) : [];
+        return dims.length ? dims.join(' × ') + ' cm' : '';
     }, [record]);
+    const weightStr = record?.specs.weightKg ? `${record.specs.weightKg} kg` : '';
 
-    const specsWeightMetric = record?.specs.weightKg ? `${record.specs.weightKg}kg` : '';
-    const specsDimsWeightStr = useMemo(() => {
-        return [specsDimsMetric, specsWeightMetric].filter(Boolean).join(' · ') || 'Custom Dimensions';
-    }, [specsDimsMetric, specsWeightMetric]);
-
-    // Header Bar
-    const renderHeader = (
-        <header className="tv-bar">
+    const renderBar = (
+        <header className={`tv-bar ${collapsed ? 'is-expanded' : ''}`}>
             <div className="tv-bar-l">
                 {onBack && (
                     <button type="button" className="tv-btn tv-btn--icon" onClick={onBack} aria-label={tr("Back")}>
                         <ChevronLeft size={18} strokeWidth={2.5} />
                     </button>
                 )}
-                <OnyxLogo width={22} height={22} />
-            </div>
-
-            <div className="tv-tag tv-tag--sm" aria-label={`${tr("Tag")} ${tagText}`}>
-                <span className="tv-tag-v" style={{ backgroundColor: vendorColor }}>{tagText.slice(0, 5)}</span>
-                <span className="tv-tag-c">{tagText.slice(5)}</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-                <button type="button" className="tv-btn" onClick={handleCopyShare} aria-live="polite">
-                    {copiedShare ? <Check size={15} strokeWidth={2.5} /> : <Share2 size={15} strokeWidth={2.5} />}
-                    <span>{copiedShare ? tr("Copied") : tr("Share")}</span>
+                <button
+                    type="button"
+                    className={`tv-tag tv-tag--sm tv-tag-copy ${copiedShare ? 'is-copied' : ''}`}
+                    onClick={handleCopyShare}
+                    title={tr("Copy link")}
+                    aria-label={`${tr("Copy link")}: ${tagText}${tagSuffix ? '-' + tagSuffix : ''}`}
+                >
+                    <span className="tv-tag-v" style={{ backgroundColor: vendorColor }}>{tagText.slice(0, 2)}</span>
+                    <span className="tv-tag-c">
+                        <b>{tagNum[1]}</b><span className="tv-tag-r">{tagNum[2]}{tagSuffix && '-'}</span>
+                        {tagRetail && <b>{tagRetail}</b>}
+                        {tagAq && <span className="tv-tag-r">{tagAq}</span>}
+                        <span className="tv-tag-ok" aria-hidden>{copiedShare ? <Check size={14} strokeWidth={3} /> : <Copy size={13} strokeWidth={2.25} />}</span>
+                    </span>
                 </button>
+                <span className="tv-sr" aria-live="polite">{copiedShare ? tr("Link copied") : ''}</span>
             </div>
+
+            <div className="tv-bar-c">
+                {record && (
+                    <div className={`tv-bar-mini ${collapsed ? 'is-on' : ''}`} aria-hidden={!collapsed}>
+                        <span className="tv-bar-mini-row">
+                            <span className="tv-bar-mini-title">{mainTitleStr}</span>
+                            {extractedColors.length > 0 && (
+                                <span className="tv-bar-mini-dots">
+                                    {extractedColors.map((c, i) => (
+                                        <span key={i} className="tv-bubble" title={c.name} style={{ backgroundColor: `rgb(${c.rgb.join(',')})` }} />
+                                    ))}
+                                </span>
+                            )}
+                        </span>
+                        {subtitle && <span className="tv-bar-mini-sub">{subtitle}</span>}
+                    </div>
+                )}
+            </div>
+
+            <div className="tv-bar-r">
+                <ThemeSwitcher value={theme} onChange={changeTheme} />
+            </div>
+            {/* Stone color bar, along the bottom edge of the top bar */}
+            {bandShades.length > 0 && (
+                <div className="tv-band" role="img" aria-label={tr('Stone color band')}>
+                    {bandShades.map((hex, i) => <span key={i} style={{ backgroundColor: hex }} />)}
+                </div>
+            )}
         </header>
     );
 
-    // Loading State
     if (loading) {
         return (
-            <div id="tagview" aria-busy="true">
-                {renderHeader}
-                <main className="tv-main tv-catalog-container">
-                    <div className="tv-catalog-sheet animate-pulse p-8">
-                        <div className="h-8 bg-white/10 rounded-lg w-3/4 mb-4" />
-                        <div className="h-4 bg-white/10 rounded-md w-1/3 mb-6" />
-                        <div className="h-48 bg-white/10 rounded-2xl w-full mb-6" />
-                        <div className="h-24 bg-white/10 rounded-xl w-full" />
-                    </div>
+            <div id="tagview" className="ui-root" data-theme={theme} aria-busy="true">
+                {renderBar}
+                <main className="tv-page">
+                    <div className="tv-skeleton" style={{ height: 56, width: '60%' }} />
+                    <div className="tv-skeleton" style={{ height: 10, marginTop: 24 }} />
+                    <div className="tv-skeleton" style={{ aspectRatio: '4 / 3', marginTop: 32 }} />
                 </main>
             </div>
         );
     }
 
-    // Empty / Not Found
     if (!record) {
         return (
-            <div id="tagview">
-                {renderHeader}
+            <div id="tagview" className="ui-root" data-theme={theme}>
+                {renderBar}
                 <main className="tv-empty">
-                    <div className="tv-well tv-empty-mark">
-                        <Package size={42} strokeWidth={1.25} />
-                    </div>
+                    <div className="tv-empty-mark"><Package size={42} strokeWidth={1.25} /></div>
                     <h1 className="tv-empty-h">{tr("Tag not found")}</h1>
                     <p className="tv-empty-p">
                         {tr("No piece is registered under")} <span className="tv-mono">{tagText}</span>.{' '}
@@ -450,332 +593,134 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
     }
 
     const { specs } = record;
-    const wImp = toImpStr(specs.widthCm, 'in');
-    const hImp = toImpStr(specs.heightCm, 'in');
-    const dImp = toImpStr(specs.lengthCm, 'in');
-    const wtImp = toImpStr(specs.weightKg, 'lbs');
-    const ovImp = [specs.lengthCm, specs.widthCm, specs.heightCm]
-        .filter(Boolean)
-        .map(v => toImpStr(v, 'in'))
-        .join(' × ') || '—';
+    const dimRows: [string, string, string][] = [
+        [tr('Width'), toImpStr(specs.widthCm, 'in'), specs.widthCm != null ? `${specs.widthCm} cm` : '—'],
+        [tr('Height'), toImpStr(specs.heightCm, 'in'), specs.heightCm != null ? `${specs.heightCm} cm` : '—'],
+        [tr('Depth'), toImpStr(specs.lengthCm, 'in'), specs.lengthCm != null ? `${specs.lengthCm} cm` : '—'],
+        [tr('Weight'), toImpStr(specs.weightKg, 'lbs'), specs.weightKg != null ? `${specs.weightKg} kg` : '—'],
+    ];
 
     return (
-        <div id="tagview">
-            {showFullscreen && activeHeroSrc && (
-                <FullscreenInspector
+        <div id="tagview" ref={setRootEl} className="ui-root" data-theme={theme}>
+            {lightboxOpen && galleryImages.length > 0 && (
+                <GalleryLightbox
                     title={mainTitleStr}
-                    activeSrc={activeHeroSrc}
-                    onClose={() => setShowFullscreen(false)}
+                    images={galleryImages}
+                    index={Math.min(activeIndex, galleryImages.length - 1)}
+                    onIndex={setActiveIndex}
+                    onClose={() => setLightboxOpen(false)}
                 />
             )}
 
-            {renderHeader}
+            {renderBar}
 
-            <main className="tv-main tv-catalog-container">
-                <article className="tv-catalog-sheet">
-                    {/* ── 1. TITLE & CLASSIFICATION BLOCK ─────────────────────────── */}
-                    <div className="tv-catalog-title-block">
-                        <div className="flex items-start justify-between gap-4">
-                            <h1 className="tv-catalog-main-title flex-1">
-                                {mainTitleStr}
-                            </h1>
-                            <div className="tv-catalog-qty-badge shrink-0">
-                                <span>QTY: {record.quantity || 1}</span>
-                            </div>
+            <main className="tv-page">
+                {/* ── Header, as on the PDF catalog page: cutout · title block · codes ── */}
+                <section className="tv-head" ref={setHeadEl}>
+                    {headerCutouts.length > 0 && (
+                        <div className="tv-head-cutouts" aria-hidden>
+                            {headerCutouts.map(u => <img key={u} src={u} alt="" />)}
                         </div>
+                    )}
 
-                        <div className="tv-catalog-classification mt-1.5">
-                            {classificationStr}
-                        </div>
-                    </div>
-
-                    {/* Hairline Divider */}
-                    <div className="tv-hairline my-4" />
-
-                    {/* ── 2. HEADER SPECS BAR ─────────────────────────────────────── */}
-                    <div className="tv-header-specs-bar flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                        {/* Left Side: Extracted Color Palette Indicators */}
-                        <div className="flex flex-col gap-1.5 min-w-0">
-                            <span className="text-[10px] font-mono font-bold tracking-widest text-slate-400 uppercase">
-                                EXTRACTED COLOR PALETTE
-                            </span>
-                            <div className="flex flex-wrap items-center gap-3">
-                                {extractedColors.length > 0 ? (
-                                    extractedColors.map((c, i) => (
-                                        <div key={i} className="flex items-center gap-1.5" title={`RGB(${c.rgb.join(', ')})`}>
-                                            <span
-                                                className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
-                                                style={{
-                                                    backgroundColor: `rgb(${c.rgb.join(',')})`,
-                                                    border: '1px solid rgba(255, 255, 255, 0.4)'
-                                                }}
-                                            />
-                                            <span className="text-[11px] font-mono font-bold text-slate-200 tracking-wide uppercase">
-                                                {c.name}
-                                            </span>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <span className="text-xs text-slate-400">Natural Mineral Tone</span>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Right Side: Normalized Hex Square · Hairline · Barcode + Tag + Dims · QR */}
-                        <div className="flex items-center gap-3 shrink-0 self-stretch md:self-auto justify-between md:justify-end">
-                            {/* Normalized Hex Map Square (no white spaces) */}
-                            {hexSquareDataUrl && (
-                                <div className="relative group shrink-0" title="Normalized Mineral Spectrum (24×24 Texture)">
-                                    <img
-                                        src={hexSquareDataUrl}
-                                        alt="Normalized Mineral Hex Spectrum"
-                                        className="w-12 h-12 rounded-lg object-cover border border-slate-700/60 shadow-md"
-                                    />
-                                </div>
-                            )}
-
-                            {/* Vertical Hairline Element */}
-                            <div className="w-px h-10 bg-slate-700/60 shrink-0" />
-
-                            {/* Barcode (Code128 with NO retail price) + Tag Code + Dims/Weight */}
-                            <div className="flex flex-col items-center justify-center min-w-[125px]">
-                                <div className="bg-white px-2 py-0.5 rounded-md flex items-center justify-center shadow-xs">
-                                    <canvas ref={barcodeCanvasRef} className="h-6 max-w-[130px] object-contain" />
-                                </div>
-                                <div className="flex items-center gap-1.5 mt-1">
-                                    <span
-                                        className="text-[9px] font-bold font-mono px-1 py-0.2 rounded text-white"
-                                        style={{ backgroundColor: vendorColor }}
-                                    >
-                                        {tagText.slice(0, 2)}
-                                    </span>
-                                    <span className="text-[11px] font-mono font-bold text-slate-100 tracking-wider">
-                                        {tagText.slice(2)}
-                                    </span>
-                                </div>
-                                <span className="text-[10px] font-mono text-slate-400 mt-0.5">
-                                    {specsDimsWeightStr}
-                                </span>
-                            </div>
-
-                            {/* Plain black-on-white QR with quiet zone, nothing drawn over it */}
-                            <div className="inline-flex items-center justify-center bg-white rounded-lg shadow-md shrink-0">
-                                <QRCodeSVG value={shareUrl} size={72} level="M" marginSize={4} bgColor="#ffffff" fgColor="#000000" />
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Hairline Divider */}
-                    <div className="tv-hairline my-5" />
-
-                    {/* ── 3. IMAGE HIERARCHY: CLEAN ROOM STUDIO HERO & SECONDARY GRID ── */}
-                    <section className="tv-images-section flex flex-col gap-3" aria-label={tr("Product Visuals")}>
-                        {/* Large Hero Clean Room Studio Photo */}
-                        <div className="tv-hero-clean-room relative">
-                            {activeHeroSrc ? (
-                                <img
-                                    src={activeHeroSrc}
-                                    alt={mainTitleStr}
-                                    className="tv-hero-clean-img"
-                                    onClick={() => setShowFullscreen(true)}
-                                    title={tr("Click to enlarge")}
-                                />
-                            ) : (
-                                <div className="flex items-center justify-center h-full text-slate-500">
-                                    <Package size={48} strokeWidth={1.5} />
-                                </div>
-                            )}
-
-                            {/* Fullscreen zoom action */}
-                            <button
-                                type="button"
-                                onClick={() => setShowFullscreen(true)}
-                                className="tv-hero-zoom-btn"
-                                aria-label={tr("Open in Fullscreen")}
-                                title={tr("Open in Fullscreen")}
-                            >
-                                <Maximize2 size={16} strokeWidth={2} />
-                            </button>
-                        </div>
-
-                        {/* Secondary Photo Angles & Transparent PNG Cutouts in Smaller Hairline Grid */}
-                        {resolvedImages.length > 1 && (
-                            <div className="tv-secondary-grid">
-                                {resolvedImages.map((imgUrl, idx) => {
-                                    const isActive = idx === activeHeroIndex;
-                                    return (
-                                        <button
-                                            key={idx}
-                                            type="button"
-                                            onClick={() => setActiveHeroIndex(idx)}
-                                            className={`tv-secondary-thumb ${isActive ? 'is-active' : ''}`}
-                                            title={`View angle ${idx + 1}`}
-                                        >
-                                            <img
-                                                src={imgUrl}
-                                                alt={`${mainTitleStr} angle ${idx + 1}`}
-                                                className="w-full h-full object-contain"
-                                                loading="lazy"
-                                            />
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </section>
-
-                    {/* Hairline Divider */}
-                    <div className="tv-hairline my-6" />
-
-                    {/* ── 4. BELOW IMAGE GRID: SUBTITLE & MARKETING DESCRIPTION ─────── */}
-                    <section className="tv-description-section flex flex-col gap-3">
-                        {shopifyOrInvoiceTitle && (
-                            <h2 className="tv-catalog-subtitle">
-                                {shopifyOrInvoiceTitle}
-                            </h2>
-                        )}
-
-                        {marketingHtml ? (
-                            <div
-                                className="tv-marketing-html text-xs sm:text-sm text-slate-300 leading-relaxed"
-                                dangerouslySetInnerHTML={{ __html: marketingHtml }}
-                            />
-                        ) : record.body ? (
-                            <p className="tv-marketing-html text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-                                {record.body}
+                    <div className="tv-head-title">
+                        <h1 className="tv-title">{mainTitleStr}</h1>
+                        {(subtitle || dimsStr) && (
+                            <p className="tv-subtitle">
+                                {subtitle}
+                                {dimsStr && <span className="tv-subtitle-dims">{subtitle && ' · '}{dimsStr}</span>}
                             </p>
-                        ) : null}
-                    </section>
+                        )}
+                        <p className="tv-class">
+                            {[classificationStr, weightStr, (record.quantity || 1) > 1 ? `${tr('Qty')} ${record.quantity}` : '']
+                                .filter(Boolean).join(' · ')}
+                        </p>
+                        {extractedColors.length > 0 && (
+                            <ul className="tv-bubbles" aria-label={tr('Colors')}>
+                                {extractedColors.map((c, i) => (
+                                    <li key={i}>
+                                        <span className="tv-bubble" style={{ backgroundColor: `rgb(${c.rgb.join(',')})` }} />
+                                        {c.name}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </section>
 
-                    {/* Hairline Divider */}
-                    <div className="tv-hairline my-6" />
 
-                    {/* ── 5. BOTTOM SPECIFICATIONS: 3D AXONOMETRIC & DIMS TABLE ───── */}
-                    <section className="tv-bottom-specs-grid" aria-label={tr("Technical Specifications")}>
-                        {/* Large 3D Axonometric Element with Authentic Hex Colors & Mineral Strata */}
-                        <div className="tv-bottom-axo-container">
-                            <div className="flex items-center justify-between mb-2 px-1">
-                                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-400">
-                                    3D AXONOMETRIC SPECIFICATION
-                                </span>
-                                <span className="text-[10px] font-mono text-slate-500">
-                                    BOUNDING BOX · TICKS · STRATA
-                                </span>
-                            </div>
+                {/* ── Clean room gallery ───────────────────────────────────── */}
+                <section className="tv-gallery" aria-label={tr("Product Visuals")}>
+                    {heroSrc ? (
+                        <button type="button" className="tv-hero" onClick={() => setLightboxOpen(true)} aria-label={tr("Open in Fullscreen")}>
+                            <img src={heroSrc} alt={mainTitleStr} />
+                            {galleryImages.length > 1 && <span className="tv-hero-count">{activeIndex + 1} / {galleryImages.length}</span>}
+                        </button>
+                    ) : (
+                        <div className="tv-hero tv-hero--empty"><Package size={48} strokeWidth={1.25} /></div>
+                    )}
 
-                            <div className="tv-bottom-axo-view">
-                                {axoDataUrl ? (
-                                    <img
-                                        src={axoDataUrl}
-                                        alt={tr("3D Axonometric Projection")}
-                                        className="max-w-full max-h-[260px] object-contain drop-shadow-xl"
-                                    />
-                                ) : (
-                                    <div className="p-8 text-center text-xs text-slate-500">
-                                        Synthesizing axonometric projection...
-                                    </div>
-                                )}
-                            </div>
+                    {galleryImages.length > 1 && (
+                        <div className="tv-thumbs">
+                            {galleryImages.map((u, i) => (
+                                <button
+                                    key={u}
+                                    type="button"
+                                    className={`tv-thumb ${i === activeIndex ? 'is-active' : ''}`}
+                                    onClick={() => setActiveIndex(i)}
+                                    onDoubleClick={() => { setActiveIndex(i); setLightboxOpen(true); }}
+                                    aria-label={`${tr('Photo')} ${i + 1}`}
+                                    aria-current={i === activeIndex}
+                                >
+                                    <img src={u} alt="" loading="lazy" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </section>
+
+                {/* ── Description beside a compact stack: axonometric over dimensions ── */}
+                <section className={`tv-detail ${record.body ? '' : 'is-solo'}`}>
+                    {record.body && (
+                        <div className="tv-copy">
+                            <p>{record.body}</p>
+                        </div>
+                    )}
+
+                    <aside className="tv-specs" aria-label={tr("Technical Specifications")}>
+                        <div className="tv-axo">
+                            {axoDataUrl
+                                ? <img src={axoDataUrl} alt={tr("3D Axonometric Projection")} />
+                                : <div className="tv-skeleton" style={{ width: '100%', height: '100%' }} />}
                         </div>
 
-                        {/* Dimensions & Specifications Table (NO RETAIL PRICE) */}
-                        <div className="tv-dimensions-panel flex flex-col justify-between">
-                            <div>
-                                <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-300 mb-4 pb-2 border-b border-white/10">
-                                    DIMENSIONS & PHYSICAL ATTRIBUTES
-                                </h3>
-
-                                <div className="grid grid-cols-2 gap-3.5">
-                                    <div className="tv-spec-cell">
-                                        <span className="tv-spec-label">WIDTH</span>
-                                        <span className="tv-spec-value-imp">{wImp}</span>
-                                        <span className="tv-spec-value-metric">{specs.widthCm != null ? `${specs.widthCm} cm` : '—'}</span>
+                        <div className="tv-dims">
+                            <dl>
+                                {dimRows.map(([label, imp, metric]) => (
+                                    <div key={label}>
+                                        <dt>{label}</dt>
+                                        <dd><strong>{imp}</strong><span>{metric}</span></dd>
                                     </div>
-
-                                    <div className="tv-spec-cell">
-                                        <span className="tv-spec-label">HEIGHT</span>
-                                        <span className="tv-spec-value-imp">{hImp}</span>
-                                        <span className="tv-spec-value-metric">{specs.heightCm != null ? `${specs.heightCm} cm` : '—'}</span>
-                                    </div>
-
-                                    <div className="tv-spec-cell">
-                                        <span className="tv-spec-label">DEPTH</span>
-                                        <span className="tv-spec-value-imp">{dImp}</span>
-                                        <span className="tv-spec-value-metric">{specs.lengthCm != null ? `${specs.lengthCm} cm` : '—'}</span>
-                                    </div>
-
-                                    <div className="tv-spec-cell">
-                                        <span className="tv-spec-label">WEIGHT</span>
-                                        <span className="tv-spec-value-imp">{wtImp}</span>
-                                        <span className="tv-spec-value-metric">{specs.weightKg != null ? `${specs.weightKg} kg` : '—'}</span>
-                                    </div>
-                                </div>
-
-                                <div className="tv-spec-cell mt-3.5">
-                                    <span className="tv-spec-label">OVERALL DIMENSIONS</span>
-                                    <span className="tv-spec-value-imp text-sm sm:text-base">{ovImp}</span>
-                                </div>
-                            </div>
-
-                            {/* Provenance Cipher Bar */}
-                            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] font-mono text-slate-400">
-                                <div className="flex items-center gap-1.5 text-cyan-300">
-                                    <Lock size={12} strokeWidth={2} />
-                                    <span>{archiveCode}</span>
-                                </div>
-                                <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                                    VERIFIED PROVENANCE
-                                </span>
-                            </div>
+                                ))}
+                            </dl>
+                            <p className="tv-provenance">
+                                <Lock size={13} strokeWidth={2} aria-hidden />
+                                <span className="tv-mono">{archiveCode}</span>
+                                <span>{tr('Verified provenance')}</span>
+                            </p>
                         </div>
-                    </section>
+                    </aside>
+                </section>
 
-                    {/* Hairline Divider Across Footer */}
-                    <div className="tv-hairline mt-8 mb-5" />
-
-                    {/* ── 6. FOOTER: MADE IN MEXICO & ALL THREE LOGOS ─────────────── */}
-                    <footer className="tv-catalog-footer flex flex-col sm:flex-row items-center justify-between gap-4">
-                        {/* Left Side: MADE IN MEXICO */}
-                        <div className="flex items-center gap-2">
-                            <span className="tv-catalog-mim">MADE IN MEXICO</span>
-                            <span className="text-white/20">·</span>
-                            <span className="text-[11px] font-mono text-slate-400">HISTORIC ONYX CAPITAL</span>
-                        </div>
-
-                        {/* Right Side: Rare Earth Gallery · Art of Decor · Onyx Icon */}
-                        <div className="flex items-center gap-5 shrink-0">
-                            {/* Rare Earth Gallery */}
-                            <img
-                                src={RARE_EARTH_LOGO}
-                                alt="Rare Earth Gallery"
-                                className="h-5 sm:h-6 object-contain opacity-80 hover:opacity-100 transition-opacity"
-                                onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                }}
-                            />
-
-                            {/* Art of Decor */}
-                            <img
-                                src={ART_OF_DECOR_LOGO}
-                                alt="Art of Decor"
-                                className="h-5 sm:h-6 object-contain opacity-80 hover:opacity-100 transition-opacity"
-                                onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                }}
-                            />
-
-                            {/* Onyx Icon / Favicon */}
-                            <img
-                                src="/favicon.png"
-                                alt="Onyx"
-                                className="h-5 sm:h-6 w-auto object-contain opacity-85 hover:opacity-100 transition-opacity"
-                                onError={(e) => {
-                                    (e.target as HTMLImageElement).src = '/onyxmini.webp';
-                                }}
-                            />
-                        </div>
-                    </footer>
-                </article>
+                {/* ── Footer ───────────────────────────────────────────────── */}
+                <footer className="tv-foot">
+                    <p className="tv-foot-mim">{tr('Made in Mexico')}</p>
+                    <div className="tv-foot-logos">
+                        <img className="tv-logo-reg" src={RARE_EARTH_LOGO} alt="Rare Earth Gallery" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
+                        <img src={ART_OF_DECOR_LOGO} alt="Art of Decor" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
+                        <img src="/favicon.png" alt="Onyx" onError={e => { (e.target as HTMLImageElement).src = '/onyxmini.webp'; }} />
+                    </div>
+                </footer>
             </main>
         </div>
     );

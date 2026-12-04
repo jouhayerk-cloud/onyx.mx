@@ -1298,6 +1298,9 @@ export const CratePackingManager: React.FC = () => {
             setSelectedItemIds(new Set());
             setSelectedQtys({});
             setCratesVersion(v => v + 1);
+        } catch (err: any) {
+            console.error('[Unpack] failed:', err);
+            toast.error(err?.message || tr("Unpack failed"), { id: tid });
         } finally {
             setIsSaving(false);
         }

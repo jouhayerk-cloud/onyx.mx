@@ -195,7 +195,7 @@ curl.exe -i -X POST "https://yircifkayqpuydfdqzlm.supabase.co/functions/v1/onyx-
 curl.exe -i -X POST "https://yircifkayqpuydfdqzlm.supabase.co/functions/v1/onyx-ai" `
   -H "Authorization: Bearer $env:ONYX_TEST_JWT" `
   -H "Content-Type: application/json" `
-  -d '{"messages":[{"role":"user","parts":[{"text":"Say OK"}]}],"model":"gemini-2.5-flash"}'
+  -d '{"messages":[{"role":"user","parts":[{"text":"Say OK"}]}],"model":"gemini-4-hydrogen"}'
 ```
 
 #### 5. `siri-token` (verify_jwt true)

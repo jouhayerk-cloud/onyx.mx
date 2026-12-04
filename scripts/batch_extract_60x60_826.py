@@ -1,12 +1,12 @@
 """
 batch_extract_60x60_826.py
-Re-extracts hex maps at 60x60 (3x resolution, 3,600 cells) for all items in 826.
+Re-extracts hex maps at GRID x GRID (120x120 since 3 Dec 2026) for all items in 826. Raw sampled RGB, no colour enhancement.
 Includes:
 - Mirror reflection de-contamination for EM-007..EM-022 (inner glass keyed to #FFFFFF).
-- High-fidelity 60x60 sampling for all photo angles.
+- GRID x GRID sampling for all photo angles.
 - Vividness-based hero selection for _pixel_map_hex (preserving backlit states).
-- Multi-angle spatial_points entries with dimensions "60x60", cols: 60, rows: 60.
-- Commits updates to Supabase database.
+- Multi-angle spatial_points entries with dimensions "GRIDxGRID", cols/rows GRID.
+- Writes the SQL file; runs it against Supabase only with --commit (name kept for history).
 """
 
 import sys
@@ -17,7 +17,12 @@ import time
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
-import requests
+import urllib.request
+
+GRID = 120
+CELLS = GRID * GRID
+DIMS = f'{GRID}x{GRID}'
+COMMIT = '--commit' in sys.argv
 
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 MIRROR_ITEM_IDS = {
@@ -45,9 +50,10 @@ def run_supabase_sql(sql_query=None, sql_file=None):
 def download_image(url, retries=2, timeout=20):
     for attempt in range(retries + 1):
         try:
-            r = requests.get(url, headers=HEADERS, timeout=timeout)
-            if r.status_code == 200 and len(r.content) > 0:
-                img = Image.open(io.BytesIO(r.content)).convert('RGBA')
+            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=timeout) as r:
+                status, content = r.status, r.read()
+            if status == 200 and len(content) > 0:
+                img = Image.open(io.BytesIO(content)).convert('RGBA')
                 return img
             time.sleep(1)
         except Exception as e:
@@ -84,7 +90,7 @@ def sample_mirror_to_60x60(img, item_id):
     else:
         cropped = img
         
-    small = cropped.resize((60, 60), Image.Resampling.BOX)
+    small = cropped.resize((GRID, GRID), Image.Resampling.BOX)
     w, h = small.size
     is_round = item_id in ROUND_MIRROR_IDS
     hex_list = []
@@ -125,7 +131,7 @@ def sample_mirror_to_60x60(img, item_id):
 
 def sample_standard_to_60x60(img):
     """Samples a standard non-mirror item to a 60x60 grid with backdrop filtering."""
-    small = img.resize((60, 60), Image.Resampling.BOX)
+    small = img.resize((GRID, GRID), Image.Resampling.BOX)
     w, h = small.size
     hex_list = []
 
@@ -203,7 +209,7 @@ def process_item(item):
 
         if img is None:
             print(f"  [WARN] Failed photo {idx} for {barcode}. Using #FFFFFF grid.")
-            hex_list = ['#FFFFFF'] * 3600
+            hex_list = ['#FFFFFF'] * CELLS
         else:
             if is_mirror:
                 hex_list = sample_mirror_to_60x60(img, item_id)
@@ -217,9 +223,9 @@ def process_item(item):
         sp_entry = {
             "type": "pixel_map",
             "index": idx,
-            "dimensions": "60x60",
-            "cols": 60,
-            "rows": 60,
+            "dimensions": DIMS,
+            "cols": GRID,
+            "rows": GRID,
             "hex_string": hex_string
         }
         if idx == 0 and existing_bitmap_url:
@@ -237,7 +243,7 @@ def process_item(item):
             best_idx = i
 
     pmu["_pixel_map_hex"] = angle_hex_strings[best_idx]
-    pmu["dimensions"] = "60x60"
+    pmu["dimensions"] = DIMS
 
     return {
         "id": item_db_id,
@@ -252,7 +258,7 @@ def process_item(item):
     }
 
 def main():
-    print("=== Supabase 826 60x60 Hex Map Batch Processor ===")
+    print(f"=== Supabase 826 {DIMS} Hex Map Batch Processor ({'COMMIT' if COMMIT else 'dry run'}) ===")
     print("Querying 826 items...")
     query = """
     SELECT json_agg(t) FROM (
@@ -280,7 +286,7 @@ def main():
     with_photos = [i for i in items if (i.get('media_urls') or '').strip()]
 
     print(f"Items without photos: {len(no_photos)} ({', '.join([i['item_id'] for i in no_photos])})")
-    print(f"Items to process at 60x60: {len(with_photos)}")
+    print(f"Items to process at {DIMS}: {len(with_photos)}")
 
     start_time = time.time()
     results = []
@@ -295,10 +301,10 @@ def main():
                 print(f"  [ERROR] Failed processing item: {e}")
 
     elapsed = time.time() - start_time
-    print(f"\nAll {len(results)} items extracted at 60x60 in {elapsed:.1f}s.")
+    print(f"\nAll {len(results)} items extracted at {DIMS} in {elapsed:.1f}s.")
 
     # Write SQL update
-    sql_file = os.path.join(os.path.dirname(__file__), 'update_826_60x60.sql')
+    sql_file = os.path.join(os.path.dirname(__file__), f'update_826_{DIMS}.sql')
     print(f"Writing SQL updates to {sql_file}...")
     with open(sql_file, 'w', encoding='utf-8') as f:
         f.write("BEGIN;\n\n")
@@ -306,7 +312,7 @@ def main():
             sp_json = json.dumps(res['spatial_points']).replace("'", "''")
             pmu_json = json.dumps(res['processed_media_urls']).replace("'", "''")
             f.write(
-                f"-- {res['item_id']} ({res['barcode']}) - {res['photo_count']} photos | Mirror: {res['is_mirror']} | Stone cells: {res['stone_cells']}/3600\n"
+                f"-- {res['item_id']} ({res['barcode']}) - {res['photo_count']} photos | Mirror: {res['is_mirror']} | Stone cells: {res['stone_cells']}/{CELLS}\n"
                 f"UPDATE inventory\n"
                 f"SET spatial_points = '{sp_json}'::jsonb,\n"
                 f"    processed_media_urls = '{pmu_json}'::jsonb,\n"
@@ -315,16 +321,19 @@ def main():
             )
         f.write("COMMIT;\n")
 
+    if not COMMIT:
+        print(f"Dry run: SQL written to {sql_file}, database untouched. Re-run with --commit to apply.")
+        return
     print(f"Executing SQL updates in Supabase linked database...")
     run_supabase_sql(sql_file=sql_file)
     print("Database updates committed successfully!")
 
     # Verify
-    verify_query = """
+    verify_query = f"""
     SELECT json_build_object(
         'total_826', count(*),
-        'with_60x60_sp', count(*) FILTER (WHERE spatial_points::text LIKE '%60x60%'),
-        'with_60x60_pmu', count(*) FILTER (WHERE processed_media_urls::text LIKE '%60x60%')
+        'with_grid_sp', count(*) FILTER (WHERE spatial_points::text LIKE '%{DIMS}%'),
+        'with_grid_pmu', count(*) FILTER (WHERE processed_media_urls::text LIKE '%{DIMS}%')
     )
     FROM inventory
     WHERE workbook = 'v826' OR book_barcode ILIKE '%826%';

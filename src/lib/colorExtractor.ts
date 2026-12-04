@@ -1,5 +1,4 @@
 // src/lib/colorExtractor.ts
-import { boostBowlHexColor, isBowlItem } from './canonicalColors';
 
 export const ALLOWED_SHOPIFY_COLORS = [
     "Black",
@@ -290,12 +289,9 @@ export interface PixelationResult {
  */
 export async function generateBitmapAndHexMap(
     imageUrl?: string | null,
-    cols = 60,
-    rows = 60,
+    cols = 120,
+    rows = 120,
     pixelSize = 80,
-    brightness = 149,
-    contrast = 61,
-    saturation = 199,
     material = '',
     title = '',
     color = ''
@@ -352,7 +348,8 @@ export async function generateBitmapAndHexMap(
                     const imgData = smallCtx.getImageData(0, 0, actualCols, actualRows).data;
 
                     // 2. Prepare high-res output canvas for grid bitmap (e.g. 40px blocks)
-                    const blockSize = Math.max(16, Math.round(pixelSize / 2));
+                    // Same output size as the old 60-cell grid (40px blocks): 120 cells get 20px.
+                    const blockSize = Math.max(8, Math.round(pixelSize * 30 / maxDim));
                     const outCanvas = document.createElement('canvas');
                     const outCtx = outCanvas.getContext('2d')!;
                     outCanvas.width = actualCols * blockSize;
@@ -365,22 +362,15 @@ export async function generateBitmapAndHexMap(
                     // Helper to format hex
                     const toHex = (n: number) => Math.min(255, Math.max(0, Math.round(n))).toString(16).padStart(2, '0').toUpperCase();
 
-                    // Bowl rule: bowls have concave interior shadows that desaturate and dull their sampled hex maps;
-                    // boost brightness and saturation at extraction time for bowls only.
-                    const isBowl = isBowlItem({ shape: title, title, material, color });
-                    const effBrightness = isBowl ? Math.max(brightness + 12, 161) : brightness;
-                    const effSaturation = isBowl ? Math.max(saturation + 30, 229) : saturation;
-                    // Sliders math adjustments
-                    const bOffset = (effBrightness - 100) * 1.2;
-                    const cFactor = (259 * ((contrast - 50) * 2 + 255)) / (255 * (259 - (contrast - 50) * 2));
-                    const sFactor = effSaturation / 100;
+                    // No colour enhancement (Ramses, 3 Dec 2026): each cell is the raw sampled RGB.
+                    // Brightness/contrast/saturation and the bowl boost were removed here.
 
                     for (let r = 0; r < actualRows; r++) {
                         for (let c = 0; c < actualCols; c++) {
                             const idx = (r * actualCols + c) * 4;
-                            let pr = imgData[idx];
-                            let pg = imgData[idx + 1];
-                            let pb = imgData[idx + 2];
+                            const pr = imgData[idx];
+                            const pg = imgData[idx + 1];
+                            const pb = imgData[idx + 2];
                             const pa = imgData[idx + 3];
 
                             let hex = '#FFFFFF';
@@ -399,25 +389,12 @@ export async function generateBitmapAndHexMap(
                             // catalogHubPipeline never samples a light-room frame.
                             //
                             // What happens when they disagree: at rgb(46,46,46) the
-                            // backdrop survives this guard, gains the +58.8
-                            // brightness offset below, and matches "Gray" in
+                            // backdrop survives this guard and matches "Gray" in
                             // COLOR_PALETTE -- so the room gets reported as the
                             // item's colour.
                             const isBlackBg = pr <= 45 && pg <= 45 && pb <= 45 && (Math.max(pr, pg, pb) - Math.min(pr, pg, pb)) <= 15;
                             if (pa >= 50 && !isBlackBg) {
-                                // Apply Brightness
-                                pr += bOffset; pg += bOffset; pb += bOffset;
-                                // Apply Contrast
-                                pr = cFactor * (pr - 128) + 128;
-                                pg = cFactor * (pg - 128) + 128;
-                                pb = cFactor * (pb - 128) + 128;
-                                // Apply Saturation (simple luminance adjustment)
-                                const gray = 0.2989 * pr + 0.5870 * pg + 0.1140 * pb;
-                                pr = gray + (pr - gray) * sFactor;
-                                pg = gray + (pg - gray) * sFactor;
-                                pb = gray + (pb - gray) * sFactor;
-
-                                hex = boostBowlHexColor(`#${toHex(pr)}${toHex(pg)}${toHex(pb)}`, isBowl);
+                                hex = `#${toHex(pr)}${toHex(pg)}${toHex(pb)}`;
                                 validBlocks++;
 
                                 // Color palette matching for Shopify
@@ -576,6 +553,7 @@ export function reconstructRgbPixelMap(spatialPoints: any): ReconstructedPixelMa
         else if (hexList.length === 400) { cols = 20; rows = 20; }
         else if (hexList.length === 3600) { cols = 60; rows = 60; }
         else if (hexList.length === 6400) { cols = 80; rows = 80; }
+        else if (hexList.length === 14400) { cols = 120; rows = 120; }
         else {
             cols = Math.max(1, Math.round(Math.sqrt(hexList.length)));
             rows = Math.ceil(hexList.length / cols);
@@ -583,7 +561,7 @@ export function reconstructRgbPixelMap(spatialPoints: any): ReconstructedPixelMa
     }
 
     const pixels: RgbPixel[] = hexList.map((rawHex: string) => {
-        const hex = boostBowlHexColor(rawHex.startsWith('#') ? rawHex : `#${rawHex}`, false);
+        const hex = rawHex.startsWith('#') ? rawHex : `#${rawHex}`;
         const cleanHex = hex.startsWith('#') ? hex.slice(1) : hex;
         const num = parseInt(cleanHex, 16);
         const r = (num >> 16) & 255;

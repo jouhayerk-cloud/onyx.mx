@@ -4,7 +4,7 @@ import type { AxoMirrorClass } from './axoMirrors';
 import type { AxoExtraClass } from './axoExtra';
 import { classifyGeometry } from './geometry';
 import type { Geometry } from './geometry';
-import { resolveStonePalette, resolveStonePaletteRaw, resolveItemColor, enhanceStoneColor, boostBowlHexColor, enhanceHexMapStringForItem, isBowlItem } from './canonicalColors';
+import { resolveStonePalette, resolveStonePaletteRaw, resolveItemColor } from './canonicalColors';
 import type { StonePalette } from './canonicalColors';
 
 export { resolveStonePalette, resolveItemColor };
@@ -80,9 +80,7 @@ export function normalizeHexMapTexture(
     srcCols: number,
     srcRows: number,
     targetCols = 20,
-    targetRows = 20,
-    isBowl = false,
-    noSaturationBoost = false
+    targetRows = 20
 ): string[] {
     if (!hexList || hexList.length === 0) return [];
 
@@ -239,9 +237,8 @@ export function normalizeHexMapTexture(
         }
     }
 
-    // Do not stack enhanceStoneColor on top of boostBowlHexColor (which caused near-white blowout and oversaturation on bowl axos).
-    if (noSaturationBoost) return result;
-    return result.map(h => isBowl ? boostBowlHexColor(h, true) : enhanceStoneColor(h));
+    // No colour boost on the texture (Ramses, 3 Dec 2026): the stone shows as sampled.
+    return result;
 }
 
 /**
@@ -938,8 +935,8 @@ export async function generateAxonometricDataUrl(
 
         let hexPattern: CanvasPattern | null = null;
         let parsedHexList: string[] = [];
-        let tCols = 60;
-        let tRows = 60;
+        let tCols = 120;
+        let tRows = 120;
 
         try {
             if (hexMapString) {
@@ -965,6 +962,7 @@ export async function generateAxonometricDataUrl(
                         else if (len === 160) { sCols = isTall ? 8 : 20; sRows = isTall ? 20 : 8; }
                         else if (len === 3600) { sCols = 60; sRows = 60; }
                         else if (len === 6400) { sCols = 80; sRows = 80; }
+                        else if (len === 14400) { sCols = 120; sRows = 120; }
                         else if (len === 400) { sCols = 20; sRows = 20; }
                         else if (len === 100) { sCols = 10; sRows = 10; }
                         else if (len === 64) { sCols = 8; sRows = 8; }
@@ -975,13 +973,13 @@ export async function generateAxonometricDataUrl(
                             sRows = Math.ceil(len / sCols);
                         }
                     }
-                    parsedHexList = normalizeHexMapTexture(rawHexList, sCols, sRows, tCols, tRows, geom === 'bowl' || isBowlItem({ shape: shapeStr, description: descStr }), noSatBoost);
+                    parsedHexList = normalizeHexMapTexture(rawHexList, sCols, sRows, tCols, tRows);
                 }
             }
 
             // Fallback: If no photo hex map, use canonical stone palette to build continuous veined texture
             if (!parsedHexList || parsedHexList.length === 0) {
-                parsedHexList = normalizeHexMapTexture(palette.gradientColors, 4, 4, tCols, tRows, geom === 'bowl' || isBowlItem({ shape: shapeStr, description: descStr }), noSatBoost);
+                parsedHexList = normalizeHexMapTexture(palette.gradientColors, 4, 4, tCols, tRows);
             }
 
             if (parsedHexList && parsedHexList.length > 0) {

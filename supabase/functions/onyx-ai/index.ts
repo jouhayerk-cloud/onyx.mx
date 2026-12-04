@@ -19,11 +19,7 @@ const ALLOWED_MODELS = [
   "gemini-4-neon",
   "gemini-4-carbon",
   "gemini-3.8-flash",
-  "gemini-3.7-flash",
-  "gemini-3.6-flash",
   "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
-  "gemini-3.1-pro-preview",
 ];
 
 async function authenticateCaller(req: Request) {
@@ -119,7 +115,7 @@ serve(async (req: Request) => {
   // Build the upstream payload on the server: a signed-in caller must not choose arbitrary Gemini fields or an unbounded output size.
   // Only these top-level fields are forwarded, and generationConfig is rebuilt from a whitelist with clamped numbers.
   const src: Record<string, any> = Array.isArray(messages) ? { contents: messages } : messages;
-  const MAX_OUTPUT_TOKENS = 8192;
+  const MAX_OUTPUT_TOKENS = 32768;
   const clamp = (v: unknown, lo: number, hi: number): number | undefined =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined;
   const payload: Record<string, unknown> = { contents: src.contents };

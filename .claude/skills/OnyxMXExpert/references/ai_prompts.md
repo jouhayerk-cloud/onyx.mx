@@ -4,8 +4,8 @@
 
 | Model | Use Case | Location |
 |-------|----------|----------|
-| `gemini-4-hydrogen` (fallbacks: `gemini-3.8-flash`, `gemini-4-argon`) | Book 826 titles, marketing descriptions, color classification, type categorization, spatial segmentation, `character_ai` | `src/lib/ai/models.ts` (`content`, `segmentation`), `BatchProcessingWizard.tsx` |
-| `gemini-3.5-flash-lite` (fallbacks: `gemini-4-hydrogen`, `gemini-3.8-flash`) | Fast translation notes and intent triage | `src/lib/ai/models.ts` (`translate`, `triage`) |
+| `gemini-4-hydrogen` (fallbacks: `gemini-4-argon`, `gemini-4-neon`) | Book 826 titles, marketing descriptions, color classification, type categorization, spatial segmentation, `character_ai` | `src/lib/ai/models.ts` (`content`, `segmentation`), `BatchProcessingWizard.tsx` |
+| `gemini-4-hydrogen` (fallback: `gemini-4-argon`) | Translation notes and intent triage | `src/lib/ai/models.ts` (`translate`, `triage`) |
 | `gemini-nano-banana-2.1` (fallbacks: `gemini-3.1-flash-lite-image`, `gemini-3-pro-image`) | Background replacement and Scene Composer | `src/lib/ai/models.ts` (`bgReplace`), `SceneComposerView.tsx` |
 | `gemini-omni-1.2-flash` | Video background removal via `/v1beta/interactions` | `src/lib/ai/models.ts` (`video`), `videoAI.ts` |
 | `gemini-3.8-live` | Live audio voice orb | `src/features/onyx/BotOrb.tsx` |
