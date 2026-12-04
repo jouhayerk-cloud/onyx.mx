@@ -1,0 +1,175 @@
+# Live shareable Winter Inventory catalog: research
+
+4 Dec 2026. Branch `research/live-catalog-viewer`, from `origin/main` 5a884dc6. Nothing deployed, no database writes.
+
+## 1. Recommendation
+
+- A `catalogs` table holds a frozen item list behind a random, revocable id.
+- A `?catalogid=` mode in the `artifact` edge function returns small card records. No hex maps, no raw uploads.
+- A separate Pages entry, `catalog.html?c=<id>`, shows a hairline Type menu, then a Type page, then the existing `TagPublicView`.
+- Colour-bar shades (6 per item) are computed in the staff app at publish time and stored in the catalog row, so the public path never reads a hex map for them.
+
+## 2. Data source and identity
+
+| Option | For | Against | Verdict |
+|---|---|---|---|
+| Item list in the URL | No schema change | 500 tags is about 6 KB of URL; no revoke; anyone can edit the list | Reject |
+| `?season=826` | Short | Guessable; publishes the whole book, with prices, to anyone | Reject |
+| `catalogs` table, uuid | Short link and QR, revocable, titled, auditable | One migration | **Use** |
+
+```sql
+create table public.catalogs (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null,
+  subtitle   text,
+  items      jsonb not null,   -- [{"id":"<inventory id>","shades":["#RRGGBB", ...]}] in PDF season order
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  revoked_at timestamptz
+);
+alter table public.catalogs enable row level security;
+revoke all on public.catalogs from anon;
+-- plus select / insert / update policies for the roles the owner picks (section 10)
+```
+
+- "Season 826" is a selection shortcut at publish time, not a stored filter. Membership is frozen; the data shown is current. "Update catalog" rewrites `items` under the same id, so the link and QR keep working.
+- `inventory` is the only source (the `*_826` tables are retired, `src/lib/database.ts:467`). Production rows are out of scope.
+- Items without `book_barcode` cannot open a detail page: leave them out at publish and say how many were left out.
+
+The current Inventory "share" link (`?artifact=inventory&ids=`, `UnifiedInventoryView.tsx:1680`) opens inside the signed-in app. It is not a public catalog and can stay as it is.
+
+## 3. Endpoint
+
+`GET /functions/v1/artifact?catalogid=<uuid>&format=json`, placed beside the `crateid` branch and returning before the tag regex. `verify_jwt` is already false for `artifact`. Unknown or revoked id: 404.
+
+```jsonc
+{ "found": true, "title": "...", "subtitle": "...", "updatedAt": "...",
+  "items": [{
+    "tag": "EM826111MLF", "vendor": "EM",
+    "shape": "...", "shortDescription": "...", "generatedType": "...", "title": "...",
+    "color": "...", "material": "...", "quantity": 1,
+    "specs": { "widthCm": 0, "heightCm": 0, "lengthCm": 0, "weightKg": 0 },
+    "codes": { "aq": "...", "ld": "..." }, "retailUsd": 0,
+    "thumb": "https://lh3...", "cutout": "https://lh3...",
+    "shades": ["#...", "#..."]
+  }] }
+```
+
+Same public-field rules as the tag record:
+
+- Build every object field by field (as `publicArtifact` does). Never spread a database row into the response.
+- Processed images only (`processedImages`, `cutoutImages`). No `media_urls` in the output.
+- AQ / LD codes and USD retail are the only prices. Retail fallback for a null `book_retail` stays server side (share the existing code).
+- Not sent: inventory ids, description body, `processed_media_urls`, `spatial_masks`, `spatial_points`, hex maps, vendor names.
+
+### Reading rows without the hex maps
+
+A 120x120 map is 14,400 cells joined as `#RRGGBB,`, about 115 KB (computed from the format, `HexColorMapEditor.tsx:593`). It is stored per angle in `spatial_points` and **also** for the hero in `processed_media_urls._pixel_map_hex` (`src/lib/ai/persist.ts:380`). The catalog needs `processed_media_urls` for the clean-room images, so a plain select of 500 rows would pull up to about 58 MB into the function.
+
+Strip the key inside Postgres with one function, callable by the service role only:
+
+```sql
+-- sketch; confirm the column type (jsonb or text) before writing the migration
+select i.id, i.book_barcode, ...,
+       i.processed_media_urls::jsonb - '_pixel_map_hex' as processed_media_urls,
+       i.spatial_masks
+from public.catalogs c
+cross join lateral jsonb_array_elements(c.items) with ordinality e(v, n)
+join public.inventory i on i.id::text = e.v->>'id'
+where c.id = p_id and c.revoked_at is null
+order by e.n;
+```
+
+Why shades are stored at publish time: the public `getItemBandShades` needs the hex map, or a pinned `band_shades`. Computing 500 maps in the function costs about 7 million cells of parsing, too much for an edge function CPU budget. The staff app already holds the maps and uses the PDF code, so bars match the PDF exactly. They are the one thing that can go stale; "Update catalog" refreshes them.
+
+Send `Cache-Control: public, max-age=300`.
+
+## 4. Routing on GitHub Pages
+
+Follow the `crate.html` pattern:
+
+- `catalog.html` + `src/catalogEntry.tsx`.
+- Add to `build.rollupOptions.input` in `vite.config.ts`.
+- Add `/\/catalog\.html/` to the workbox `navigateFallbackDenylist`, or the installed app answers with the shell.
+- URL: `https://jouhayerk-cloud.github.io/onyx.mx/catalog.html?c=<uuid>`.
+- Hash for position: `#type=bowl`, `#tag=EM826111MLF`. Browser back works, nothing needs a server rewrite.
+
+Link previews: Pages is static, so every catalog gets the same Open Graph tags from `catalog.html`. A per-catalog preview would need the edge function to serve HTML to crawlers. Check first that the existing tag crawler branch really arrives as `text/html`; I did not verify it.
+
+## 5. Hairline menu on the web
+
+The geometry is already web-ready. The PDF's `getHairlineIconDataUrl` (`pdfExport.ts:710`) builds SVG path data (`buildTypeFigure`, then `buildMotifFigure`, then `buildFamilyFigure`) and paints it on a canvas. `ShapeFigure` (`src/features/entry/hairline/ShapeFigure.tsx`) renders the same parts as live SVG. No canvas, no PNG, no new drawing code.
+
+To match the cover, which passes no shape (`pdfExport.ts:4771`):
+
+```tsx
+<ShapeFigure typeId={canonId} family={classifyGeometry('', canonId).geom}
+             isMirror={classifyGeometry('', canonId).isMirror} {...motifFor('', canonId)} />
+```
+
+Grouping and order must be the PDF's: `catalogTypeOf`, `seasonKeyOf` and the season sort. Today `catalogTypeOf`, `resolveCleanProductType` and `cleanSingleTypeName` are private in `pdfExport.ts`. Move those pure functions to a new `src/lib/catalogGrouping.ts` used by both. Do not import `pdfExport` into the menu.
+
+`shapeFigure.css` assumes a dark plate and colours by type. Override `--sf-plate-base`, `--sf-c` and fills per theme under the catalog root, so the figures read as thin ink lines like the PDF cover.
+
+### Screens (apple-design, taste, LiquidOnyx)
+
+1. **Cover.** Title and subtitle, the two brand logos, a grid of Types (figure, name, item count), and the colour band (one stripe per item from `shades`). 2 columns on a phone, up to 6 on desktop.
+2. **Type page.** A sticky glass bar with a horizontally scrolling rail of small figures and counts (the menu, with the current Type marked). Below it the items grouped by colour: cutout or thumbnail, tag key, title, size, colour bar. Flat rows separated by space and tone, no boxed cards.
+3. **Item.** `TagPublicView` unchanged, over the list: `tagId` from the hash, `onBack={() => history.back()}`. The list keeps its scroll position.
+
+Rules: share the tag view's three themes and the `onyx.tagview.theme` key (move `ThemeSwitcher` and the tokens to a shared file, widen the selector to `:is(#tagview, #catalog)`); glass only on the floating bar; 44 pt targets; a text label under every figure; tabular counts; lucide icons, no emoji; reduced motion turns off the figure spring and smooth scrolling.
+
+Not in the first version: search, filters, cart or enquiry, PDF download, offline support.
+
+## 6. Performance
+
+Measured on the `dist` build of 3 Dec:
+
+- `crate.html` preloads **4.8 MB raw, 1.5 MB gzip**, although it is "standalone": it imports `lib/utils` and `crateCatalogPdf`, which drag in the app index chunk (1.77 MB), the 674 KB stylesheet, jsPDF, QR libraries and the logo chunk. Do not copy its import graph.
+- `TagPublicView` itself is 17 KB, but it imports `pdfExport` (86 KB, plus jsPDF) and `rareEarthLogo` (428 KB).
+
+So:
+
+- `catalogEntry` imports only React, `ShapeFigure`, `catalogGrouping`, `canonicalType`, `geometry` and its CSS. No `lib/utils`, no `pdfExport`.
+- `TagPublicView` is `React.lazy`, loaded on the first item open.
+- Check the preload list in the built `catalog.html` as the gate. Target under 200 KB gzip before images.
+- Payload estimate: 0.5 to 0.7 KB per item, so about 300 KB raw (60 KB gzip) for 500 items. One request, no paging.
+- Images: `loading="lazy"`, sized lh3 URLs (`=w400`; verify on real files), `content-visibility: auto` on Type sections.
+- Each item open calls `?tagid=`, which still returns that item's hex map (about 115 KB). Acceptable for one item.
+
+I could not measure real row sizes: the database did not answer (section 9). The size figures above are computed from the storage format.
+
+## 7. Build plan
+
+Effort is focused agent-session time, with owner review between phases.
+
+| Phase | Work | Effort | Done when |
+|---|---|---|---|
+| 0 | Owner answers (section 10); database healthy | - | |
+| 1 | `catalogGrouping.ts` extracted from `pdfExport` with a small check that Types and order are unchanged | 2 h | PDF output identical, typecheck passes |
+| 2 | `catalog.html`, entry, cover and Type page on fixture JSON; shared theme file | 6-8 h | Owner approves the look on iPhone and desktop |
+| 3 | Migration (table, RLS, read function) and `?catalogid=` mode | 3-4 h | Response checked field by field; no hex, no raw URL, no MXN; revoked id gives 404 |
+| 4 | Publish from Inventory: selection or season, title, shades, copy link / QR, update, revoke | 4-5 h | A published link opens signed out |
+| 5 | Item overlay, hash routing, performance gate, crawler preview | 3 h | Preload under 200 KB gzip; back button works |
+| 6 | Review, then deploy (owner: migration, function, push to `main`) | 2 h | |
+
+Total about 20 to 24 hours. Phases 2 and 3 can run in parallel once the response shape in section 3 is fixed.
+
+## 8. Existing problems found while reading (not changed)
+
+1. **`?crateid=` leaks more than the tag rules allow.** It returns inventory rows straight from the select (`artifact/index.ts:261-275`), so the browser receives `media_urls` (raw uploads), the whole `processed_media_urls` (with hex map) and `spatial_masks`. No MXN prices are selected. Fix: pass each row through the same shaping as tags.
+2. **Pinned colour bars are ignored on the public tag page.** The function does not send `band_shades` or `_band_shades`, so `TagPublicView` derives bars from the raw map.
+3. **Vendor names ship in the public JavaScript.** `TagPublicView` imports `vendors` from `consts.tsx`, which holds full names beside the colours (only the colour is shown). `motifFor` pulls in the same module. Fix: a names-free code-to-colour map for public entries.
+4. `src/lib/seasons.ts` still describes the retired `*_826` tables.
+
+## 9. Production was unresponsive during this research
+
+From about 03:00 UTC on 4 Dec, `?tagid=` lookups hung, REST returned 522 / 546 / 504 and Postgres logged statement timeouts, while the project reported `ACTIVE_HEALTHY` and Pages loaded. Cause not diagnosed. This is the reason for the missing row-size measurements, and it should be resolved before phase 3.
+
+## 10. Decisions for the owner
+
+1. A catalog link publishes AQ / LD codes and retail for hundreds of items at once, and the codes encode cost (see the note in `artifact/index.ts`). Same as the tag page, or a per-catalog switch to hide codes and show retail only?
+2. Who may publish and revoke: Developer and Admin only, or also ClientBoss and ClientAccounting?
+3. Sold or shipped items in a published catalog: keep, mark, or hide?
+4. Links never expire unless revoked: is that right?
