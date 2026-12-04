@@ -40,7 +40,7 @@ export function buildCatalogRows(records: CatalogRecord[], rate: number, workboo
     // One figure per Type, from the first item's shape, as the PDF cover draws it.
     const figures = new Map<string, CatalogFigure>();
     const items = sorted.map(it => {
-        const { type, shape } = seasonKeyOf(it);
+        const { type, shape, color: colorGroup } = seasonKeyOf(it);
         let fig = figures.get(type);
         if (!fig) {
             const typeId = canonicalType(type, shape).id || type.toLowerCase().replace(/\s+/g, '-');
@@ -58,6 +58,7 @@ export function buildCatalogRows(records: CatalogRecord[], rate: number, workboo
             id,
             shades: getItemBandShades(normalizeInventoryData(data), data),
             type,
+            colorGroup,
             vendorColor: (palette[code] || palette[tagCode])?.color || '#555555',
             fig,
         };

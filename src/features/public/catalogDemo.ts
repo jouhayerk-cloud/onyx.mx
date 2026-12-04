@@ -17,6 +17,7 @@ const card = (type: string, typeId: string, color: string, extra: Partial<Catalo
         tag: `ZZ999${100 + n}DEM`,
         codeSuffix: `${1000 + n * 37}QQQ`,
         type,
+        colorGroup: color.toUpperCase(),
         fig: { typeId },
         shades: STONE[color],
         vendorColor: '#9CA3AF',

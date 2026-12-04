@@ -19,6 +19,8 @@ export interface CatalogRowItem {
     shades: string[];
     /** Catalog Type label as the PDF groups it (seasonKeyOf().type). */
     type: string;
+    /** The colour the PDF sorts by inside a Type (seasonKeyOf().color, upper case, '' when none). */
+    colorGroup: string;
     /** Vendor tag colour. Vendor names never leave the staff app. */
     vendorColor: string;
     fig: CatalogFigure;
@@ -31,6 +33,8 @@ export interface CatalogCard {
     /** Rounded USD retail followed by the AQ code, e.g. "2008MOD" ('' when neither exists). */
     codeSuffix: string;
     type: string;
+    /** Section of the Type page: CatalogRowItem.colorGroup. Item order already follows it. */
+    colorGroup: string;
     fig: CatalogFigure;
     shades: string[];
     vendorColor: string;

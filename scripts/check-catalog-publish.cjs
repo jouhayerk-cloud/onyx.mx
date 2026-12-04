@@ -43,8 +43,10 @@ assert.ok(by['4'].shades.length >= 1 && by['4'].shades.every(s => /^#[0-9a-f]{6}
 assert.strictEqual(by['4'].vendorColor, vendors.CA.color);
 assert.strictEqual(by['1'].vendorColor, vendors.EM.color);
 assert.strictEqual(by['4'].fig.typeId, 'bowl');
+// The section key is the PDF's: material words stripped, upper case.
+assert.strictEqual(buildCatalogRows([rec('9', 'EM8269MLF', 'EM', 'Bowl', 'Large', 'Honey Onyx')], 17, '826').items[0].colorGroup, 'HONEY');
 assert.deepStrictEqual(by['4'].fig, by['2'].fig, 'one figure per Type');
-for (const i of items) assert.deepStrictEqual(Object.keys(i), ['id', 'shades', 'type', 'vendorColor', 'fig']);
+for (const i of items) assert.deepStrictEqual(Object.keys(i), ['id', 'shades', 'type', 'colorGroup', 'vendorColor', 'fig']);
 const json = JSON.stringify(items);
 for (const v of Object.values(vendors)) if (v.name.length > 4) assert.ok(!json.includes(v.name), 'no vendor name in the catalog rows');
 

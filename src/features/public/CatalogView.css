@@ -9,6 +9,9 @@ body { margin: 0; line-height: 1.5; -webkit-text-size-adjust: 100%; }
 :where(a) { color: inherit; text-decoration: none; }
 :where(button) { font: inherit; color: inherit; }
 
+/* The shared light dim ink is 4.3:1 on the ground: too faint for this page's small text (AA needs 4.5). */
+html body #catalog[data-theme][data-theme="light"] { --c-dim: #556274; }
+
 html body #catalog[data-theme] {
     position: fixed;
     inset: 0;
@@ -56,7 +59,7 @@ html body #catalog[data-theme] {
 }
 #catalog .cat-cover-head h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance; }
 #catalog .cat-cover-head p { margin-top: 6px; font-size: clamp(18px, 2.4vw, 24px); }
-#catalog .cat-logos { display: flex; align-items: center; gap: 20px; }
+#catalog .cat-logos { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 #catalog .cat-logos img { width: auto; }
 #catalog .cat-logo-reg { height: 40px; }
 #catalog .cat-logo-aod { height: 22px; }
@@ -90,7 +93,7 @@ html body #catalog[data-theme] {
     backdrop-filter: blur(18px) saturate(var(--saturation));
 }
 #catalog .cat-bar-top {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
+    display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 8px;
     padding: 6px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
 }
 #catalog .cat-bar-top > :last-child { justify-self: end; }
@@ -98,7 +101,7 @@ html body #catalog[data-theme] {
     display: inline-flex; align-items: center; gap: 2px; justify-self: start;
     min-width: 44px; min-height: 44px; padding-right: 8px; border-radius: 10px; font-size: 15px; font-weight: 600;
 }
-#catalog .cat-bar h1 { font-size: 17px; line-height: 1.2; text-align: center; }
+#catalog .cat-bar h1 { font-size: 17px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 #catalog .cat-bar h1 span { font-weight: 400; color: var(--c-dim); }
 #catalog .cat-rail {
     position: relative; display: flex; gap: 4px;
@@ -120,7 +123,7 @@ html body #catalog[data-theme] {
     width: 100%; max-width: 1180px; margin: 0 auto;
     padding: 8px clamp(12px, 3vw, 28px) max(48px, env(safe-area-inset-bottom));
 }
-#catalog .cat-page h2 { margin: 28px 8px 6px; font-size: 20px; letter-spacing: -0.015em; }
+#catalog .cat-page h2 { margin: 28px 8px 6px; font-size: 20px; letter-spacing: -0.015em; text-transform: capitalize; }
 #catalog .cat-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 4px 16px; }
 #catalog .cat-rows li { min-width: 0; }
 #catalog .cat-row {
@@ -157,7 +160,7 @@ html body #catalog[data-theme] {
     html body #tagview[data-theme], html body #tagview[data-theme] .tv-bar { background: var(--c-bg) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-    html body #catalog[data-theme], #catalog * { transition: none !important; animation: none !important; }
+    html body #catalog[data-theme], #catalog *, #catalog *::after { transition: none !important; animation: none !important; }
     #catalog a:active { transform: none; }
     /* ShapeFigure's pointer spring does not check the preference itself. */
     #catalog .sf-figure { pointer-events: none; }
