@@ -110,7 +110,7 @@ To match the cover, which passes no shape (`pdfExport.ts:4771`):
              isMirror={classifyGeometry('', canonId).isMirror} {...motifFor('', canonId)} />
 ```
 
-Grouping and order must be the PDF's: `catalogTypeOf`, `seasonKeyOf` and the season sort. Today `catalogTypeOf`, `resolveCleanProductType` and `cleanSingleTypeName` are private in `pdfExport.ts`. Move those pure functions to a new `src/lib/catalogGrouping.ts` used by both. Do not import `pdfExport` into the menu.
+Grouping and order are the PDF's: the publisher runs `sortCatalogItems` and `seasonKeyOf` from `pdfExport.ts` and stores the result in the catalog row, so the viewer imports no PDF or classification code.
 
 `shapeFigure.css` assumes a dark plate and colours by type. Override `--sf-plate-base`, `--sf-c` and fills per theme under the catalog root, so the figures read as thin ink lines like the PDF cover.
 
@@ -135,7 +135,7 @@ Measured on the `dist` build of 3 Dec:
 
 So:
 
-- `catalogEntry` imports only React, `ShapeFigure`, `catalogGrouping`, `canonicalType`, `geometry` and its CSS. No `lib/utils`, no `pdfExport`.
+- `catalogEntry` imports React, `ShapeFigure`, the contract and its CSS. No `lib/utils`, no `pdfExport`.
 - `TagPublicView` is `React.lazy`, loaded on the first item open.
 - Check the preload list in the built `catalog.html` as the gate. Target under 200 KB gzip before images.
 - Payload estimate: 0.5 to 0.7 KB per item, so about 300 KB raw (60 KB gzip) for 500 items. One request, no paging.
