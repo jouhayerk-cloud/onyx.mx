@@ -65,12 +65,12 @@ Same public-field rules as the tag record:
 
 ### Reading rows without the hex maps
 
-A 120x120 map is 14,400 cells joined as `#RRGGBB,`, about 115 KB (computed from the format, `HexColorMapEditor.tsx:593`). It is stored per angle in `spatial_points` and **also** for the hero in `processed_media_urls._pixel_map_hex` (`src/lib/ai/persist.ts:380`). The catalog needs `processed_media_urls` for the clean-room images, so a plain select of 500 rows would pull up to about 58 MB into the function.
+A 120x120 map is 14,400 cells joined as `#RRGGBB,`: 115,201 characters (measured on a live `?tagid=` response, 119 KB in total). It is stored per angle in `spatial_points` and **also** for the hero in `processed_media_urls._pixel_map_hex` (`src/lib/ai/persist.ts:380`). The catalog needs `processed_media_urls` for the clean-room images, so a plain select pulls it for every row. All 222 v826 items average 111 KB of `processed_media_urls`, 24 MB for the book.
 
 Strip the key inside Postgres with one function, callable by the service role only:
 
 ```sql
--- sketch; confirm the column type (jsonb or text) before writing the migration
+-- sketch; processed_media_urls is a text column, so guard against rows that are not valid JSON
 select i.id, i.book_barcode, ...,
        i.processed_media_urls::jsonb - '_pixel_map_hex' as processed_media_urls,
        i.spatial_masks
@@ -138,7 +138,15 @@ So:
 - Images: `loading="lazy"`, sized lh3 URLs (`=w400`; verify on real files), `content-visibility: auto` on Type sections.
 - Each item open calls `?tagid=`, which still returns that item's hex map (about 115 KB). Acceptable for one item.
 
-I could not measure real row sizes: the database did not answer (section 9). The size figures above are computed from the storage format.
+Measured on 4 Dec after the restart (average / largest, characters):
+
+| Book | Items | `processed_media_urls` | `spatial_points` |
+|---|---|---|---|
+| v326 | 481 | 3.6 K / 406 K | 3.4 K / 377 K |
+| v825 | 23 | 0.8 K / 2.6 K | 0.8 K / 2.6 K |
+| v826 | 222 | 111 K / 152 K | 342 K / **4.15 M** |
+
+Totals for v826: 24 MB and 72 MB. The catalog payload estimate itself is still an estimate.
 
 ## 7. Build plan
 
@@ -146,7 +154,7 @@ Effort is focused agent-session time, with owner review between phases.
 
 | Phase | Work | Effort | Done when |
 |---|---|---|---|
-| 0 | Owner answers (section 10); database healthy | - | |
+| 0 | Owner answers (section 10); sync no longer pulls hex maps (section 9) | - | |
 | 1 | `catalogGrouping.ts` extracted from `pdfExport` with a small check that Types and order are unchanged | 2 h | PDF output identical, typecheck passes |
 | 2 | `catalog.html`, entry, cover and Type page on fixture JSON; shared theme file | 6-8 h | Owner approves the look on iPhone and desktop |
 | 3 | Migration (table, RLS, read function) and `?catalogid=` mode | 3-4 h | Response checked field by field; no hex, no raw URL, no MXN; revoked id gives 404 |
@@ -163,9 +171,13 @@ Total about 20 to 24 hours. Phases 2 and 3 can run in parallel once the response
 3. **Vendor names ship in the public JavaScript.** `TagPublicView` imports `vendors` from `consts.tsx`, which holds full names beside the colours (only the colour is shown). `motifFor` pulls in the same module. Fix: a names-free code-to-colour map for public entries.
 4. `src/lib/seasons.ts` still describes the retired `*_826` tables.
 
-## 9. Production was unresponsive during this research
+## 9. Production outage during this research
 
-From about 03:00 UTC on 4 Dec, `?tagid=` lookups hung, REST returned 522 / 546 / 504 and Postgres logged statement timeouts, while the project reported `ACTIVE_HEALTHY` and Pages loaded. Cause not diagnosed. This is the reason for the missing row-size measurements, and it should be resolved before phase 3.
+From about 03:00 to 03:41 UTC on 4 Dec, `?tagid=` lookups hung, REST returned 522 / 546 / 504 and Postgres logged statement timeouts, while the project reported `ACTIVE_HEALTHY`. The owner restarted the project and it answered again at 03:41.
+
+**Likely cause (not proven; I saw no CPU, memory or disk-IO metrics):** full-row inventory reads grew with the 120x120 maps. Both sync paths use `select('*')` on `inventory` (`src/lib/database.ts:432`, `src/lib/syncEngine.ts:32`), so each full sync of each device now moves roughly 100 MB of `spatial_points` and `processed_media_urls`, nearly all of it v826. In the six hours before the restart, most logged statement timeouts were `SELECT inventory.*` requests, the first at 22:31 UTC on 3 Dec.
+
+A restart does not remove this. Fix separately, before phase 3: keep hex maps out of list sync (explicit column list, or a separate table loaded per item), and check the item with 4.15 MB of `spatial_points`.
 
 ## 10. Decisions for the owner
 
