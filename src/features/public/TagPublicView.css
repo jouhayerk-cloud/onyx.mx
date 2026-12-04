@@ -7,62 +7,6 @@
    the prefers-color-scheme block), so the chosen theme always wins.
    ========================================================================== */
 
-html body #tagview[data-theme] {
-    --c-bg: #f1f5f9;
-    --c-ink: #1e293b;
-    --c-dim: #64748b;
-    --c-accent: #0052f5;
-    --c-glass: #bbbbbc;
-    --c-light: #ffffff;
-    --c-step: color-mix(in srgb, var(--c-ink) 5%, var(--c-bg));
-    --saturation: 150%;
-
-    /* TagView.css tokens, pointed at the theme */
-    --tv-ink: var(--c-ink);
-    --tv-dim: var(--c-dim);
-    --tv-faint: var(--c-dim);
-    --tv-accent: var(--c-accent);
-    --tv-edge: transparent;
-    --tv-surface: var(--c-bg);
-    --tv-panel: var(--c-step);
-    --tv-sheen: var(--c-step);
-
-    background: var(--c-bg);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    color: var(--c-ink);
-    color-scheme: light;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "DM Sans", "Atkinson Hyperlegible", system-ui, sans-serif;
-    transition: background-color 0.4s ease, color 0.4s ease;
-}
-
-html body #tagview[data-theme="dark"] {
-    --c-bg: #0d0b0a;
-    --c-ink: #f5f5f0;
-    --c-dim: #8a8e85;
-    --c-accent: #8da388;
-    --c-glass: #1a1614;
-    --c-light: #f5f5f0;
-    color-scheme: dark;
-}
-
-html body #tagview[data-theme="dim"] {
-    --c-bg: #1e0f32;
-    --c-ink: #ffffff;
-    --c-dim: #a0f0ef;
-    --c-accent: #00e5ff;
-    --c-glass: #2a0a4a;
-    --c-light: #a0f0ef;
-    --saturation: 200%;
-    color-scheme: dark;
-}
-
-#tagview .tv-sr {
-    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
-    clip: rect(0 0 0 0); overflow: hidden; white-space: nowrap;
-}
-
 /* ── Bar ─────────────────────────────────────────────────────────────── */
 html body #tagview[data-theme] .tv-bar {
     background: color-mix(in srgb, var(--c-bg) 78%, transparent);
@@ -131,47 +75,6 @@ html body #tagview[data-theme] .tv-btn {
 html body #tagview[data-theme] .tv-btn:hover { background: var(--c-step); box-shadow: none; }
 html body #tagview[data-theme] .tv-btn svg { color: currentColor; }
 html body #tagview[data-theme] .tv-tag { box-shadow: none; border: 0; }
-
-/* ── Theme switcher (Edge's glass pill, sized for the bar) ───────────── */
-#tagview .tv-switcher {
-    position: relative;
-    display: flex;
-    margin: 0;
-    padding: 3px;
-    border: 0;
-    border-radius: 99em;
-    background-color: color-mix(in srgb, var(--c-glass) 14%, transparent);
-    -webkit-backdrop-filter: blur(12px) saturate(var(--saturation));
-    backdrop-filter: blur(12px) saturate(var(--saturation));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-light) 14%, transparent);
-    isolation: isolate;
-}
-#tagview .tv-switcher::after {
-    content: "";
-    position: absolute;
-    top: 3px; left: 3px;
-    width: 40px; height: calc(100% - 6px);
-    border-radius: 99em;
-    background-color: color-mix(in srgb, var(--c-glass) 40%, transparent);
-    z-index: -1;
-    transition: translate 400ms cubic-bezier(1, 0, 0.4, 1);
-}
-#tagview .tv-switcher[data-active="1"]::after { translate: 40px 0; }
-#tagview .tv-switcher[data-active="2"]::after { translate: 80px 0; }
-#tagview .tv-switcher-opt {
-    display: grid; place-items: center;
-    width: 40px; height: 34px;
-    border-radius: 99em;
-    color: var(--c-ink);
-    cursor: pointer;
-    transition: color 0.3s;
-}
-#tagview .tv-switcher-opt:hover { color: var(--c-accent); }
-#tagview .tv-switcher-opt { overflow: hidden; transition: color 0.3s, width 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease; }
-/* Collapsed: only the active icon shows, and the pill sits under it. */
-#tagview .tv-switcher:not(.is-open) .tv-switcher-opt:not(.is-active) { width: 0; opacity: 0; }
-#tagview .tv-switcher:not(.is-open)::after { translate: 0 0; }
-#tagview .tv-switcher-opt:has(input:focus-visible) { outline: 2px solid var(--c-accent); outline-offset: 1px; }
 
 /* ── Page ─────────────────────────────────────────────────────────────── */
 #tagview .tv-page {
@@ -394,7 +297,7 @@ html body #tagview[data-theme] .tv-axo img {
     margin-top: clamp(64px, 9vw, 120px);
 }
 #tagview .tv-foot-mim { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; letter-spacing: -0.02em; }
-#tagview .tv-foot-logos { display: flex; align-items: center; gap: 24px; }
+#tagview .tv-foot-logos { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
 #tagview .tv-foot-logos img { height: 26px; width: auto; object-fit: contain; }
 #tagview .tv-foot-logos .tv-logo-reg { height: 34px; }
 
@@ -472,3 +375,8 @@ html body #tagview[data-theme] .tv-axo img {
 @media (prefers-reduced-motion: reduce) {
     #tagview *, #tagview *::after { transition: none !important; animation: none !important; }
 }
+
+/* Sold or shipped piece, opened from the live catalog. */
+#tagview .tv-sold { margin: 0 0 6px; font-size: 15px; font-weight: 800; color: var(--c-accent); }
+#tagview .tv-hero.is-sold img { opacity: 0.55; }
+@media (pointer: coarse) { html body #tagview[data-theme] .tv-btn--icon { flex: none; width: 44px; min-height: 44px; } }

@@ -46,10 +46,16 @@ export interface CatalogCard {
     thumb: string | null;
 }
 
-/** GET /functions/v1/artifact?catalogid=<uuid>&format=json. Unknown, revoked or expired: 404 {found:false}. */
+/** GET /functions/v1/artifact?catalogid=<Label>-<code>&format=json. Unknown, revoked or expired: 404 {found:false}. */
 export type CatalogResponse =
     | { found: false }
     | { found: true; title: string; subtitle: string | null; updatedAt: string; items: CatalogCard[] };
 
-/** Public page of a catalog. Position inside it lives in the hash: #type=<name>, #tag=<tagid>. */
-export const catalogUrl = (id: string) => `https://jouhayerk-cloud.github.io/onyx.mx/catalog.html?c=${encodeURIComponent(id)}`;
+/**
+ * Public link of a catalog; index.html forwards it to catalog.html. The label is the title, only there to be read:
+ * `code` (catalogs.code) alone selects the catalog. Position inside it lives in the hash: #type=<name>, #tag=<tagid>.
+ */
+export const catalogUrl = (code: string, title = '') => {
+    const label = title.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+    return `https://jouhayerk-cloud.github.io/onyx.mx/?catalog=${label ? `${label}-` : ''}${code}`;
+};

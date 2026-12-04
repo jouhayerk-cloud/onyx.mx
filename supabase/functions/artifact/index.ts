@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { catalogBody, cleanImageUrl, cutoutImages, isHttp, catalogCode, isVideo, num, processedImages, retailFromCost } from "./shape.ts"
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ""
 // Service role, not anon. This runs server-side only, so the key never reaches a
@@ -8,9 +9,6 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ""
 const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ""
 
 const APP_URL = 'https://jouhayerk-cloud.github.io/onyx.mx/'
-
-// MXN per USD. Mirrors DEFAULT_EXCHANGE_RATE in src/lib/consts.tsx — keep in sync.
-const DEFAULT_RATE = 17.0
 
 // Columns this function reads. Acquisition cost (price_mxn), landed cost,
 // book_acquisition, vendor notes and every payment field are deliberately
@@ -39,106 +37,6 @@ const cors = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS'
 }
 
-// ── Images: processed only ───────────────────────────────────────────────────
-// The public page shows background-replaced photographs and nothing else — never
-// a raw upload. processed_media_urls is a JSON map from each source photo to its
-// processed version, mixed with "_"-prefixed metadata entries (_pixel_map_hex,
-// _bitmap_url, _generated_color, _generated_type) that are not images. Keys are
-// written in either the raw or the cleaned form of the source URL, so entries
-// are matched to the item's photos by Drive file id — checked against the whole
-// catalogue on 19 Sep 2026: all 306 processed entries match a current photo
-// that way, none are stale and none are videos. generated_png_url is the
-// processed hero from the older pipeline and counts as processed; it is
-// de-duplicated by file id against the map.
-
-const VIDEO_EXT = ['mov', 'mp4', 'webm', 'ogg', 'm4v', 'avi', 'mkv']
-const isVideo = (u: string) => {
-  const ext = String(u || '').split(/[?#&]/)[0].split('.').pop()?.toLowerCase() || ''
-  return VIDEO_EXT.includes(ext)
-}
-const driveId = (u: string): string | null => {
-  const m = String(u || '').match(/(?:[?&]id=|\/d\/)([A-Za-z0-9_-]{20,})/)
-  return m ? m[1] : null
-}
-// Mirrors getCleanImageUrl in src/lib/utils.tsx for stills.
-const cleanImageUrl = (u: string): string => {
-  const s = String(u || '').split('&tag=')[0].trim()
-  const id = driveId(s)
-  if (id && /drive\.google\.com/i.test(s)) return `https://lh3.googleusercontent.com/d/${id}`
-  return s
-}
-const isHttp = (u: unknown): u is string => typeof u === 'string' && /^https?:\/\//i.test(u)
-
-function processedImages(item: Record<string, unknown>): string[] {
-  let map: Record<string, unknown> = {}
-  const raw = item.processed_media_urls
-  if (raw && typeof raw === 'object') map = raw as Record<string, unknown>
-  else if (typeof raw === 'string' && raw.trim().startsWith('{')) {
-    try { map = JSON.parse(raw) || {} } catch (_e) { map = {} }
-  }
-
-  // Processed values keyed by the source photo's Drive id (or its exact key).
-  const byId = new Map<string, string>()
-  const byKey = new Map<string, string>()
-  for (const [k, v] of Object.entries(map)) {
-    if (k.startsWith('_') || !isHttp(v) || isVideo(v)) continue
-    byKey.set(k, v)
-    const id = driveId(k)
-    if (id) byId.set(id, v)
-  }
-
-  const out: string[] = []
-  const seen = new Set<string>()
-  const push = (u: string) => {
-    const clean = cleanImageUrl(u)
-    const key = driveId(clean) || clean
-    if (!clean || seen.has(key)) return
-    seen.add(key)
-    out.push(clean)
-  }
-
-  // In the item's own photo order, the processed version of each photo that has one.
-  const sources = String(item.media_urls || '').split(/[,;]/).map(s => s.trim()).filter(Boolean)
-  for (const src of sources) {
-    if (isVideo(src)) continue
-    const hit = byKey.get(src) || byKey.get(cleanImageUrl(src)) || (driveId(src) ? byId.get(driveId(src) as string) : undefined)
-    if (hit) push(hit)
-  }
-  // The older pipeline's processed hero, when it is not already among them.
-  if (isHttp(item.generated_png_url) && !isVideo(item.generated_png_url)) {
-    if (out.length === 0) push(item.generated_png_url)
-    else if (!seen.has(driveId(item.generated_png_url) || '')) push(item.generated_png_url)
-  }
-  return out
-}
-
-// Transparent cutouts per photo angle, the ones the PDF catalog header floats
-// (getItemCutoutPngs in src/lib/pdfExport.ts): spatial_masks.angle_N holds
-// [{ cutoutUrl | mask | pngUrl }], newest first. Processed output only.
-function cutoutImages(item: Record<string, unknown>): string[] {
-  let map: Record<string, unknown> = {}
-  const raw = item.spatial_masks
-  if (raw && typeof raw === 'object') map = raw as Record<string, unknown>
-  else if (typeof raw === 'string' && raw.trim().startsWith('{')) {
-    try { map = JSON.parse(raw) || {} } catch (_e) { map = {} }
-  }
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (let i = 0; i < 12 && out.length < 3; i++) {
-    let e: unknown = map[`angle_${i}`]
-    if (Array.isArray(e)) e = e[0]
-    const o = e as Record<string, unknown> | null
-    const u = typeof e === 'string' ? e : o && typeof o === 'object' ? (o.cutoutUrl || o.mask || o.pngUrl) : null
-    if (!isHttp(u) || isVideo(u)) continue
-    const clean = cleanImageUrl(u)
-    const key = driveId(clean) || clean
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(clean)
-  }
-  return out
-}
-
 // ── Copy ─────────────────────────────────────────────────────────────────────
 // AI bodies are stored as HTML for Shopify. The public record carries TEXT, so
 // no stored markup is ever served to a browser: breaks become newlines, tags
@@ -154,11 +52,6 @@ function htmlToText(html: unknown): string {
     .replace(/&mdash;/g, '—').replace(/&ndash;/g, '–')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
-}
-
-const num = (v: unknown): number | null => {
-  const n = Number(v)
-  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 // The whole public record, and the only shape the tag page renders. Every field
@@ -228,6 +121,22 @@ serve(async (req) => {
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
 
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+    status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }
+  })
+
+  // ── Catalog mode (?catalogid=<Label>-<code>&format=json): the public live catalog page ──
+  // One service-role read that strips the hex map in Postgres; cards are built in shape.ts.
+  const catalogId = url.searchParams.get('catalogid')
+  if (catalogId !== null) {
+    const code = catalogCode(catalogId)
+    if (!code) return json({ found: false }, 404)
+    const { data, error } = await supabase.rpc('get_public_catalog', { p_code: code })
+    if (error) { console.error('[artifact] catalog lookup failed:', error.message); return json({ found: false }, 500) }
+    const body = catalogBody(data)
+    return json(body, body.found ? 200 : 404)
+  }
+
   // ── Crate mode (?crateid=<logistics id>&format=json): the public crate catalog page ──
   // Returns every crate with only the columns crate naming needs (so the page
   // numbers crates exactly like the app and PDF), the requested crate tree with
@@ -235,9 +144,6 @@ serve(async (req) => {
   // crates. Same price policy as tags: AQ / LD codes and USD retail only.
   const crateId = url.searchParams.get('crateid')
   if (crateId) {
-    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-      status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }
-    })
     const { data: crates, error } = await supabase.from('logistics').select(
       'id,status,type,inventory_ids,parent_id,updated_at,date,width_cm,length_cm,height_cm,contents_summary,description')
     if (error || !crates) { console.error('[artifact] crate lookup failed:', error?.message); return json({ found: false }, 500) }
@@ -316,10 +222,8 @@ serve(async (req) => {
       const { data: priced } = await supabase
         .from('inventory').select('price_mxn').eq('id', item.id as string).maybeSingle()
       const costMxn = Number(priced?.price_mxn ?? 0)
-      if (costMxn > 0) {
-        const r2 = (n: number) => Math.round(n * 100) / 100
-        item.book_retail = r2(r2(r2(costMxn / DEFAULT_RATE) * 1.4) * 12)
-      }
+      const retail = retailFromCost(costMxn)
+      if (retail !== null) item.book_retail = retail
     } catch (_e) { /* leave retail null rather than failing the lookup */ }
   }
 
