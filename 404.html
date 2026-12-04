@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="referrer" content="no-referrer" />
   <!-- Public catalog link (?catalog=): go to its own light page before the app loads. -->
-  <script>if (new URLSearchParams(location.search).has('catalog')) { window.stop(); location.replace('catalog.html' + location.search + location.hash); }
+  <script>if (new URLSearchParams(location.search).has('catalog')) { window.stop(); location.replace('/onyx.mx/catalog.html' + location.search + location.hash); }
     addEventListener('popstate', () => { if (new URLSearchParams(location.search).has('catalog')) location.reload(); });</script>
   <!-- viewport-fit=cover: the layout extends under the notch and the home
        indicator on iOS, so content scrolls behind the translucent top bar
@@ -65,7 +65,7 @@
        stale cache (an old index.html that points at JS or CSS chunks a newer
        deploy deleted), so the app can never mount. Only a REAL load failure of
        a same-origin script or stylesheet, or of a lazy chunk, may unregister the
-       service worker and wipe the caches, and only once per build (2.0.0-mx9f0c8s).
+       service worker and wipe the caches, and only once per build (2.0.0-mx9fgybz).
 
        What it must never do: act on a timer alone. On a slow phone or a weak
        signal the 2.4 MB main chunk can take longer than any fixed timeout, and
@@ -73,7 +73,7 @@
        timers below only change the splash text and offer a plain reload. It
        also never wipes while the device is offline: nothing could be refetched. */
     (function () {
-      var BUILD = '2.0.0-mx9f0c8s';
+      var BUILD = '2.0.0-mx9fgybz';
       var HEAL_KEY = 'onyx_healed_build';
       var recovered = false;
       var errorShown = false; // a failure message is on screen: the slow-start hints must not overwrite it
@@ -226,16 +226,16 @@
       filter: drop-shadow(0 10px 24px rgba(0,0,0,0.6));
     }
   </style>
-  <script type="module" crossorigin src="/onyx.mx/assets/main-B7oIF0EW.js"></script>
+  <script type="module" crossorigin src="/onyx.mx/assets/main-CkVFPyqI.js"></script>
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/index-CwD2CkTA.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vite-runtime-3BNxX5Sv.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-supabase-CHLpTVyu.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-react-mey2ffAg.js">
-  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/axonometric-C3ta9exE.js">
-  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/types-jSfvRDPo.js">
+  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/axonometric-zRguvz-k.js">
+  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/types-CNiCtUd_.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-framer-B3NmiweS.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-db-6kCuSNuD.js">
-  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-icons-JMqht_dJ.js">
+  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-icons-DsViFlC-.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/ShapeFigure-C1E6HeIm.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-gsap-DDlvirwQ.js">
   <link rel="stylesheet" crossorigin href="/onyx.mx/assets/types-Behxn-WA.css">
