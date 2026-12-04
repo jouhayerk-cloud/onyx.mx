@@ -1,12 +1,40 @@
-# Live shareable Winter Inventory catalog: research
+# Live shareable Winter Inventory catalog
 
-4 Dec 2026. Branch `research/live-catalog-viewer`, on `origin/main` dc663b89 (includes the sync fix e3be8442). Nothing deployed, no database writes.
+Research 4 Dec 2026; built the same day on local branch `feat/live-catalog`. **Not pushed, not deployed, migration not applied, no database writes.** Section 0 is the current state; sections 1 to 10 are the research, corrected where the build differs.
+
+## 0. State and going live
+
+Link: `https://jouhayerk-cloud.github.io/onyx.mx/?catalog=Winter2026-7f3a9c2b51de`. The 12-character code (`catalogs.code`, 48 random bits) selects the catalog; the label is the title, only there to be read. `index.html` forwards to `catalog.html`, which puts the shared URL back in the address bar.
+
+Where it is: `src/lib/catalogContract.ts` (shared shapes), `supabase/migrations/20261204000000_catalogs.sql`, `supabase/functions/artifact/{index.ts,shape.ts}`, `src/features/public/Catalog*`, `src/lib/catalogPublish.ts`, `src/features/core/CatalogShareModal.tsx` (Share tile in the Inventory selection panel).
+
+Checked: typecheck (only the 6 older errors), `shape.test.ts` (4 pass), `check-catalog-publish.cjs`, `catalogModel.check.ts`, production build (first load 11 files, 127 KB gzip; no demo data), `sold_rule_check.sql` (8 of 8 ok) and the body of `get_public_catalog` run as a read-only select on 3 rows (no hex key in the result). The branch merges cleanly with `origin/main` d33194fe.
+
+Not checked: the look, iPhone Safari, the migration's DDL and RLS (never executed), the deployed endpoint, publishing end to end, real Drive thumbnails, the redirect in a browser.
+
+Going live, in this order:
+
+1. Apply `20261204000000_catalogs.sql`.
+2. Deploy the `artifact` function (`index.ts` and `shape.ts`; `verify_jwt` stays false). Check one `?tagid=` and one `?crateid=` request afterwards.
+3. Merge into `main` and deploy Pages.
+4. Reload once on staff devices: the old service worker serves the old shell, which does not forward `?catalog=`.
+5. Publish a test catalog, open it signed out, revoke it.
+
+Open for the owner:
+
+- **Sold and partial dispatch.** Dispatch stamps `inventory.sent_date` whatever the quantity (`TruckingModule.tsx` about line 3987) and reverting does not clear it, so such an item would show Sold. No row has `sent_date` today.
+- **Retail figure.** The catalog shows stored `book_retail`, as the tag page does. The PDF recomputes it at the app's current rate. At rate 17 all 222 v826 items match; a PDF exported after the app picked up a live rate will differ.
+- **Vendor names** are in the code an opened item loads (section 8.3, older than the catalog). The cover and Type pages are clean.
+- **Link previews** show the app's title and image, because crawlers do not run the forwarding script.
+- **Revoke, expiry and Sold** take effect within a minute (`max-age=60`).
+
+Not built: search, filters, offline use, Spanish in the public page, a "Season 826" selection shortcut, editing the title of a published catalog.
 
 ## 1. Recommendation
 
-- A `catalogs` table holds a frozen item list behind a random, revocable id.
+- A `catalogs` table holds a frozen item list behind a random, revocable code.
 - A `?catalogid=` mode in the `artifact` edge function returns small card records. No hex maps, no raw uploads.
-- A separate Pages entry, `catalog.html?c=<id>`, shows a hairline Type menu, then a Type page, then the existing `TagPublicView`.
+- A separate Pages entry, `catalog.html` (reached by the `?catalog=` link), shows a hairline Type menu, then a Type page, then the existing `TagPublicView`.
 - Colour-bar shades (6 per item) are computed in the staff app at publish time and stored in the catalog row, so the public path never reads a hex map for them.
 
 ## 2. Data source and identity
@@ -17,25 +45,7 @@
 | `?season=826` | Short | Guessable; publishes the whole book, with prices, to anyone | Reject |
 | `catalogs` table, uuid | Short link and QR, revocable, titled, auditable | One migration | **Use** |
 
-```sql
-create table public.catalogs (
-  id         uuid primary key default gen_random_uuid(),
-  title      text not null,
-  subtitle   text,
-  items      jsonb not null,   -- [{"id":"<inventory id>","shades":["#RRGGBB", ...]}] in PDF season order
-  created_by uuid default auth.uid(),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  expires_at timestamptz,        -- optional, set by the publisher; null = never
-  revoked_at timestamptz
-);
-alter table public.catalogs enable row level security;
-revoke all on public.catalogs from anon;
--- publish, update and revoke: Developer and Admin only (owner decision)
-create policy catalogs_manage on public.catalogs for all to authenticated
-  using      (public.get_my_app_role() in ('Developer','Admin'))
-  with check (public.get_my_app_role() in ('Developer','Admin'));
-```
+Schema: `supabase/migrations/20261204000000_catalogs.sql`. Staff may select, insert and update (Developer and Admin only); there is no delete.
 
 - "Season 826" is a selection shortcut at publish time, not a stored filter. Membership is frozen; the data shown is current. "Update catalog" rewrites `items` under the same id, so the link and QR keep working.
 - `inventory` is the only source (the `*_826` tables are retired, `src/lib/database.ts:494`). Production rows are out of scope.
@@ -45,20 +55,7 @@ The current Inventory "share" link (`?artifact=inventory&ids=`, `UnifiedInventor
 
 ## 3. Endpoint
 
-`GET /functions/v1/artifact?catalogid=<uuid>&format=json`, placed beside the `crateid` branch and returning before the tag regex. `verify_jwt` is already false for `artifact`. Unknown, revoked or expired id: 404.
-
-```jsonc
-{ "found": true, "title": "...", "subtitle": "...", "updatedAt": "...",
-  "items": [{
-    "tag": "EM826111MLF", "vendor": "EM",
-    "shape": "...", "shortDescription": "...", "generatedType": "...", "title": "...",
-    "color": "...", "material": "...", "quantity": 1, "sold": false,
-    "specs": { "widthCm": 0, "heightCm": 0, "lengthCm": 0, "weightKg": 0 },
-    "codeSuffix": "2008MOD",
-    "thumb": "https://lh3...", "cutout": "https://lh3...",
-    "shades": ["#...", "#..."]
-  }] }
-```
+`GET /functions/v1/artifact?catalogid=<Label>-<code>&format=json`, beside the `crateid` branch and returning before the tag regex. `verify_jwt` is already false for `artifact`. Unknown, revoked or expired: 404. The response is `CatalogResponse` in `src/lib/catalogContract.ts`; `colorGroup` is the PDF colour key, stored at publish time.
 
 Same public-field rules as the tag record:
 
@@ -73,18 +70,7 @@ A 120x120 map is 14,400 cells joined as `#RRGGBB,`: 115,201 characters (measured
 
 Strip the key inside Postgres with one function, callable by the service role only:
 
-```sql
--- sketch; processed_media_urls is a text column, so guard against rows that are not valid JSON
-select i.id, i.book_barcode, ...,
-       i.processed_media_urls::jsonb - '_pixel_map_hex' as processed_media_urls,
-       i.spatial_masks
-from public.catalogs c
-cross join lateral jsonb_array_elements(c.items) with ordinality e(v, n)
-join public.inventory i on i.id::text = e.v->>'id'
-where c.id = p_id and c.revoked_at is null
-  and (c.expires_at is null or c.expires_at > now())
-order by e.n;
-```
+This is `get_public_catalog(p_code)` in the migration. For the 222 v826 items it hands the function about 1.9 MB (1.4 MB of it `processed_media_urls` without the hex map).
 
 Why shades are stored at publish time: the public `getItemBandShades` needs the hex map, or a pinned `band_shades`. Computing 500 maps in the function costs about 7 million cells of parsing, too much for an edge function CPU budget. The staff app already holds each item's hero map locally (`processed_media_urls._pixel_map_hex`, plus pinned `_band_shades`) and uses the PDF code, so it needs no extra reads. Synced rows no longer carry `spatial_points` (section 9); the hex map editor writes pins to both places (`HexColorMapEditor.tsx:638,660`). Check before phase 4 whether any older pin exists only in `spatial_points`, and read those rows by id if so. They are the one thing that can go stale; "Update catalog" refreshes them.
 
@@ -108,7 +94,7 @@ Follow the `crate.html` pattern:
 - `catalog.html` + `src/catalogEntry.tsx`.
 - Add to `build.rollupOptions.input` in `vite.config.ts`.
 - Add `/\/catalog\.html/` to the workbox `navigateFallbackDenylist`, or the installed app answers with the shell.
-- URL: `https://jouhayerk-cloud.github.io/onyx.mx/catalog.html?c=<uuid>`.
+- Shared URL: `/onyx.mx/?catalog=<Label>-<code>`, forwarded by a script at the top of `index.html`.
 - Hash for position: `#type=bowl`, `#tag=EM826111MLF`. Browser back works, nothing needs a server rewrite.
 
 Link previews: Pages is static, so every catalog gets the same Open Graph tags from `catalog.html`. A per-catalog preview would need the edge function to serve HTML to crawlers. Check first that the existing tag crawler branch really arrives as `text/html`; I did not verify it.
@@ -168,19 +154,7 @@ Totals for v826: 24 MB and 72 MB. The catalog payload estimate itself is still a
 
 ## 7. Build plan
 
-Effort is focused agent-session time, with owner review between phases.
-
-| Phase | Work | Effort | Done when |
-|---|---|---|---|
-| 0 | Owner approves phases 1 to 6. Decisions (section 10) and the sync fix are done | - | |
-| 1 | `catalogGrouping.ts` extracted from `pdfExport` with a small check that Types and order are unchanged | 2 h | PDF output identical, typecheck passes |
-| 2 | `catalog.html`, entry, cover and Type page on fixture JSON; shared theme file | 6-8 h | Owner approves the look on iPhone and desktop |
-| 3 | Migration (table, RLS, read function), `?catalogid=` mode, Sold rule | 4-5 h | Response checked field by field; no hex, no raw URL, no MXN; revoked or expired id gives 404; a shipped item shows `sold` |
-| 4 | Publish from Inventory (Developer and Admin only): selection or season, title, optional expiry date, shades, copy link / QR, update, revoke | 5-6 h | A published link opens signed out; other roles see no publish action and RLS refuses them |
-| 5 | Item overlay, hash routing, performance gate, crawler preview | 3 h | Preload under 200 KB gzip; back button works |
-| 6 | Review, then deploy (owner: migration, function, push to `main`) | 2 h | |
-
-Total about 22 to 27 hours. Phases 1 to 6 are **not approved yet**; nothing is built. Phases 2 and 3 can run in parallel once the response shape in section 3 is fixed.
+Phases 1 to 5 and the review of phase 6 are built (section 0). Phase 1 became exports from `pdfExport.ts` (`sortCatalogItems`, `seasonKeyOf`) used by the publisher, not a new module; the viewer imports neither. Crawler previews were not done. The deploy is the owner's.
 
 ## 8. Existing problems found while reading (not changed)
 
