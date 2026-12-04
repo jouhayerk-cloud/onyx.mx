@@ -1,6 +1,6 @@
 // Run: node src/features/public/catalogModel.check.ts
 import assert from 'node:assert/strict';
-import { bandGradient, cardInvoiceTitle, cardSpecTitle, groupBy, safeHex, tagParts, thumbSrc } from './catalogModel.ts';
+import { bandGradient, cardInvoiceTitle, cardSpecTitle, groupBy, safeHex, tagParts, thumbSrc, totalLine } from './catalogModel.ts';
 
 assert.deepEqual(tagParts('EM826111MLF', '2008MOD'), ['EM826', '111MLF', '-2008MOD']);
 assert.deepEqual(tagParts('GE82611HNN-XEF', '5989XEF'), ['GE826', '11HNN', '-5989XEF']);
@@ -19,4 +19,6 @@ const c = { shape: 'Tower', kind: 'Tower Lamp', type: 'Tower Lamps', color: 'Pea
 assert.equal(cardSpecTitle(c), 'Tower Lamp Pearlescent Onyx 30 × 100 × 28 cm');
 assert.equal(cardInvoiceTitle(c), 'AI');
 assert.equal(cardInvoiceTitle({ ...c, invoiceTitle: 'Inv' }), 'Inv');
+assert.equal(totalLine([{ quantity: 3 }, { quantity: 1 }] as any), '4 Items in 2 Types');
+assert.equal(totalLine([{ quantity: 1 }] as any), '1 Item in 1 Type');
 console.log('catalogModel: ok');

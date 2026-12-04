@@ -51,5 +51,11 @@ export function cardSpecTitle(c: CatalogCard): string {
     return [...words.values(), dims.length ? `${dims.join(' × ')} cm` : ''].filter(Boolean).join(' ');
 }
 
+/** The cover's total: pieces (summed quantity) across the listed tags, e.g. "360 Items in 193 Types". */
+export function totalLine(cards: readonly CatalogCard[]): string {
+    const pieces = cards.reduce((n, c) => n + (c.quantity || 1), 0);
+    return `${pieces} ${pieces === 1 ? 'Item' : 'Items'} in ${cards.length} ${cards.length === 1 ? 'Type' : 'Types'}`;
+}
+
 /** The invoice title; items without one show the AI title. */
 export const cardInvoiceTitle = (c: CatalogCard) => c.invoiceTitle || c.title;
