@@ -1347,3 +1347,8 @@ html.theme-aqua .utb-batch-count {
   background: #0094c4;
   color: #ffffff;
 }
+
+/* The Paste tile needs the room on a phone; the count still reads on its own. */
+@media (max-width: 480px) {
+  .utb-batch-counter-label { display: none; }
+}

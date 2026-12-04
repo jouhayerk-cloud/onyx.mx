@@ -124,7 +124,7 @@ html body #catalog[data-theme] {
     padding: 8px clamp(12px, 3vw, 28px) max(48px, env(safe-area-inset-bottom));
 }
 #catalog .cat-page h2 { margin: 28px 8px 6px; font-size: 20px; letter-spacing: -0.015em; text-transform: capitalize; }
-#catalog .cat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+#catalog .cat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 #catalog .cat-cards li { min-width: 0; }
 #catalog .cat-card {
     display: flex; flex-direction: column; gap: 3px; height: 100%; padding: 6px 6px 10px; border-radius: 14px;
