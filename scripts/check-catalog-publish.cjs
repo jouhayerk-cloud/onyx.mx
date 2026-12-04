@@ -61,4 +61,5 @@ assert.strictEqual(expiryToIso(''), null);
 assert.strictEqual(isoToDate(expiryToIso('2027-01-31')), '2027-01-31', 'expiry date round trip');
 assert.deepStrictEqual(selectByTags(records, 'em8262mlf, CA8261MAF EM8262MLF EM8267MLF EM8268MLF NOPE1'),
     { ids: ['2', '4'], missing: ['EM8267MLF', 'EM8268MLF', 'NOPE1'] }, 'pasted tags: any separators, no repeats, no hidden or production rows');
+assert.deepStrictEqual(selectByTags(records, 'https://jouhayerk-cloud.github.io/onyx.mx/?tagid=EM8262MLF'), { ids: ['2'], missing: [] }, 'an item link counts as its tag');
 console.log('catalog publish ok');

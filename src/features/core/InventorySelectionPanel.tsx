@@ -241,16 +241,19 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                         <span>{tr('All')}</span>
                     </button>
 
-                    <button
-                        type="button"
-                        onClick={handlePasteTags}
-                        className="utb-batch-tile"
-                        aria-label={tr('Paste tags')}
-                        title={tr('Paste tags')}
-                    >
-                        <ClipboardPaste size={16} strokeWidth={2} aria-hidden="true" />
-                        <span>{tr('Paste')}</span>
-                    </button>
+                    {/* Staff only: pasting searches all items, past the list's Vendor role filter. */}
+                    {isAdminOrDev && (
+                        <button
+                            type="button"
+                            onClick={handlePasteTags}
+                            className="utb-batch-tile"
+                            aria-label={tr('Paste tags')}
+                            title={tr('Paste tags')}
+                        >
+                            <ClipboardPaste size={16} strokeWidth={2} aria-hidden="true" />
+                            <span>{tr('Paste')}</span>
+                        </button>
+                    )}
 
                     <button
                         type="button"
