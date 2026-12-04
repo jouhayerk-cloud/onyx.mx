@@ -9,7 +9,7 @@ export function selectByTags<T extends string | number>(
         if (tag && !r.is_hidden && r.source !== 'production') byTag.set(tag, r.row);
     }
     // A pasted item link counts as its tag.
-    const bare = text.replace(/https?://S*?[?&]tagid=/gi, ' ');
+    const bare = text.replace(/https?:\/\/\S*?[?&]tagid=/gi, ' ');
     const wanted = [...new Set(bare.toUpperCase().match(/[A-Z0-9-]+/g) ?? [])];
     return {
         ids: wanted.flatMap(t => (byTag.has(t) ? [byTag.get(t)!] : [])),
