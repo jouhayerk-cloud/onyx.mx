@@ -50,7 +50,7 @@ The current Inventory "share" link (`?artifact=inventory&ids=`, `UnifiedInventor
     "shape": "...", "shortDescription": "...", "generatedType": "...", "title": "...",
     "color": "...", "material": "...", "quantity": 1,
     "specs": { "widthCm": 0, "heightCm": 0, "lengthCm": 0, "weightKg": 0 },
-    "codes": { "aq": "...", "ld": "..." }, "retailUsd": 0,
+    "codeSuffix": "2008MOD",
     "thumb": "https://lh3...", "cutout": "https://lh3...",
     "shades": ["#...", "#..."]
   }] }
@@ -60,7 +60,7 @@ Same public-field rules as the tag record:
 
 - Build every object field by field (as `publicArtifact` does). Never spread a database row into the response.
 - Processed images only (`processedImages`, `cutoutImages`). No `media_urls` in the output.
-- AQ / LD codes and USD retail are the only prices. Retail fallback for a null `book_retail` stays server side (share the existing code).
+- Prices appear only inside the tag line (owner decision, 4 Dec): no retail field, no separate code fields. The server builds `codeSuffix` = rounded retail (`onyxRound`) + AQ code; the land code is already the end of `tag`. Retail fallback for a null `book_retail` stays server side (share the existing code).
 - Not sent: inventory ids, description body, `processed_media_urls`, `spatial_masks`, `spatial_points`, hex maps, vendor names.
 
 ### Reading rows without the hex maps
@@ -115,7 +115,9 @@ Grouping and order must be the PDF's: `catalogTypeOf`, `seasonKeyOf` and the sea
 ### Screens (apple-design, taste, LiquidOnyx)
 
 1. **Cover.** Title and subtitle, the two brand logos, a grid of Types (figure, name, item count), and the colour band (one stripe per item from `shades`). 2 columns on a phone, up to 6 on desktop.
-2. **Type page.** A sticky glass bar with a horizontally scrolling rail of small figures and counts (the menu, with the current Type marked). Below it the items grouped by colour: cutout or thumbnail, tag key, title, size, colour bar. Flat rows separated by space and tone, no boxed cards.
+**Tag line (owner decision, 4 Dec): as in the catalog PDF, one line, `TAGID-<retail><acquisition code>`**, e.g. `EM826111MLF-2008MOD`. No separate retail price anywhere in the catalog. Weights as `drawFormattedTagCode` (`pdfExport.ts:96`): vendor and book regular (`EM826`), item index and land code bold (`111MLF`), suffix regular (`-2008MOD`). Either part of the suffix is omitted when missing. The tag page's own key bolds slightly differently (retail bold, land code regular); the catalog follows the PDF.
+
+2. **Type page.** A sticky glass bar with a horizontally scrolling rail of small figures and counts (the menu, with the current Type marked). Below it the items grouped by colour: cutout or thumbnail, tag line, title, size, colour bar. Flat rows separated by space and tone, no boxed cards.
 3. **Item.** `TagPublicView` unchanged, over the list: `tagId` from the hash, `onBack={() => history.back()}`. The list keeps its scroll position.
 
 Rules: share the tag view's three themes and the `onyx.tagview.theme` key (move `ThemeSwitcher` and the tokens to a shared file, widen the selector to `:is(#tagview, #catalog)`); glass only on the floating bar; 44 pt targets; a text label under every figure; tabular counts; lucide icons, no emoji; reduced motion turns off the figure spring and smooth scrolling.
@@ -186,7 +188,10 @@ Two things that fix leaves, both relevant here:
 
 ## 10. Decisions for the owner
 
-1. A catalog link publishes AQ / LD codes and retail for hundreds of items at once, and the codes encode cost (see the note in `artifact/index.ts`). Same as the tag page, or a per-catalog switch to hide codes and show retail only?
-2. Who may publish and revoke: Developer and Admin only, or also ClientBoss and ClientAccounting?
-3. Sold or shipped items in a published catalog: keep, mark, or hide?
-4. Links never expire unless revoked: is that right?
+Decided 4 Dec: the catalog shows the tag line as the catalog PDF does (section 5); no separate retail, no retail-only mode. Note that a link therefore publishes codes that encode cost for every item in it (see the note in `artifact/index.ts`).
+
+Open:
+
+1. Who may publish and revoke: Developer and Admin only, or also ClientBoss and ClientAccounting?
+2. Sold or shipped items in a published catalog: keep, mark, or hide?
+3. Links never expire unless revoked: is that right?
