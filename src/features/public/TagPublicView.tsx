@@ -18,19 +18,19 @@ import {
     Package,
     X,
     Lock,
-    Sun,
-    Moon,
-    Gem,
     ZoomIn,
     ZoomOut
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
+import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
 import '../logistics/TagView.css';
 import './TagPublicView.css';
 
 export interface TagPublicViewProps {
     tagId: string;
     onBack?: () => void;
+    /** Set by the live catalog for a sold or shipped piece. */
+    sold?: boolean;
 }
 
 // ── Archival acquisition cipher (proves provenance, zero cost leakage) ────────
@@ -67,71 +67,6 @@ const toImpStr = (val: any, type: 'in' | 'lbs' = 'in'): string => {
     if (type === 'in') return `${(num / 2.54).toFixed(1)}"`;
     if (type === 'lbs') return `${(num * 2.20462).toFixed(1)} lbs`;
     return '—';
-};
-
-// ── Theme (Onyx.mx Edge switcher: Light · Talan · Fluorite) ──────────────────
-type TagTheme = 'light' | 'dark' | 'dim';
-const THEMES: { id: TagTheme; label: string; Icon: typeof Sun }[] = [
-    { id: 'light', label: 'Light', Icon: Sun },
-    { id: 'dark', label: 'Talan', Icon: Moon },
-    { id: 'dim', label: 'Fluorite', Icon: Gem },
-];
-const THEME_KEY = 'onyx.tagview.theme';
-const initialTheme = (): TagTheme => {
-    try {
-        const saved = localStorage.getItem(THEME_KEY);
-        if (saved === 'light' || saved === 'dark' || saved === 'dim') return saved;
-    } catch (e) { /* private mode: fall through */ }
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-};
-
-// Collapsed to the active theme's icon; opens on mouse hover, tap or keyboard focus, closes after a choice.
-const ThemeSwitcher: React.FC<{ value: TagTheme; onChange: (t: TagTheme) => void }> = ({ value, onChange }) => {
-    const [open, setOpen] = useState(false);
-    const ref = useRef<HTMLFieldSetElement | null>(null);
-
-    useEffect(() => {
-        if (!open) return;
-        const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-        document.addEventListener('pointerdown', onDown);
-        return () => document.removeEventListener('pointerdown', onDown);
-    }, [open]);
-
-    return (
-        <fieldset
-            ref={ref}
-            className={`tv-switcher ${open ? 'is-open' : ''}`}
-            data-active={THEMES.findIndex(t => t.id === value)}
-            onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true); }}
-            onPointerLeave={e => { if (e.pointerType === 'mouse') setOpen(false); }}
-            onFocus={() => setOpen(true)}
-            onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
-        >
-            <legend className="tv-sr">{tr('Theme')}</legend>
-            {THEMES.map(({ id, label, Icon }) => (
-                <label
-                    key={id}
-                    className={`tv-switcher-opt ${value === id ? 'is-active' : ''}`}
-                    title={label}
-                    onClick={e => {
-                        if (!open) { e.preventDefault(); setOpen(true); }
-                        else if (id === value) setOpen(false);
-                    }}
-                >
-                    <input
-                        className="tv-sr"
-                        type="radio"
-                        name="tv-theme"
-                        value={id}
-                        checked={value === id}
-                        onChange={() => { onChange(id); setOpen(false); }}
-                    />
-                    <Icon size={17} strokeWidth={2} aria-hidden />
-                    <span className="tv-sr">{label}</span>
-                </label>
-            ))}
-        </fieldset>
-    );
 };
 
 // ── Fullscreen zoomable gallery ──────────────────────────────────────────────
@@ -320,14 +255,14 @@ const GalleryLightbox: React.FC<{
 };
 
 // ── Main Public View ─────────────────────────────────────────────────────────
-export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) => {
+export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sold }) => {
     const [record, setRecord] = useState<PublicArtifactRecord | null>(null);
     const [loading, setLoading] = useState(true);
     const [activeIndex, setActiveIndex] = useState(0);
     const [axoDataUrl, setAxoDataUrl] = useState<string | null>(null);
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [copiedShare, setCopiedShare] = useState(false);
-    const [theme, setTheme] = useState<TagTheme>(initialTheme);
+    const [theme, changeTheme] = useTagTheme();
     const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
     const [headEl, setHeadEl] = useState<HTMLElement | null>(null);
     const [collapsed, setCollapsed] = useState(false);
@@ -342,11 +277,6 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
         io.observe(headEl);
         return () => io.disconnect();
     }, [rootEl, headEl]);
-
-    const changeTheme = useCallback((t: TagTheme) => {
-        setTheme(t);
-        try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* private mode */ }
-    }, []);
 
     // Lock page shell scroll
     useEffect(() => {
@@ -552,7 +482,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
             </div>
 
             <div className="tv-bar-r">
-                <ThemeSwitcher value={theme} onChange={changeTheme} />
+                <ThemeSwitcher value={theme} onChange={changeTheme} legend={tr('Theme')} />
             </div>
             {/* Stone color bar, along the bottom edge of the top bar */}
             {bandShades.length > 0 && (
@@ -624,6 +554,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
                     )}
 
                     <div className="tv-head-title">
+                        {sold && <p className="tv-sold">{tr('Sold')}</p>}
                         <h1 className="tv-title">{mainTitleStr}</h1>
                         {(subtitle || dimsStr) && (
                             <p className="tv-subtitle">
@@ -652,7 +583,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
                 {/* ── Clean room gallery ───────────────────────────────────── */}
                 <section className="tv-gallery" aria-label={tr("Product Visuals")}>
                     {heroSrc ? (
-                        <button type="button" className="tv-hero" onClick={() => setLightboxOpen(true)} aria-label={tr("Open in Fullscreen")}>
+                        <button type="button" className={`tv-hero ${sold ? 'is-sold' : ''}`} onClick={() => setLightboxOpen(true)} aria-label={tr("Open in Fullscreen")}>
                             <img src={heroSrc} alt={mainTitleStr} />
                             {galleryImages.length > 1 && <span className="tv-hero-count">{activeIndex + 1} / {galleryImages.length}</span>}
                         </button>
@@ -718,7 +649,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack }) =
                     <div className="tv-foot-logos">
                         <img className="tv-logo-reg" src={RARE_EARTH_LOGO} alt="Rare Earth Gallery" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
                         <img src={ART_OF_DECOR_LOGO} alt="Art of Decor" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
-                        <img src="/favicon.png" alt="Onyx" onError={e => { (e.target as HTMLImageElement).src = '/onyxmini.webp'; }} />
+                        <img src={`${import.meta.env.BASE_URL}favicon.png`} alt="Onyx" onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />
                     </div>
                 </footer>
             </main>
