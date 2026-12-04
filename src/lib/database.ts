@@ -5,6 +5,30 @@ import { RxDBQueryBuilderPlugin } from 'rxdb/plugins/query-builder';
 import { RxDBMigrationSchemaPlugin } from 'rxdb/plugins/migration-schema';
 import { supabase } from './supabase';
 import { resolveSeason, type Season } from './seasons';
+import type { Database } from './database.types';
+
+// Inventory columns pulled into the local DB: every column except spatial_points, which holds the per-photo
+// 120x120 hex maps (~0.5 MB a row) and made select('*') hit the statement timeout (4 Dec 2026). Readers fall back
+// to processed_media_urls._pixel_map_hex; screens that need the per-photo maps read the row by id.
+const INVENTORY_SYNC_COLUMN_LIST = [
+    'acquired_at', 'acquired_by', 'axo_icon_url', 'top_type', 'character_ai', 'invoice_title', 'shopify_title',
+    'canonical_type', 'process_type', 'copy_status', 'reviewed_by', 'reviewed_at', 'book_acquisition',
+    'book_aq_code', 'book_barcode', 'book_land_code', 'book_landed', 'book_retail', 'color', 'crate_id',
+    'created_at', 'created_by', 'description', 'detailed_description', 'expires', 'generated_color',
+    'generated_description', 'generated_image_urls', 'generated_png_url', 'generated_svg_url', 'generated_type',
+    'height_cm', 'hidden_reason', 'id', 'invoice_id', 'is_client_visible', 'is_hidden', 'item_id', 'item_number',
+    'labels_printed_total', 'length_cm', 'lifecycle_status', 'marked_by', 'material', 'media_urls', 'ocr_raw_text',
+    'pack_date', 'packing_status', 'pay_date', 'pay_req', 'payment_ids', 'payment_requested_at', 'payment_status',
+    'price_mxn', 'print_date', 'print_job_checksum', 'print_job_count', 'print_job_id', 'processed_media_urls',
+    'quantity', 'rating', 'sent_date', 'sent_manifest_id', 'sent_notes', 'sent_pack', 'shape', 'shipped',
+    'short_description', 'spatial_boxes_2d', 'spatial_boxes_3d', 'spatial_masks', 'status', 'timestamp',
+    'translation_status', 'updated_at', 'vendor_id', 'vendor_notes', 'weight_kg', 'width_cm', 'workbook',
+] as const satisfies readonly (keyof Database['public']['Tables']['inventory']['Row'])[];
+export const INVENTORY_SYNC_COLUMNS = INVENTORY_SYNC_COLUMN_LIST.join(',');
+/** Columns to pull for a synced table. */
+export const syncSelect = (table: string) => (table === 'inventory' ? INVENTORY_SYNC_COLUMNS : '*');
+/** Rows per sync request: small enough that one page of wide inventory rows stays well under the statement timeout. */
+export const SYNC_PAGE_SIZE = 100;
 addRxPlugin(RxDBQueryBuilderPlugin);
 addRxPlugin(RxDBMigrationSchemaPlugin);
 
@@ -423,13 +447,16 @@ const createDatabase = async () => {
                 console.log('🚀 [DB] Starting prioritized paginated sync...');
                 const fetchPaginated = async (table: SyncTable) => {
                     let page = 0;
-                    const pageSize = 1000;
+                    const pageSize = SYNC_PAGE_SIZE;
                     const allData: any[] = [];
                     let success = true;
 
                     try {
                         while (true) {
-                            let query = supabase.from(table).select('*').range(page * pageSize, (page + 1) * pageSize - 1);
+                            // Keyset pages (id > last id seen): a row hidden or deleted mid-pull cannot shift a live row out of
+                            // the pages, which the prune below would then remove locally.
+                            let query = supabase.from(table).select(syncSelect(table)).order('id').limit(pageSize);
+                            if (allData.length) query = query.gt('id', allData[allData.length - 1].id);
                             
                             // Filter out hidden items for main app sync
                             if (['inventory', 'production'].includes(table)) {

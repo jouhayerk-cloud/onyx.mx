@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSetAtom, useAtomValue } from 'jotai';
 import { 
     inventoryAtom, 
@@ -15,6 +15,7 @@ import {
 import { useDatabase } from '../lib/hooks';
 import { normalizeInventoryData } from '../lib/utils';
 import { supabase } from '../lib/supabase';
+import { deltaPull, LAST_SYNC_KEY } from '../lib/syncEngine';
 import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
 
@@ -45,6 +46,7 @@ export const DataSyncProvider: React.FC = () => {
     const setLogistics = useSetAtom(logisticsDataAtom);
     const setIsSyncing = useSetAtom(isSyncingAtom);
     const inventoryVersion = useAtomValue(InventoryVersionAtom);
+    const lastPollRef = useRef<string | null>(null);
     const paymentsVersion = useAtomValue(paymentsVersionAtom);
 
     const [isInitialSyncComplete, setIsInitialSyncComplete] = useState(false);
@@ -150,6 +152,8 @@ export const DataSyncProvider: React.FC = () => {
             try {
                 if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
                     const docInfo = { ...payload.new, id: String(payload.new.id) };
+                    // Hex maps stay out of the local DB (see INVENTORY_SYNC_COLUMNS).
+                    if (payload.table === 'inventory') delete docInfo.spatial_points;
                     if (docInfo.workbook !== undefined && docInfo.workbook !== null) {
                         docInfo.workbook = String(docInfo.workbook);
                     }
@@ -199,18 +203,17 @@ export const DataSyncProvider: React.FC = () => {
         const timer = setTimeout(async () => {
             console.log(`📡 [DataSync] Explicit sync triggered (v${inventoryVersion})`);
             try {
-                // Fetch latest from BOTH tables
-                const [invRes, prodRes] = await Promise.all([
-                    supabase.from('inventory').select('*'),
-                    supabase.from('production').select('*')
+                // Rows changed since the last poll (else since the last full sync), in pages and without the
+                // hex maps: this used to pull both whole tables with select('*') on every save.
+                const startedAt = new Date().toISOString();
+                const since = lastPollRef.current || localStorage.getItem(LAST_SYNC_KEY);
+                // No checkpoint yet: the initial pull in database.ts is already fetching everything.
+                if (!since) return;
+                const [inv, prod] = await Promise.all([
+                    deltaPull('inventory', db.inventory, since),
+                    deltaPull('production', db.production, since),
                 ]);
-
-                if (invRes.data) {
-                    await Promise.all(invRes.data.map(d => db.inventory.upsert({ ...d, id: String(d.id) })));
-                }
-                if (prodRes.data) {
-                    await Promise.all(prodRes.data.map(d => db.production.upsert({ ...d, id: String(d.id) })));
-                }
+                if (inv.ok && prod.ok) lastPollRef.current = startedAt;
                 console.log('✅ [DataSync] Explicit manual poll complete.');
             } catch (err) {
                 console.error('[DataSync] Manual sync failed:', err);
