@@ -49,6 +49,8 @@ export const CANONICAL_COLOR_MAP: Record<string, readonly ShopifyColor[]> = {
     'Cristaline Green Amber':      ['Green', 'Orange', 'Yellow'],
     'Cristaline Green Gray':       ['Green', 'Gray', 'Clear'],
     'Cristaline Pink':             ['Pink', 'Clear', 'White'],
+    'Crystalline White':           ['Clear', 'White'],          // 826 vendor spelling (3 Dec 2026)
+    'Crystalline White-Gray':      ['Gray', 'Clear', 'White'],
     'Emperor':                     ['Brown', 'Gray', 'Cream'],
     'Galaxy':                      ['Black', 'Gray', 'Multicolor'],
     'Golden':                      ['Gold'],
@@ -80,6 +82,7 @@ export const CANONICAL_COLOR_MAP: Record<string, readonly ShopifyColor[]> = {
     'Purple Green':                ['Purple', 'Green'],
     'Red Pyramid':                 ['Red', 'Brown', 'Orange'],
     'Red Pyramid Jasper':          ['Red', 'Brown', 'Orange'],
+    'Red Piramid':                 ['Red', 'Brown', 'Orange'],  // vendor misspelling of Red Pyramid
     'Serpentine':                  ['Tan', 'Brown'],
     'Teal':                        ['Teal', 'Tan', 'Brown'],
     'Teal Serpentine':             ['Tan', 'Brown', 'Teal'],
@@ -87,6 +90,8 @@ export const CANONICAL_COLOR_MAP: Record<string, readonly ShopifyColor[]> = {
     'Tehuacan Amber':              ['Orange', 'Yellow'],
     'Tehuacan Gray':               ['Gray'],
     'Tehuacan Green':              ['Green'],
+    'Tehuacan Green White':        ['Green', 'White'],
+    'Tehuacan Grey':               ['Gray'],
     'Tehuacan Ice':                ['Clear', 'White', 'Gray'],
     'Tehuacan Large Gray Rim':     ['Gray'],
     'Tehuacan Mint':               ['Green', 'Cream'],

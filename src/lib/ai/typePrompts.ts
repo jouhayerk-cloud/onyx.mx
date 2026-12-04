@@ -331,7 +331,8 @@ ${famSpec.lit ? '- Lighting: This piece is lit. Refer to it as Luminary and desc
     sections.push(`FORBIDDEN WORDS & RULES:
 - Forbidden flowery/sales hype words (NEVER allowed): ${COPY_BANNED_HYPE_WORDS_826.join(', ')}
 - Process words: ${processRule}
-- Family-specific forbidden words: ${famSpec.forbidden.join(', ')}`);
+- Family-specific forbidden words: ${famSpec.forbidden.join(', ')}
+- Never tell the reader to confirm, verify or check anything with the team or sales team, and give no ordering, quoting or publication notes.`);
 
     return sections.join('\n\n');
 }
