@@ -108,7 +108,7 @@ function formatWeight(item: PipelineItem): string {
     if (item.weightKg > 0) {
         return `${item.weightKg} kg`;
     }
-    return 'unknown (do NOT state, estimate or imply weight or heaviness)';
+    return 'unknown (do NOT mention weight at all: never say it is unrecorded, unknown or unspecified, and do not imply heaviness)';
 }
 
 function formatParsedShape(typeId: string, rawShape: string): string {
@@ -292,7 +292,7 @@ export function typeGuidance826For(item: any): string {
 - Raw Vendor Type: ${rawType || 'unspecified'}
 - Raw Shape: ${rawShape || 'unspecified'}
 - Dimensions: ${item.widthCm ?? item.width_cm ?? '?'} x ${item.heightCm ?? item.height_cm ?? '?'} x ${item.lengthCm ?? item.length_cm ?? '?'} cm
-- Weight: ${item.weightKg ? `${item.weightKg} kg` : 'not recorded (do NOT state, estimate or imply weight)'}
+- Weight: ${item.weightKg ? `${item.weightKg} kg` : 'not recorded (do NOT mention weight at all: never say it is unrecorded, unknown or unspecified)'}
 - Top: ${item.top || item.data?.top || 'not recorded'}
 - Vendor Colour: ${item.vendorColor || item.color || 'unspecified'}
 - Approved Colours: [${approvedColors.join(', ')}]
