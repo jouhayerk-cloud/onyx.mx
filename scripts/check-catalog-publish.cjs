@@ -11,9 +11,9 @@ const entry = path.join(os.tmpdir(), 'catalogPublish.entry.ts');
 const out = path.join(os.tmpdir(), 'catalogPublish.check.cjs');
 const stub = path.join(os.tmpdir(), 'catalogPublish.stub.js'); // heic2any needs a browser on import
 fs.writeFileSync(stub, 'module.exports = {};');
-fs.writeFileSync(entry, `export { buildCatalogRows, expiryToIso, isoToDate } from '${src}/catalogPublish';\nexport { sortCatalogItems } from '${src}/pdfExport';\nexport { vendors } from '${src}/consts';\n`);
+fs.writeFileSync(entry, `export { buildCatalogRows, expiryToIso, isoToDate } from '${src}/catalogPublish';\nexport { sortCatalogItems } from '${src}/pdfExport';\nexport { vendors } from '${src}/consts';\nexport { selectByTags } from '${src}/tagSelection';\n`);
 execFileSync(process.execPath, [path.join(root, 'node_modules', 'esbuild', 'bin', 'esbuild'), entry, '--bundle', '--format=cjs', '--platform=node', '--define:import.meta.env={}', '--alias:heic2any=' + stub, '--loader:.css=empty', '--loader:.png=empty', '--outfile=' + out, '--log-level=error'], { cwd: root, stdio: 'inherit' });
-const { buildCatalogRows, expiryToIso, isoToDate, sortCatalogItems, vendors } = require(out);
+const { buildCatalogRows, expiryToIso, isoToDate, sortCatalogItems, vendors, selectByTags } = require(out);
 
 const MAP = Array(36).fill('#3A7F5C').join(',');
 const rec = (id, tag, vendor, type, shape, color, extra = {}) => {
@@ -59,4 +59,6 @@ assert.strictEqual(plain[0].codes.bookBarcode, 'EM82610', 'the input is not reor
 
 assert.strictEqual(expiryToIso(''), null);
 assert.strictEqual(isoToDate(expiryToIso('2027-01-31')), '2027-01-31', 'expiry date round trip');
+assert.deepStrictEqual(selectByTags(records, 'em8262mlf, CA8261MAF EM8262MLF EM8267MLF EM8268MLF NOPE1'),
+    { ids: ['2', '4'], missing: ['EM8267MLF', 'EM8268MLF', 'NOPE1'] }, 'pasted tags: any separators, no repeats, no hidden or production rows');
 console.log('catalog publish ok');

@@ -95,7 +95,8 @@ Follow the `crate.html` pattern:
 - Add to `build.rollupOptions.input` in `vite.config.ts`.
 - Add `/\/catalog\.html/` to the workbox `navigateFallbackDenylist`, or the installed app answers with the shell.
 - Shared URL: `/onyx.mx/?catalog=<Label>-<code>`, forwarded by a script at the top of `index.html`.
-- Hash for position: `#type=bowl`, `#tag=EM826111MLF`. Browser back works, nothing needs a server rewrite.
+- The Type is in the hash (`#type=bowl`). Opening a card shows the tag view and sets the address to `./?tagid=EM826111MLF`, so copy or reload gives the normal tag page; Back returns to the list.
+- Selecting a given list: Inventory selection ribbon, "Paste" (`src/lib/tagSelection.ts`), then Share.
 
 Link previews: Pages is static, so every catalog gets the same Open Graph tags from `catalog.html`. A per-catalog preview would need the edge function to serve HTML to crawlers. Check first that the existing tag crawler branch really arrives as `text/html`; I did not verify it.
 

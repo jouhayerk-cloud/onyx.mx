@@ -1,4 +1,5 @@
-// The public live catalog (catalog.html?catalog=<Label>-<code>): cover, Type page, and the tag view over it. Position lives in the hash.
+// The public live catalog (catalog.html?catalog=<Label>-<code>): cover, Type page, and the tag view over it.
+// The Type lives in the hash; an open item has its own ?tagid= address, so copy and reload give the tag page.
 // First load stays small: no lib/utils, pdfExport, consts, shapeTypeLibrary or supabase here; the tag view is lazy.
 // Design: docs/research/live-catalog-viewer.md sections 4-6.
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -34,7 +35,7 @@ async function fetchCatalog(id: string): Promise<Load> {
 }
 
 const typeHref = (type: string) => `#type=${encodeURIComponent(type)}`;
-const tagHref = (tag: string) => `#tag=${encodeURIComponent(tag)}`;
+const tagHref = (tag: string) => `./?tagid=${encodeURIComponent(tag)}`;
 const countLabel = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
 
 // Same drawing as the PDF cover: the figure is classified from the Type id alone.
@@ -115,27 +116,34 @@ const Cover: React.FC<{ data: Catalog; types: [string, CatalogCard[]][] }> = ({ 
     </div>
 );
 
-const Row: React.FC<{ card: CatalogCard }> = ({ card }) => {
+/** Opens the tag view over the list under the tag's address; modified clicks stay ordinary links. */
+function openItem(e: React.MouseEvent<HTMLAnchorElement>, tag: string) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    history.pushState({ tag }, '', e.currentTarget.href);
+    dispatchEvent(new PopStateEvent('popstate'));
+}
+
+const ItemCard: React.FC<{ card: CatalogCard }> = ({ card }) => {
     const [head, bold, suffix] = tagParts(card.tag, card.codeSuffix);
-    const size = cardSize(card);
     const [broken, setBroken] = useState(false);
     return (
         <li>
-            <a className={`cat-row ${card.sold ? 'is-sold' : ''}`} href={tagHref(card.tag)}>
+            <a className={`cat-card ${card.sold ? 'is-sold' : ''}`} href={tagHref(card.tag)} onClick={e => openItem(e, card.tag)}>
                 <span className="cat-photo">
                     {card.thumb && !broken
                         ? <img src={thumbSrc(card.thumb)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
                         : <Figure fig={card.fig} />}
                 </span>
-                <span className="cat-info">
-                    <span className="cat-tag">{head}<b>{bold}</b>{suffix}</span>
-                    <span className="cat-title">{cardTitle(card)}</span>
+                <span className="cat-shades" aria-hidden style={{ backgroundImage: bandGradient(card.shades) }} />
+                <span className="cat-tag">{head}<b>{bold}</b>{suffix}</span>
+                <span className="cat-title">{cardTitle(card)}</span>
+                {(card.sold || card.quantity > 1) && (
                     <span className="cat-meta">
-                        {[size, card.quantity > 1 ? `Qty ${card.quantity}` : ''].filter(Boolean).join(' · ')}
+                        {card.quantity > 1 && `Qty ${card.quantity}`}
                         {card.sold && <strong className="cat-sold">Sold</strong>}
                     </span>
-                    <span className="cat-shades" aria-hidden style={{ backgroundImage: bandGradient(card.shades) }} />
-                </span>
+                )}
             </a>
         </li>
     );
@@ -169,7 +177,7 @@ const TypePage: React.FC<{ data: Catalog; types: [string, CatalogCard[]][]; type
                 {groupBy(items, c => (c.colorGroup || '').toLowerCase()).map(([color, group]) => (
                     <section key={color} aria-label={color || type}>
                         {color && <h2>{color}</h2>}
-                        <ul className="cat-rows">{group.map(c => <Row key={c.tag} card={c} />)}</ul>
+                        <ul className="cat-cards">{group.map(c => <ItemCard key={c.tag} card={c} />)}</ul>
                     </section>
                 ))}
             </main>
@@ -191,8 +199,8 @@ class ChunkBoundary extends React.Component<{ children: React.ReactNode }, { fai
 export const CatalogView: React.FC<{ id: string }> = ({ id }) => {
     const [load, setLoad] = useState<Load>({ status: 'loading' });
     const [hash, setHash] = useState(location.hash);
+    const [tag, setTag] = useState<string | null>(null);
     const scrolls = useRef(new Map<string, number>());
-    const listType = useRef<string | null | undefined>(undefined);
     const itemRef = useRef<HTMLDivElement>(null);
     const openedTag = useRef<string | null>(null);
 
@@ -203,18 +211,23 @@ export const CatalogView: React.FC<{ id: string }> = ({ id }) => {
     useEffect(request, [request]);
 
     useEffect(() => {
-        const onHash = () => setHash(location.hash);
-        window.addEventListener('hashchange', onHash);
-        return () => window.removeEventListener('hashchange', onHash);
+        // An item's history entry carries its tag; the list under it keeps the hash it had.
+        const onNav = () => {
+            const open: string | null = history.state?.tag ?? null;
+            setTag(open);
+            if (!open) setHash(location.hash);
+        };
+        addEventListener('popstate', onNav);
+        addEventListener('hashchange', onNav);
+        return () => {
+            removeEventListener('popstate', onNav);
+            removeEventListener('hashchange', onNav);
+        };
     }, []);
 
     const data = load.status === 'ready' ? load.data : null;
-    const params = new URLSearchParams(hash.slice(1));
-    const tag = params.get('tag');
-    const card = tag ? data?.items.find(c => c.tag.toUpperCase() === tag.toUpperCase()) : undefined;
-    // The list under an open item is the one it was opened from; undefined means the link led straight to the item.
-    if (!tag) listType.current = params.get('type');
-    const wanted = listType.current === undefined ? card?.type ?? null : listType.current;
+    const card = tag ? data?.items.find(c => c.tag === tag) : undefined;
+    const wanted = new URLSearchParams(hash.slice(1)).get('type');
 
     useEffect(() => { if (data) document.title = data.title; }, [data]);
 
@@ -235,12 +248,6 @@ export const CatalogView: React.FC<{ id: string }> = ({ id }) => {
     const open = types.find(([name]) => name === wanted);
     const screen = open ? `type:${open[0]}` : 'cover';
 
-    // history.back() would leave the site when the item was the first thing opened.
-    const closeItem = () => {
-        if (listType.current !== undefined) history.back();
-        else location.replace(card ? typeHref(card.type) : '#');
-    };
-
     return (
         <>
             <Screen key={screen} id={screen} memory={scrolls.current} covered={!!tag}>
@@ -252,7 +259,7 @@ export const CatalogView: React.FC<{ id: string }> = ({ id }) => {
                 <ChunkBoundary>
                     <div ref={itemRef} role="region" tabIndex={-1} aria-label={tag}>
                         <Suspense fallback={<State over title="Loading item" />}>
-                            <TagPublicView key={tag} tagId={tag} onBack={closeItem} sold={card?.sold} />
+                            <TagPublicView key={tag} tagId={tag} onBack={() => history.back()} sold={card?.sold} />
                         </Suspense>
                     </div>
                 </ChunkBoundary>
