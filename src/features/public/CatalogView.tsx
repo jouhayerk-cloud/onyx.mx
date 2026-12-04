@@ -10,7 +10,7 @@ import { ShapeFigure } from '../entry/hairline/ShapeFigure';
 import type { Motif } from '../entry/hairline/types';
 import { ART_OF_DECOR_LOGO } from '../../lib/artOfDecorLogo';
 import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
-import { bandGradient, cardSize, cardTitle, groupBy, tagParts, thumbSrc } from './catalogModel';
+import { bandGradient, cardInvoiceTitle, cardSpecTitle, groupBy, tagParts, thumbSrc } from './catalogModel';
 import './CatalogView.css';
 
 const TagPublicView = React.lazy(() => import('./TagPublicView'));
@@ -127,6 +127,7 @@ function openItem(e: React.MouseEvent<HTMLAnchorElement>, tag: string) {
 const ItemCard: React.FC<{ card: CatalogCard }> = ({ card }) => {
     const [head, bold, suffix] = tagParts(card.tag, card.codeSuffix);
     const [broken, setBroken] = useState(false);
+    const invoice = cardInvoiceTitle(card);
     return (
         <li>
             <a className={`cat-card ${card.sold ? 'is-sold' : ''}`} href={tagHref(card.tag)} onClick={e => openItem(e, card.tag)}>
@@ -137,7 +138,8 @@ const ItemCard: React.FC<{ card: CatalogCard }> = ({ card }) => {
                 </span>
                 <span className="cat-shades" aria-hidden style={{ backgroundImage: bandGradient(card.shades) }} />
                 <span className="cat-tag">{head}<b>{bold}</b>{suffix}</span>
-                <span className="cat-title">{cardTitle(card)}</span>
+                <span className="cat-title">{cardSpecTitle(card)}</span>
+                {invoice && <span className="cat-invoice">{invoice}</span>}
                 {(card.sold || card.quantity > 1) && (
                     <span className="cat-meta">
                         {card.quantity > 1 && `Qty ${card.quantity}`}

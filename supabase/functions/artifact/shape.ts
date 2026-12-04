@@ -156,6 +156,8 @@ export function catalogCard(row: Record<string, unknown>) {
     shades: Array.isArray(entry.shades) ? entry.shades.filter(isHex) : [],
     vendorColor: isHex(entry.vendorColor) ? entry.vendorColor : '',
     title: text(row.detailed_description),
+    invoiceTitle: text(row.invoice_title),
+    kind: text(row.short_description),
     shape: text(row.shape),
     color: text(row.color),
     material: text(row.material),
