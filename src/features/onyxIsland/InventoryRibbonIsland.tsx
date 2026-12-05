@@ -217,20 +217,6 @@ export const InventoryRibbonIsland: React.FC<InventoryRibbonIslandProps> = ({
                 <span className="rib-badge tabular-nums">{activeFilterCount}</span>
               )}
             </button>
-
-            <button
-              type="button"
-              className="rib-tab"
-              aria-pressed={isSelectionMode}
-              onClick={handleToggleSelect}
-              title={tr('Select items to act on')}
-            >
-              <SquareCheckBig size={16} strokeWidth={2} aria-hidden="true" />
-              <span>{tr('Select')}</span>
-              {selectedIds.length > 0 && (
-                <span className="rib-badge rib-badge--accent tabular-nums">{selectedIds.length}</span>
-              )}
-            </button>
           </div>
         </div>
 
@@ -294,13 +280,27 @@ export const InventoryRibbonIsland: React.FC<InventoryRibbonIslandProps> = ({
               type="button"
               className="rib-action"
               onClick={() => document.dispatchEvent(new CustomEvent('triggerSheetsUpload'))}
-              title={tr('Upload inventory to Google Sheets')}
+              title={tr('Sync Book 826 to Google Sheets and copy the link')}
               aria-label={tr('Sheets')}
             >
               <FileSpreadsheet size={16} strokeWidth={2} aria-hidden="true" />
               <span className="rib-action-label">{tr('Sheets')}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            className="rib-tab"
+            aria-pressed={isSelectionMode}
+            onClick={handleToggleSelect}
+            title={tr('Select items to act on')}
+          >
+            <SquareCheckBig size={16} strokeWidth={2} aria-hidden="true" />
+            <span>{tr('Select')}</span>
+            {selectedIds.length > 0 && (
+              <span className="rib-badge rib-badge--accent tabular-nums">{selectedIds.length}</span>
+            )}
+          </button>
 
           {openBandCount > 0 && (
             <button

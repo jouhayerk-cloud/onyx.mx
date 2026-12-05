@@ -1,5 +1,8 @@
 
 
+/** The Google Sheet the Sheets button syncs Book 826 into (fixed in the Apps Script as BOOK826_SHEET_ID). */
+export const BOOK826_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1pNoywGi8WXX7fFfSSVYnOsNXrsz04ox-g1l4CjSc21s/edit';
+
 export const SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbz7HTsC9FEqbJ0jiMLjk327q4Qo07SWPh2zZzu7V4vjvdqOcc0iwsrtBWWvywRz_Jn5xw/exec';
 
