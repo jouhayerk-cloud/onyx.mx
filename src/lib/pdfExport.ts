@@ -4810,17 +4810,12 @@ function drawSeasonCover(doc: any, results: CatalogArtifact[], PW: number, PH: n
 
 export async function exportCatalogPdf(
     results: CatalogArtifact[], 
-    config: { title: string; method: 'grid' | 'single' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'season'; subtitle?: string; logo?: string; exportType?: 'regular' | 'catalog'; includeSummary?: boolean; control?: boolean },
+    config: { title: string; method: 'grid' | 'single' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'season'; subtitle?: string; logo?: string; exportType?: 'regular' | 'catalog'; includeSummary?: boolean; control?: boolean; /** false: no document_jobs record (the signed-out public tag page cannot save one). */ track?: boolean },
     onProgress?: (p: number, s: string) => void,
     output: 'download' | 'blob' = 'download',
     onStats?: (stats: CatalogExportStats) => void,
 ) {
-    return trackDocumentJob({
-        templateId: 'pdf-inventory-sheet',
-        kind: 'pdf',
-        season: '826',
-        getSnapshot: () => results
-    }, async () => {
+    const job = async () => {
     onProgress?.(5, 'Preparing Catalog...');
     // Season Catalog: landscape catalog page per item, sorted Type > color, a cover and a summary per Type
     const isSeason = config.method === 'season';
@@ -5171,5 +5166,12 @@ export async function exportCatalogPdf(
     const safeTitle = (config.title || 'ArtOfDecor').replace(/[<>:"/\\|?*]/g, '').replace(/\s+/g, '_');
     doc.save(`${safeTitle}_${new Date().toISOString().slice(0, 10)}.pdf`);
     onProgress?.(100, 'Catalogue Downloaded');
-    });
+    };
+    if (config.track === false) return job();
+    return trackDocumentJob({
+        templateId: 'pdf-inventory-sheet',
+        kind: 'pdf',
+        season: '826',
+        getSnapshot: () => results
+    }, job);
 }

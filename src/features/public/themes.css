@@ -41,16 +41,6 @@ html body :is(#tagview, #catalog)[data-theme="dark"] {
     color-scheme: dark;
 }
 
-html body :is(#tagview, #catalog)[data-theme="dim"] {
-    --c-bg: #1e0f32;
-    --c-ink: #ffffff;
-    --c-dim: #a0f0ef;
-    --c-accent: #00e5ff;
-    --c-glass: #2a0a4a;
-    --c-light: #a0f0ef;
-    --saturation: 200%;
-    color-scheme: dark;
-}
 
 :is(#tagview, #catalog) .tv-sr {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
@@ -82,7 +72,6 @@ html body :is(#tagview, #catalog)[data-theme="dim"] {
     transition: translate 400ms cubic-bezier(1, 0, 0.4, 1);
 }
 :is(#tagview, #catalog) .tv-switcher[data-active="1"]::after { translate: 40px 0; }
-:is(#tagview, #catalog) .tv-switcher[data-active="2"]::after { translate: 80px 0; }
 :is(#tagview, #catalog) .tv-switcher-opt {
     display: grid; place-items: center;
     width: 40px; height: 34px;
@@ -102,6 +91,4 @@ html body :is(#tagview, #catalog)[data-theme="dim"] {
 @media (pointer: coarse) {
     :is(#tagview, #catalog) .tv-switcher-opt { width: 44px; height: 44px; }
     :is(#tagview, #catalog) .tv-switcher::after { width: 44px; }
-    :is(#tagview, #catalog) .tv-switcher.is-open[data-active="1"]::after { translate: 44px 0; }
-    :is(#tagview, #catalog) .tv-switcher.is-open[data-active="2"]::after { translate: 88px 0; }
-}
+    :is(#tagview, #catalog) .tv-switcher.is-open[data-active="1"]::after { translate: 44px 0; }}
