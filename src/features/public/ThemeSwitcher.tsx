@@ -1,20 +1,20 @@
-// Themes shared by the public tag page and the public catalog (Onyx.mx Edge switcher: Light · Talan · Fluorite).
+// Themes shared by the public tag page and the public catalog: Light · Talan (Fluorite removed 5 Dec 2026).
 // Loaded by catalog.html's first load: keep it free of app imports.
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Sun, Moon, Gem } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import './themes.css';
 
-export type TagTheme = 'light' | 'dark' | 'dim';
+export type TagTheme = 'light' | 'dark';
 const THEMES: { id: TagTheme; label: string; Icon: typeof Sun }[] = [
     { id: 'light', label: 'Light', Icon: Sun },
     { id: 'dark', label: 'Talan', Icon: Moon },
-    { id: 'dim', label: 'Fluorite', Icon: Gem },
 ];
 const THEME_KEY = 'onyx.tagview.theme';
 const initialTheme = (): TagTheme => {
     try {
         const saved = localStorage.getItem(THEME_KEY);
-        if (saved === 'light' || saved === 'dark' || saved === 'dim') return saved;
+        if (saved === 'light' || saved === 'dark') return saved;
+        if (saved === 'dim') return 'dark'; // visitors who had picked Fluorite
     } catch (e) { /* private mode: fall through */ }
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 };

@@ -6,6 +6,7 @@ import {
     getAdvancedAxoDataUrl,
     getItemExtractedColors,
     getItemBandShades,
+    exportCatalogPdf,
     ExtractedColorInfo
 } from '../../lib/pdfExport';
 import { ART_OF_DECOR_LOGO } from '../../lib/artOfDecorLogo';
@@ -19,7 +20,9 @@ import {
     X,
     Lock,
     ZoomIn,
-    ZoomOut
+    ZoomOut,
+    FileDown,
+    Loader2
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
@@ -266,6 +269,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
     const [headEl, setHeadEl] = useState<HTMLElement | null>(null);
     const [collapsed, setCollapsed] = useState(false);
+    const [pdfProgress, setPdfProgress] = useState<number | null>(null);
 
     // The title block collapses into the bar once it scrolls under it (#tagview is the scroller).
     useEffect(() => {
@@ -437,6 +441,44 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     }, [record]);
     const weightStr = record?.specs.weightKg ? `${record.specs.weightKg} kg` : '';
 
+    // The item's catalog page as a PDF (landscape catalog layout, no summary), built in the browser from the public record.
+    const handleDownloadPdf = useCallback(async () => {
+        if (!record || pdfProgress !== null) return;
+        setPdfProgress(0);
+        try {
+            const cutouts = record.cutouts ?? [];
+            const itemData = {
+                ...rawItem,
+                // The PDF reads clean room photos from processed_media_urls values (record.images is processed-only).
+                processed_media_urls: {
+                    ...(record.hexMap ? { _pixel_map_hex: record.hexMap } : {}),
+                    ...Object.fromEntries(record.images.map(u => [u, u])),
+                },
+                // The cutouts arrive as a list; the PDF reads them from spatial_masks angle entries.
+                spatial_masks: cutouts.length ? Object.fromEntries(cutouts.map((u, i) => [`angle_${i}`, [{ cutoutUrl: u }]])) : undefined,
+                generated_png_url: cutouts[0] || null,
+            };
+            await exportCatalogPdf([{
+                data: { ...itemData, ...normalizeInventoryData(itemData) },
+                codes: {
+                    bookBarcode: tagText,
+                    bookAqCode: tagAq || undefined,
+                    bookLandCode: record.codes.ld || undefined,
+                    bookRetail: tagRetail || undefined,
+                    primaryPriceLabel: 'USD RETAIL',
+                    primaryPriceValue: tagRetail ? `$${tagRetail} USD` : undefined,
+                },
+                images: galleryImages,
+                exportType: 'catalog',
+            }], { title: tagText, method: 'grid', exportType: 'catalog', includeSummary: false, track: false }, p => setPdfProgress(p), 'download');
+        } catch (e) {
+            console.error('[TagView] Catalog PDF failed:', e);
+            alert(tr('Could not create the PDF. Please try again.'));
+        } finally {
+            setPdfProgress(null);
+        }
+    }, [record, rawItem, pdfProgress, tagText, tagAq, tagRetail, galleryImages]);
+
     const renderBar = (
         <header className={`tv-bar ${collapsed ? 'is-expanded' : ''}`}>
             <div className="tv-bar-l">
@@ -445,22 +487,6 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                         <ChevronLeft size={18} strokeWidth={2.5} />
                     </button>
                 )}
-                <button
-                    type="button"
-                    className={`tv-tag tv-tag--sm tv-tag-copy ${copiedShare ? 'is-copied' : ''}`}
-                    onClick={handleCopyShare}
-                    title={tr("Copy link")}
-                    aria-label={`${tr("Copy link")}: ${tagText}${tagSuffix ? '-' + tagSuffix : ''}`}
-                >
-                    <span className="tv-tag-v" style={{ backgroundColor: vendorColor }}>{tagText.slice(0, 2)}</span>
-                    <span className="tv-tag-c">
-                        <b>{tagNum[1]}</b><span className="tv-tag-r">{tagNum[2]}{tagSuffix && '-'}</span>
-                        {tagRetail && <b>{tagRetail}</b>}
-                        {tagAq && <span className="tv-tag-r">{tagAq}</span>}
-                        <span className="tv-tag-ok" aria-hidden>{copiedShare ? <Check size={14} strokeWidth={3} /> : <Copy size={13} strokeWidth={2.25} />}</span>
-                    </span>
-                </button>
-                <span className="tv-sr" aria-live="polite">{copiedShare ? tr("Link copied") : ''}</span>
             </div>
 
             <div className="tv-bar-c">
@@ -482,6 +508,37 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
             </div>
 
             <div className="tv-bar-r">
+                {record && (
+                    <button
+                        type="button"
+                        className="tv-btn tv-btn--icon tv-pdf"
+                        onClick={handleDownloadPdf}
+                        disabled={pdfProgress !== null}
+                        title={tr('Download catalog PDF')}
+                        aria-label={tr('Download catalog PDF')}
+                    >
+                        {pdfProgress !== null
+                            ? <><Loader2 size={20} strokeWidth={2.25} className="tv-spin" /><span className="tv-pdf-pct">{Math.round(pdfProgress)}%</span></>
+                            : <FileDown size={23} strokeWidth={2} />}
+                    </button>
+                )}
+                <span className="tv-sr" aria-live="polite">{pdfProgress !== null ? tr('Creating PDF') : ''}</span>
+                <button
+                    type="button"
+                    className={`tv-tag tv-tag--sm tv-tag-copy ${copiedShare ? 'is-copied' : ''}`}
+                    onClick={handleCopyShare}
+                    title={tr("Copy link")}
+                    aria-label={`${tr("Copy link")}: ${tagText}${tagSuffix ? '-' + tagSuffix : ''}`}
+                >
+                    <span className="tv-tag-v" style={{ backgroundColor: vendorColor }}>{tagText.slice(0, 2)}</span>
+                    <span className="tv-tag-c">
+                        <b>{tagNum[1]}</b><span className="tv-tag-r">{tagNum[2]}{tagSuffix && '-'}</span>
+                        {tagRetail && <b>{tagRetail}</b>}
+                        {tagAq && <span className="tv-tag-r">{tagAq}</span>}
+                        <span className="tv-tag-ok" aria-hidden>{copiedShare ? <Check size={14} strokeWidth={3} /> : <Copy size={13} strokeWidth={2.25} />}</span>
+                    </span>
+                </button>
+                <span className="tv-sr" aria-live="polite">{copiedShare ? tr("Link copied") : ''}</span>
                 <ThemeSwitcher value={theme} onChange={changeTheme} legend={tr('Theme')} />
             </div>
             {/* Stone color bar, along the bottom edge of the top bar */}

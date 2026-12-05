@@ -1,6 +1,6 @@
 /* ==========================================================================
    TAG PUBLIC VIEW — frameless product page
-   Themes from Onyx.mx Edge: Light · Talan (dark stone) · Fluorite (dim neon).
+   Themes from Onyx.mx Edge: Light · Talan (dark stone).
    Surfaces separate by tone and space, never by lines or boxes. Glass only
    where something floats: the bar, the theme switcher, lightbox controls.
    `html body #tagview[...]` outranks TagView.css (html.theme-aqua #tagview and
@@ -18,14 +18,14 @@ html body #tagview[data-theme] .tv-bar {
 /* Collapsed title: fades up into the bar when the header scrolls under it. */
 html body #tagview[data-theme] .tv-bar { grid-template-columns: auto minmax(0, 1fr) auto; }
 html body #tagview[data-theme] .tv-bar-l { min-width: 0; }
-#tagview .tv-bar-c { display: flex; justify-content: center; min-width: 0; }
+#tagview .tv-bar-c { display: flex; justify-content: flex-start; min-width: 0; }
 #tagview .tv-tag-copy { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; }
 #tagview .tv-tag-copy:active { transform: scale(0.97); }
 #tagview .tv-tag-ok { display: inline-grid; place-items: center; margin-left: 6px; vertical-align: -2px; color: var(--c-dim); transition: color 0.2s; }
 #tagview .tv-tag-copy:hover .tv-tag-ok,
 #tagview .tv-tag-copy.is-copied .tv-tag-ok { color: var(--c-accent); }
 #tagview .tv-bar-mini {
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
     min-width: 0;
     max-width: 100%;
     opacity: 0;
@@ -75,6 +75,11 @@ html body #tagview[data-theme] .tv-btn {
 html body #tagview[data-theme] .tv-btn:hover { background: var(--c-step); box-shadow: none; }
 html body #tagview[data-theme] .tv-btn svg { color: currentColor; }
 html body #tagview[data-theme] .tv-tag { box-shadow: none; border: 0; }
+html body #tagview[data-theme] .tv-pdf:disabled { width: auto; padding: 0 10px; gap: 6px; cursor: progress; }
+#tagview .tv-pdf-pct { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#tagview .tv-spin { animation: tv-spin 0.9s linear infinite; }
+@keyframes tv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #tagview .tv-spin { animation: none; } }
 
 /* ── Page ─────────────────────────────────────────────────────────────── */
 #tagview .tv-page {
