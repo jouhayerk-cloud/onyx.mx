@@ -959,11 +959,11 @@ export function AddShow({ onSaved, onCancel }: AddShowProps) {
         const docId = extractGoogleDocId(url);
         if (docId) {
             setUrlStatus(`Google Doc ID: ${docId.slice(0, 8)}... (Download Zip or Upload Document)`);
-            toast.info(tr('Google Doc detected. Click "Download Zip from Google", then click "Upload Document".'));
+            toast(tr('Google Doc detected. Click "Download Zip from Google", then click "Upload Document".'));
             return;
         }
 
-        toast.info(tr('URL ready. Click "Upload Document" to process catalog files.'));
+        toast(tr('URL ready. Click "Upload Document" to process catalog files.'));
     };
 
     // Parse WhatsApp text & Stage Locally
@@ -1093,7 +1093,7 @@ export function AddShow({ onSaved, onCancel }: AddShowProps) {
         setIntakeFile(null);
         setDroppedPhotos([]);
         setUrlStatus(null);
-        toast.info(tr('Cleared local staging for vendor ' + vendor));
+        toast(tr('Cleared local staging for vendor ' + vendor));
     };
 
     // Upload Loaded Staged Items to Cloud (Supabase + Google Drive)

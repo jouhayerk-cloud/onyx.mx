@@ -113,9 +113,10 @@ import { WORKBOOK_IDS, type WorkbookId } from '../../lib/seasons';
 
 const OnyxBar: React.FC = () => null;
 
-import { vendors , DEFAULT_EXCHANGE_RATE} from '../../lib/consts';
+import { vendors , DEFAULT_EXCHANGE_RATE, SCRIPT_URL, BOOK826_SHEET_URL} from '../../lib/consts';
 import { missingShopifyFields, SHOPIFY_REQUIRED_FIELDS, type ShopifyField } from '../../lib/aiContent';
 import { calculateCodesAndPrices, normalizeInventoryData, collectAllImages, collectExportImages, getProductCategoryAndType, hasWord, foldText, isAllowedProductType, formatProductTitle, normalizeBrandTerms, formatDimensionsImperial, formatWeightImperial, formatDimensionsMetricOnly, formatDimensionsImperialOnly, formatWeightMetricOnly, formatWeightImperialOnly, getStatusClass, getCleanImageUrl, toDriveDownloadUrl, syncAllCalculatedFieldsToDB } from '../../lib/utils';
+import { getDynamicCrateIdComponents } from '../../lib/crateNaming';
 import { getStoneStyleColors, generateFallbackMarketingHtml, ALLOWED_SHOPIFY_COLORS } from '../../lib/colorExtractor';
 import { lookupCanonicalColors } from '../../lib/colorVocabulary';
 import { inventoryStatusSetsAtom } from '../../lib/inventoryStatusAtom';
@@ -816,80 +817,37 @@ const InventoryAddButton: React.FC = () => {
     );
 };
 
-/** The Google Sheets upload: shared by the legacy header button and the island Actions tool (through the triggerSheetsUpload event). */
-const useSheetsUpload = () => {
-    const items = useAtomValue(inventoryAtom);
-    // Both hooks always run (a short-circuited hook breaks React's hook order).
-    const storedRate = useAtomValue(exchangeRateAtom);
-    const liveRate = useAtomValue(liveExchangeRateAtom);
-    const exRate = storedRate || liveRate || DEFAULT_EXCHANGE_RATE;
-    const user = useAtomValue(userAtom);
-    const handleGoogleSheetsUpload = async () => {
-        const webhookUrl = import.meta.env.VITE_GOOGLE_SHEETS_WEBHOOK;
-        if (!webhookUrl) {
-            toast.error(tr("VITE_GOOGLE_SHEETS_WEBHOOK is not defined in .env.local"));
-            return;
-        }
-
-        const tid = toast.loading(tr("Preparing Google Sheets payload..."));
-        try {
-            const payloadItems = items.map(item => {
-                const itemData = normalizeInventoryData(item.data);
-                const calculated = calculateCodesAndPrices(itemData, exRate, '326');
-                
-                return {
-                    vendor: itemData.vendor_id || itemData.vendorId || '',
-                    item_id: itemData.itemId || itemData.item_id || itemData.tag_id || '',
-                    description: `${itemData.shape || itemData.shape_type || ''} ${itemData.shortDescription || itemData.short_description || itemData.description || ''}`.trim(),
-                    color_material: `${itemData.color || ''} ${itemData.material || ''}`.trim(),
-                    quantity: parseFloat(itemData.quantity) || 1,
-                    price_mxn: calculated.bookAcquisition !== '-' ? (parseFloat(itemData.price || itemData.price_mxn) || 0) : 0,
-                    price_usd: calculated.bookAcquisition !== '-' ? ((parseFloat(itemData.price || itemData.price_mxn) || 0) / exRate) : 0,
-                    acq_code: calculated.bookAqCode || '-',
-                    landed_code: calculated.bookLandCode || '-',
-                    retail: calculated.bookRetail || 0,
-                    image_url: itemData.generatedPngUrl || itemData.generated_png_url || itemData.image_url || ''
-                };
-            }).filter(i => i.item_id); // Only send items with valid IDs
-
-            toast.loading(`Uploading ${payloadItems.length} items to Google Sheets...`, { id: tid });
-
-            const res = await fetch(webhookUrl, {
-                method: 'POST',
-                body: JSON.stringify({ items: payloadItems }),
-                headers: {
-                    'Content-Type': 'application/json'
-                }
-            });
-
-            const result = await res.json();
-            if (result.success) {
-                toast.success(`Google Sheets updated! (${result.message})`, { id: tid });
-            } else {
-                throw new Error(result.error || 'Failed to update Google Sheets');
-            }
-        } catch (error: any) {
-            console.error('Google Sheets Upload Error:', error);
-            toast.error(`Google Sheets Upload failed: ${error.message}`, { id: tid });
-        }
-    };
-
-    const allowed = user?.role === 'Admin' || user?.role === 'Developer';
-    return { upload: handleGoogleSheetsUpload, allowed };
-};
-
+/** Legacy header Sheets button: MainHeader listens for triggerSheetsUpload and syncs Book 826 to Google Sheets. */
 const SheetsUploadButton: React.FC = () => {
-    const { upload, allowed } = useSheetsUpload();
-    if (!allowed) return null;
+    const user = useAtomValue(userAtom);
+    if (!(user?.role === 'Admin' || user?.role === 'Developer')) return null;
 
     return (
         <ToolButton
             icon={FileSpreadsheet}
             label={tr("Sheets")}
-            title={tr("Upload inventory to Google Sheets")}
-            onClick={upload}
+            title={tr("Sync Book 826 to Google Sheets and copy the link")}
+            onClick={() => document.dispatchEvent(new CustomEvent('triggerSheetsUpload'))}
         />
     );
+};
+
+/** Sends a built XLSX to the Drive Apps Script, which replaces the Book 826 Google Sheet's tabs with it. Returns the sheet URL. */
+const syncWorkbookToSheets = async (buffer: ArrayBuffer, fileName: string): Promise<string> => {
+    const dataUrl: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(new Blob([buffer], { type: XLSX_MIME }));
+    });
+    // text/plain body (no Content-Type header) keeps the request simple, so Apps Script needs no CORS preflight.
+    const res = await fetch(SCRIPT_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'syncWorkbookToSheet', fileName, base64: dataUrl.split(',')[1] }),
+    });
+    const result = await res.json();
+    if (result.status !== 'success' || !result.data?.url) throw new Error(result.message || 'Apps Script did not return a sheet URL');
+    return result.data.url;
 };
 
 /**
@@ -918,7 +876,7 @@ const vendorSheetColumns = (maxImages: number): Array<{ header: string; key: str
         { header: 'ACQ Code', key: 'acq_code', width: 12 },
         { header: 'LND Code', key: 'landed_code', width: 12 },
         { header: 'RETAIL', key: 'retail', width: 15, style: { numFmt: '#,##0.00' } },
-        { header: 'TRK', key: 'trk', width: 15 }
+        { header: 'PACKED', key: 'trk', width: 15 }
     ];
     for (let k = 1; k <= maxImages; k++) {
         cols.push({ header: `Image ${k}`, key: `image_${k}`, width: 15 });
@@ -926,17 +884,6 @@ const vendorSheetColumns = (maxImages: number): Array<{ header: string; key: str
     return cols;
 };
 
-/** Headless: lets the island Actions row (Sheets next to Export) start the upload from anywhere. */
-const SheetsUploadBridge: React.FC = () => {
-    const { upload, allowed } = useSheetsUpload();
-    useEffect(() => {
-        if (!allowed) return;
-        const handler = () => { void upload(); };
-        document.addEventListener('triggerSheetsUpload', handler);
-        return () => document.removeEventListener('triggerSheetsUpload', handler);
-    }, [upload, allowed]);
-    return null;
-};
 
 const InventoryBar: React.FC = () => {
     const [search, setSearch] = useAtom(inventorySearchTermAtom);
@@ -2911,7 +2858,15 @@ export function MainHeader() {
         return () => document.removeEventListener('triggerMasterExportV3', handler);
     }, []);
 
-    const runMasterWorkbookExport = async (variant: 'v2' | 'v3') => {
+    // Sheets button (island and legacy header): Book 826 to Google Sheets, link to clipboard.
+    const sheetsSyncRef = useRef<() => void>(() => {});
+    useEffect(() => {
+        const handler = () => sheetsSyncRef.current();
+        document.addEventListener('triggerSheetsUpload', handler);
+        return () => document.removeEventListener('triggerSheetsUpload', handler);
+    }, []);
+
+    const runMasterWorkbookExport = async (variant: 'v2' | 'v3', target: 'file' | 'sheets' = 'file', linkCopied: Promise<boolean> = Promise.resolve(false)) => {
         setIsExporting(true);
         try {
             const ExcelJS = (await import('exceljs')).default;
@@ -2941,6 +2896,48 @@ export function MainHeader() {
                     });
                 });
             }
+
+            // Packing crates per item (TRK column and Crates sheet), by the label the app shows, plus its pallet when nested.
+            const allLogistics = logisticsDocs || [];
+            // Crate ID as on the Warehouse Packed cards, spaced: "Dec26 AM EM GE 1" (packed month, vendors, crate number incl. saved [IDX]).
+            const crateIdCache = new Map<string, string>();
+            const crateLabel = (c: any) => {
+                if (!crateIdCache.has(c.id)) {
+                    const p = getDynamicCrateIdComponents(c, allLogistics, inventory);
+                    crateIdCache.set(c.id, p.seqNumber > 0 ? [p.date, ...p.vendors, String(p.seqNumber)].filter(Boolean).join(' ') : p.formatted);
+                }
+                return crateIdCache.get(c.id)!;
+            };
+            const crateDate = (c: any) => {
+                const d = new Date(c.updated_at || c.date || '');
+                return isNaN(d.getTime()) ? '' : `${monthsShort[d.getMonth()]} ${d.getDate()}`;
+            };
+            type CrateEntry = { crate: string; note: string; pallet: string; crateType: string; crateStatus: string; pieces: number; packedDate: string; qty: number };
+            const itemCrates = new Map<string, CrateEntry[]>();
+            allLogistics
+                .filter(c => ['crate', 'pallet', 'cardboard'].includes(String(c.type || '').toLowerCase()) && c.inventory_ids)
+                .forEach(c => {
+                    const parent = c.parent_id ? allLogistics.find(p => p.id === c.parent_id) : null;
+                    const entries = String(c.inventory_ids).split(',').filter(Boolean).map((entry: string) => {
+                        const [rowId, qty] = entry.split(':');
+                        return { rowId, qty: parseInt(qty, 10) || 1 };
+                    });
+                    const base = {
+                        crate: crateLabel(c), note: String(c.description || '').trim(), pallet: parent ? crateLabel(parent) : '',
+                        crateType: String(c.type || '').toUpperCase(), crateStatus: String(c.status || '').toUpperCase(),
+                        pieces: entries.reduce((n, e) => n + e.qty, 0), packedDate: crateDate(c)
+                    };
+                    entries.forEach(({ rowId, qty }) => {
+                        const list = itemCrates.get(rowId) || [];
+                        list.push({ ...base, qty });
+                        itemCrates.set(rowId, list);
+                    });
+                });
+            // PACKED column, e.g. 'Dec26 EM 5 "Mirrors" (8 units, Dec 2)', with 'in <pallet ID>' when nested.
+            const crateText = (rowId: string) => (itemCrates.get(rowId) || [])
+                .map(e => `${e.crate}${e.note ? ` "${e.note}"` : ''}${e.pallet ? ` in ${e.pallet}` : ''} (${e.pieces} units${e.packedDate ? `, ${e.packedDate}` : ''})`)
+                .join(', ');
+            const crateSheetRows: any[] = [];
 
             const bookRate = exchangeRate || DEFAULT_EXCHANGE_RATE;
 
@@ -3169,8 +3166,20 @@ export function MainHeader() {
                         acq_code: calculated.bookAqCode || '-',
                         landed_code: calculated.bookLandCode || '-',
                         retail: calculated.bookRetail || 0,
-                        trk: itemTrkMap.get(String(item.row)) || itemTrkMap.get(String(itemData.itemId || itemData.item_id || itemData.tag_id || '').toUpperCase()) || ''
+                        trk: [
+                            crateText(String(item.row)),
+                            itemTrkMap.get(String(item.row)) || itemTrkMap.get(String(itemData.itemId || itemData.item_id || itemData.tag_id || '').toUpperCase()) || ''
+                        ].filter(Boolean).join(' | ')
                     };
+
+                    // One Crates-sheet row per crate the item is packed in (a split item appears once per crate).
+                    const truckTag = itemTrkMap.get(String(item.row)) || itemTrkMap.get(String(itemData.itemId || itemData.item_id || itemData.tag_id || '').toUpperCase()) || '';
+                    (itemCrates.get(String(item.row)) || []).forEach(e => crateSheetRows.push({
+                        crate: e.crate, notes: e.note, pallet: e.pallet, crate_type: e.crateType, crate_status: e.crateStatus, crate_pieces: e.pieces, packed_date: e.packedDate,
+                        vendor: vid, tag_id: String(rowData.tag_id || ''), shape_type: rowData.shape_type, color_material: rowData.color_material,
+                        qty: e.qty, weight: rowData.weight, height_cm: rowData.height_cm, width_cm: rowData.width_cm, depth_cm: rowData.depth_cm,
+                        acq_code: rowData.acq_code, landed_code: rowData.landed_code, retail: rowData.retail, trk: truckTag
+                    }));
 
                     for (let k = 0; k < maxImages; k++) {
                         if (k < allUrls.length) {
@@ -3425,6 +3434,50 @@ export function MainHeader() {
                 balRow.getCell(17).value = { formula: `Q${subTotalRow.number}-Q${tpRow.number}+Q${chargesRow.number}`, date1904: false };
                 addBorders(balRow);
             });
+
+            // --- CRATES SHEET: every packed item of this book, sorted by crate ---
+            if (crateSheetRows.length > 0) {
+                const cSheet = workbook.addWorksheet('Crates', { properties: { tabColor: { argb: 'FFF97316' } } });
+                cSheet.columns = [
+                    { header: 'Crate', key: 'crate', width: 18 },
+                    { header: 'Notes', key: 'notes', width: 24 },
+                    { header: 'Pallet', key: 'pallet', width: 18 },
+                    { header: 'Crate Type', key: 'crate_type', width: 12 },
+                    { header: 'Crate Status', key: 'crate_status', width: 13 },
+                    { header: 'Crate Units', key: 'crate_pieces', width: 12 },
+                    { header: 'Packed Date', key: 'packed_date', width: 12 },
+                    { header: 'Vendor', key: 'vendor', width: 8 },
+                    { header: 'Tag - ID with LC', key: 'tag_id', width: 22 },
+                    { header: 'Shape Type', key: 'shape_type', width: 22 },
+                    { header: 'Colo Material', key: 'color_material', width: 20 },
+                    { header: 'Qty in Crate', key: 'qty', width: 12 },
+                    { header: 'Weight', key: 'weight', width: 10 },
+                    { header: 'H Cm', key: 'height_cm', width: 10 },
+                    { header: 'W cm', key: 'width_cm', width: 10 },
+                    { header: 'D cm', key: 'depth_cm', width: 10 },
+                    { header: 'ACQ Code', key: 'acq_code', width: 12 },
+                    { header: 'LND Code', key: 'landed_code', width: 12 },
+                    { header: 'RETAIL', key: 'retail', width: 12, style: { numFmt: '#,##0.00' } },
+                    { header: 'TRK', key: 'trk', width: 14 }
+                ];
+                cSheet.getRow(1).eachCell(cell => {
+                    cell.font = EXCEL_STYLES.fonts.header;
+                    cell.fill = EXCEL_STYLES.fills.header;
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                });
+                cSheet.views = [{ state: 'frozen', ySplit: 1 }];
+                cSheet.autoFilter = { from: 'A1', to: 'T1' };
+
+                const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+                crateSheetRows.sort((a, b) => natural(a.crate, b.crate) || natural(a.tag_id, b.tag_id));
+                // Shade alternate crates (not alternate rows) so each crate reads as one block.
+                let lastCrate = '', shade = false;
+                crateSheetRows.forEach(r => {
+                    if (r.crate !== lastCrate) { shade = !shade; lastCrate = r.crate; }
+                    const row = cSheet.addRow(r);
+                    if (shade) row.eachCell({ includeEmpty: true }, c => { c.fill = EXCEL_STYLES.fills.zebra; });
+                });
+            }
 
             // --- CONSOLIDATED TRK SHEETS ---
             // Build rowMap for fast lookups
@@ -3699,6 +3752,18 @@ export function MainHeader() {
             const d = new Date(), pad = (n: number) => String(n).padStart(2, '0');
             const shortDate = `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${String(d.getFullYear()).slice(-2)}`;
             const fileName = `Onyx-Book${variant === 'v3' ? '826' : '326'}_${shortDate}.xlsx`;
+            if (target === 'sheets') {
+                const tid = toast.loading(tr("Syncing Book 826 to Google Sheets..."));
+                try {
+                    const url = await syncWorkbookToSheets(buffer as ArrayBuffer, fileName);
+                    if (await linkCopied) toast.success(tr("Google Sheets updated, link copied"), { id: tid });
+                    else toast.success(`${tr("Google Sheets updated")}: ${url}`, { id: tid, duration: 15000 });
+                } catch (err: any) {
+                    console.error('Google Sheets sync failed:', err);
+                    toast.error(`${tr("Google Sheets sync failed")}: ${err?.message || err}`, { id: tid });
+                }
+                return;
+            }
             saveExportFile(new Blob([buffer], { type: XLSX_MIME }), fileName);
             toast.success(variant === 'v3' ? tr("Book 826 Ready") : tr("Book 326 Ready"), { icon: '📊' });
         } catch (error) {
@@ -3723,6 +3788,15 @@ export function MainHeader() {
 
     masterExportV2Ref.current = handleMasterExportXLSX_V2;   // refreshed on every render
     masterExportV3Ref.current = handleMasterExportXLSX_V3;   // refreshed on every render
+    sheetsSyncRef.current = () => {
+        if (!(user?.role === 'Admin' || user?.role === 'Developer')) return;
+        if (isExporting) return;
+        // Copy now, still inside the click (dispatchEvent is synchronous): after the long upload the browser refuses clipboard writes.
+        const linkCopied = navigator.clipboard
+            ? navigator.clipboard.writeText(BOOK826_SHEET_URL).then(() => true, () => false)
+            : Promise.resolve(false);
+        void runMasterWorkbookExport('v3', 'sheets', linkCopied);
+    };
 
     // 🛍️ SHOPIFY EXPORT 🛍️
     const handleShopifyExportXLSX = async () => trackDocumentJob({
@@ -4524,7 +4598,6 @@ export function MainHeader() {
             <div className="w-full shrink-0 relative">
             {/* Onyx Island: the face (free floating, centred), the toasts and the notification center, one element */}
             {activeView === 'inventory' && <InventoryToolsRegistrar widgets={{ DeployableSearch, InventoryAddButton }} />}
-            {activeView === 'inventory' && islandOn && <SheetsUploadBridge />}
             {isArchived && <ArchivedToolsRegistrar />}
             {activeView === 'store' && <StoreToolsRegistrar widgets={{ DeployableSearch }} />}
             {activeView === 'finance' && <FinanceToolsRegistrar />}
