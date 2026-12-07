@@ -36,6 +36,7 @@ export const VENDOR_COLORS: Record<string, string> = {
   'RF': '#16A085', // Roberto Florita
   'SU': '#B19CD9', // Susana
   'TE': '#F1C40F', // Tellez Taller
+  'Default': '#64748B', // Fallback Slate
 };
 
 // ── Face Expression Types ──────────────────────────────────────────────────
@@ -162,8 +163,15 @@ export function useDeviceControl(
     // ── Channel 2: Web Bluetooth (BLE UART) ────────────────────────────
     if (sendBleCommand) {
       try {
-        await sendBleCommand(command as Record<string, any>);
-        console.log(`[Web Bluetooth BLE] Sent to device:`, command);
+        const blePayload =
+          command.action === 'face' && typeof command.duration === 'number'
+            ? {
+                ...command,
+                duration: command.duration <= 60 ? Math.round(command.duration * 1000) : Math.round(command.duration),
+              }
+            : command;
+        await sendBleCommand(blePayload as Record<string, any>);
+        console.log(`[Web Bluetooth BLE] Sent to device:`, blePayload);
       } catch (err) {
         console.warn('[Web Bluetooth BLE] TX failed:', err);
       }
@@ -172,10 +180,13 @@ export function useDeviceControl(
     // ── Channel 3: Supabase Realtime (WAN Cloud) ───────────────────────
     try {
       if (command.action === 'face') {
+        const durationMs = typeof command.duration === 'number'
+          ? (command.duration <= 60 ? Math.round(command.duration * 1000) : Math.round(command.duration))
+          : undefined;
         await onyxChanMcp.setExpression({
           device_id: deviceId,
           expression: command.expression,
-          duration: command.duration,
+          duration: durationMs,
         });
       } else if (command.action === 'tts') {
         await onyxChanMcp.speak({
@@ -198,12 +209,23 @@ export function useDeviceControl(
           color: command.color,
           icon: command.icon,
         });
+      } else if (command.action === 'inventory-display') {
+        await onyxChanMcp.displayInventoryCard({
+          device_id: deviceId,
+          item_id: command.item_id,
+          title: command.title,
+          price: command.price,
+          stock: command.stock,
+          vendor: command.vendor,
+        });
       } else {
         throw new Error('unsupported over WAN');
       }
       console.log(`[MCP WAN] Sent to ${deviceId}:`, command);
+      return true;
     } catch (err) {
       console.warn('[MCP WAN] Command failed:', err);
+      return false;
     }
   }, [deviceId, localIp, directSocket, sendBleCommand, playLocalSpeech, sendRealtime]);
 
@@ -269,5 +291,5 @@ export function useDeviceControl(
     directSocket: directSocket.state as StackChanSocketState,
     isDirectConnected: directSocket.isConnected,
     reconnectDirect: directSocket.reconnect,
-  }), [sendCommand, say, setFace, move, showVendorCard, showGif, playLocalSpeech, directSocket]);
+  }), [sendCommand, say, setFace, move, showVendorCard, showInventoryCard, showGif, playLocalSpeech, directSocket]);
 }

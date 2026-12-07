@@ -170,7 +170,7 @@ export const McpAccessPanel: React.FC = () => {
                 ok: boolean;
                 error?: string;
             }>('siri-token', {
-                body: { action: 'revoke', id },
+                body: { action: 'revoke', kind: 'mcp', id },
             });
 
             if (error) {

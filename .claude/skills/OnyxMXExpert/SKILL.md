@@ -19,11 +19,11 @@ Use this skill whenever the task involves:
 - Offline-first sync architecture (RxDB ↔ Supabase)
 - Dashboard analytics or financial tracking
 
-> **Scope**: This skill covers **codebase analysis only**. For operational guidance, see separate skills for logistics management and AI pipeline optimization (planned).
+> **Scope**: This skill indexes the **9 domain sub-skills** across the Onyx.mx app, database, AI pipelines, logistics, and hardware. Load the matching sub-skill below rather than keeping everything in context.
 
 ## Sub-Skill Architecture
 
-This skill is organized into 4 domain-specific sub-skills. Read the relevant sub-skill for deep context on a specific area:
+This skill is organized into **9 domain-specific sub-skills**. Read the relevant sub-skill for deep context on a specific area:
 
 | Sub-Skill | Path | Activate When |
 |-----------|------|---------------|
@@ -34,8 +34,8 @@ This skill is organized into 4 domain-specific sub-skills. Read the relevant sub
 | **OnyxMX-ArchitecturePlatform** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-ArchitecturePlatform/SKILL.md) | App infrastructure, components, theming, i18n, PWA, 3D, build/deployment |
 | **OnyxMX-LogisticsManagement** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-LogisticsManagement/SKILL.md) | Hard logistics rules — truck weight limit, crate-vs-pallet cutoff, manifests |
 | **OnyxMX-AIPipelineOptimization** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-AIPipelineOptimization/SKILL.md) | Gemini prompts, masking pipeline, batch translation safety |
-| **OnyxMX-PicoHardware** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-PicoHardware/SKILL.md) | ESP32/M5Stack devices, firmware builds, hidden PicoBridge module, role→hardware mapping |
-| **OnyxMX-OnyxChanMCP** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-OnyxChanMCP/SKILL.md) | App↔device transports, the 14-tool MCP contract, local servers, known disconnects |
+| **OnyxMX-PicoHardware** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-PicoHardware/SKILL.md) | ESP32/M5Stack devices (`git/onyxchan-firmware` Arduino + `firmware-idf`), SD cache, PicoBridge module, role→hardware mapping |
+| **OnyxMX-OnyxChanMCP** | [`SKILL.md`](file:///c:/Jouhayerk/skills/OnyxMX-OnyxChanMCP/SKILL.md) | App↔device transports, 16-tool `onyxchan-mcp` + 36-tool `onyx-mcp`, Cloud Run `gateway/`, `contract/roles.json` |
 
 > All sub-skills listed above now exist. The hardware arm is split in two on purpose:
 > **OnyxMX-PicoHardware** for devices and firmware, **OnyxMX-OnyxChanMCP** for everything
@@ -102,7 +102,7 @@ c:\Jouhayerk\git\app\
 │   │   ├── xlsxUtils.tsx           # Excel utility functions
 │   │   ├── excelStyles.ts          # ExcelJS styling
 │   │   ├── colorExtractor.ts       # Canvas-based color extraction
-│   │   ├── ai.ts                   # Gemini AI client
+│   │   ├── client.ts + models.ts + prompts.ts  # Modular Gemini AI pipeline (`src/lib/ai/`)
 │   │   ├── videoAI.ts              # Video AI processing
 │   │   ├── artifactUtils.ts        # Barcode/tag resolution
 │   │   ├── consts.tsx              # Constants, vendor registry
@@ -130,13 +130,12 @@ c:\Jouhayerk\git\app\
 
 **`production`** — Manufacturing with `vendor_id`, `progress`, `stage`, `price_unit`, `ready_date`.
 
-**`app_users`** — Roles: Developer, Admin, ClientBoss, ClientAccounting, ClientViewer, Vendor.
+**`app_users`** — Roles: Developer, Admin, ClientBoss, ClientAccounting, ClientViewer, Vendor, Client (`is_active`, `vendor_prefix`).
 
-**`settings`** — KV store (e.g., `exchange_rate`).
+**`settings`** — KV store (e.g., `exchange_rate`; fallback `DEFAULT_EXCHANGE_RATE = 17.0`).
 
 ### RLS Status
-- `inventory`, `finance`, `production`, `logistics`: **Permissive** (open during migration)
-- `app_users`, `settings`: **Restrictive** (role-based via SECURITY DEFINER)
+- Core tables (`inventory`, `finance`, `production`, `logistics`, `app_users`, `settings`, `onyxchan_*`): **Hardened role-based RLS** (enforced since migration `20260830052306`, plus server-side redaction in `onyx-mcp`).
 
 ---
 
@@ -155,7 +154,7 @@ const landedCost = round2(costUsd * 1.4);
 const retailPrice = round2(landedCost * 12);
 ```
 
-**Cypher encoding**: Costs are encoded via `numberToCypher` using cypher string `DMOXHELFAN` (digit 0-9 → letter).
+**Cypher encoding**: Server-side DB trigger `inventory_compute_book_fields()` + `public.onyx_cypher()` encodes integer-rounded USD cost/landed digits (never store the cipher key in tracked repo files). Uses `onyxRound` (rounds **up at `>= 0.4`**). Client `numberToCypher` is deprecated.
 
 **Barcode generation**: `vendor_prefix + workbook_number + item_sequence + cypher_string`
 
@@ -188,7 +187,7 @@ Vendors are defined in `src/lib/consts.tsx`. Key rules:
 ### Description Rules
 - Short: Single sentence, no articles ("a", "the")
 - Detailed: 1000-1200 chars, HTML (`<p>`, `<ul>`, `<li>`)
-- Word "lamp" → FORBIDDEN → use "Luminarie" or "Light Fixture"
+- Word "lamp" → FORBIDDEN → use "Luminary" or "Light Fixture"
 - Tone: Premium, artisanal, Mexican stone craftsmanship
 
 ---
@@ -243,7 +242,8 @@ Vendors are defined in `src/lib/consts.tsx`. Key rules:
 
 | Version | Exchange Rate Location | Format |
 |---------|----------------------|--------|
-| v326 (active) | `data[1][1]` | Detailed expense groups (BOA, BBVA RAMSES, BBVA MARTHA) |
+| v826 (active) | `settings.exchange_rate` (default `17.0`) | Book 826 active catalog & expenses |
+| v326 (legacy) | `data[1][1]` | Detailed expense groups (BOA, BBVA RAMSES, BBVA MARTHA) |
 | v825 (archive) | `data[10][3]` | Legacy sequential format |
 
 ---

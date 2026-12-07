@@ -90,9 +90,10 @@ export function PicoBridgeView({ hideHeader = false, hideFleet = false }: { hide
   const primaryStackChan = activeDevicesList.find(d => d.hardware_model.includes('StackChan')) || activeDevicesList[0];
 
   // Web Bluetooth Device Hook
-  const { state: bleState, sendBleCommand, pair: pairBle } = useBleDevice((event) => {
+  const ble = useBleDevice((event) => {
     handleLogScan({ ...event, actionTaken: `BLE_UART_INTERCEPT (${event.tagId})` });
   });
+  const { state: bleState, sendBleCommand } = ble;
 
   // Device Controller (Triple Channel: WS + Supabase RT + BLE)
   const { setFace, say, move, showVendorCard, directSocket, isDirectConnected, reconnectDirect, sendRaw } = useDeviceControl(
@@ -724,6 +725,7 @@ export function PicoBridgeView({ hideHeader = false, hideFleet = false }: { hide
         <PicoBleModal
           isOpen={isBleModalOpen}
           onClose={() => setIsBleModalOpen(false)}
+          ble={ble}
           onDevicePaired={(dev) => {
             setDevices([...activeDevicesList, dev]);
             setIsBleModalOpen(false);

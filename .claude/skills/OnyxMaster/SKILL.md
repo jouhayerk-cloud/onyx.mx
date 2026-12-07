@@ -26,7 +26,7 @@ Maintain absolute synchronization across modules using the central **Jotai** ato
 - **Currency**: `currencyAtom` (Handles USD/MXN exchange global state).
 - **Navigation**: `currentModuleAtom` (Inventory, Finance, Logistics).
 - **Context**: `globalSearchAtom` (Shared across search-aware views).
-- **Persistence**: RxDB schema updates MUST match Supabase migrations exactly to maintain the sync-hook. Use `patch_v1_66.sql` style naming for DB changes.
+- **Persistence**: RxDB schema updates MUST match Supabase migrations (`supabase/migrations/YYYYMMDDHHMMSS_*.sql`) to maintain the sync-hook.
 
 ## 📱 Responsive Layout & UI Standards
 
@@ -38,7 +38,7 @@ To maintain the **Studio** professional feel:
 
 ## 🛠️ Shared Business Logic
 
-All calculations must use centralized utilities in `src/utils/` to ensure cross-module parity:
+All calculations must use centralized utilities in `src/lib/utils.tsx` to ensure cross-module parity:
 
 - **Finance**: Landed cost, tax calculations, and currency formatting.
 - **Logistics**: Volume (CBM), Weight (Kg), and shipping ETA logic.
@@ -46,8 +46,8 @@ All calculations must use centralized utilities in `src/utils/` to ensure cross-
 
 ## 🧪 Testing Tier
 
-Onyx.mx requires a dual-stage verification process:
-- **Unit**: **Vitest** for all calculations in `src/utils/`.
+Onyx.mx verification uses:
+- **Types & Edge Tests**: `npx tsc --noEmit` and `deno test --allow-env --allow-read` under `supabase/functions/`.
 - **Visual checks**: Ramses does browser and visual verification himself unless he asks otherwise. Before deploy run `npm run typecheck` and a Vite build to a folder outside the repo.
 
 ## 🎨 Studio Design System
@@ -91,7 +91,7 @@ Onyx.mx uses a hybrid automated and manual deployment strategy:
 
 ### ⚡ Supabase Management
 - **Edge Functions**: Deploy functions from `supabase/functions/` via the Supabase CLI.
-- **Schema Migrations**: Use time-stamped SQL patches (`.sql`) in the repository root for schema changes (e.g., `v1_66_schema_fix.sql`).
+- **Schema Migrations**: Use time-stamped migrations in `supabase/migrations/` (`YYYYMMDDHHMMSS_*.sql`).
 - **Sync**: Always verify that schema updates are reflected in `rxdb` schema versions to prevent sync-loop crashes.
 
 ## 🎨 Vendor colours
@@ -129,4 +129,4 @@ Usage limits are shared across models, so match the model to the job. Work direc
 
 - **Tokens**: [tokens.css](file:///c:/Jouhayerk/git/app/src/styles/tokens.css)
 - **Rules Config**: [onyx-rules.json](file:///c:/Jouhayerk/skills/OnyxMaster/onyx-rules.json)
-- **History**: [CHANGELOG.md](file:///c:/Jouhayerk/git/app/CHANGELOG.md)
+- **History**: [BUILDLOG.md](file:///c:/Jouhayerk/git/app/src/assets/BUILDLOG.md) (and legacy [CHANGELOG.md](file:///c:/Jouhayerk/git/app/CHANGELOG.md))

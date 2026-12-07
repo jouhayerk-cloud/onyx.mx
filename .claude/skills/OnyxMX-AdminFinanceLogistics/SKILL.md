@@ -14,7 +14,7 @@ description: "Onyx.mx admin (users, roles), finance (payments, expenses, bank ac
 
 ### 1.1 User Registry ([`UserRegistryPanel.tsx`](file:///c:/Jouhayerk/git/app/src/features/control/UserRegistryPanel.tsx))
 - CRUD operations on `app_users` table
-- Role management with 6 access levels:
+- Role management with 7 access levels:
 
 | Role | Description | Permissions |
 |------|------------|-------------|
@@ -24,6 +24,7 @@ description: "Onyx.mx admin (users, roles), finance (payments, expenses, bank ac
 | `ClientAccounting` | Client accounting | Financial views, payment tracking |
 | `ClientViewer` | Client read-only | View inventory and catalogs |
 | `Vendor` | Supplier access | View/update own production |
+| `Client` | Standard client role | Client-visible catalog access |
 
 - Role toggling and active status modification
 - Email invite system for new users
@@ -225,6 +226,6 @@ All values converted via `exchangeRateAtom` (MXN → USD).
 ### Adding a New User Role
 1. Add role to `app_users` table enum
 2. Update `UserRegistryPanel.tsx` role options
-3. Add RLS policy for new role in `supabase_rls_fix.sql`
+3. Add RLS policy migration in `supabase/migrations/` (`YYYYMMDDHHMMSS_*.sql`)
 4. Update `get_my_app_role()` SECURITY DEFINER function
 5. Add conditional rendering in UI components

@@ -31,7 +31,7 @@ import {
 // Roles, scopes, risk
 // ---------------------------------------------------------------------------
 
-export type ContractRole = 'voice' | 'staff-device' | 'staff' | 'agent' | 'gateway';
+export type ContractRole = 'voice' | 'staff-device' | 'admin-device' | 'staff' | 'agent' | 'gateway';
 
 /** App roles as listed in roles.json (staff.who). The agent's own AppRole type in appTools.ts only knows four of them. */
 export type McpAppRole =
@@ -829,7 +829,8 @@ export function createRobotCallTools(): McpToolDefinition[] {
       },
       mapAgentArgs: (a) => {
         const out: JsonObject = { expression: cleanText(a.expression, 32) };
-        if (typeof a.duration === 'number') out.duration_ms = Math.round(clampNum(a.duration, 1, 60, 1) * 1000);   // agent seconds to contract ms
+        if (typeof a.duration_ms === 'number') out.duration_ms = Math.round(clampNum(a.duration_ms, 0, 60000, 0));
+        else if (typeof a.duration === 'number') out.duration_ms = Math.round(clampNum(a.duration, 1, 60, 1) * 1000);
         return out;
       }
     },
@@ -861,15 +862,21 @@ export function createRobotCallTools(): McpToolDefinition[] {
           vendor: { type: 'string', description: 'Vendor identifier', maxLength: 60 },
           title: { type: 'string', description: 'Card title', maxLength: 120 },
           details: { type: 'array', description: 'Up to 4 detail lines', items: { type: 'string', maxLength: 256 }, maxItems: 4 },
+          color: { type: 'string', description: 'Optional vendor accent hex color', maxLength: 32 },
           icon: { type: 'string', description: 'Card icon', enum: VENDOR_ICONS }
         },
         required: ['device_id', 'vendor', 'title', 'details']
       },
-      mapAgentArgs: (a) => ({
-        vendor: cleanText(a.vendor, 60),
-        title: cleanText(a.title, 120),
-        details: Array.isArray(a.details) ? a.details.slice(0, 4).map((d) => cleanText(d, 60)) : []
-      })
+      mapAgentArgs: (a) => {
+        const out: JsonObject = {
+          vendor: cleanText(a.vendor, 60),
+          title: cleanText(a.title, 120),
+          details: Array.isArray(a.details) ? a.details.slice(0, 4).map((d) => cleanText(d, 60)) : [],
+        };
+        if (typeof a.color === 'string' && a.color.trim()) out.color = cleanText(a.color, 32);
+        if (typeof a.icon === 'string' && a.icon.trim()) out.icon = cleanText(a.icon, 24);
+        return out;
+      }
     },
     {
       ...common,
@@ -988,7 +995,7 @@ export function createAppExposedTools(deps: AppExposedDeps): McpToolDefinition[]
       description: 'Counts inventory items per vendor. Returns names and counts only.',
       direction: 'expose',
       risk: 'read',
-      roles: ['voice', 'staff-device', 'staff', 'agent'],
+      roles: ['voice', 'staff-device', 'admin-device', 'staff', 'agent'],
       inputSchema: { type: 'object', properties: { vendor: { type: 'string', maxLength: 60 } } },
       handler: async (args) => {
         const vendor = typeof args.vendor === 'string' ? args.vendor : undefined;

@@ -188,6 +188,12 @@ export const ONYX_DATA_TOOLS: OnyxDataTool[] = [
           type: "string",
           description: "Unique identifier or container code of the crate (e.g. 'CRATE-042', 'PALLET-A').",
         },
+        offset: {
+          type: "integer",
+          description: "Pagination offset for truncated results (use next_offset from previous response).",
+          default: 0,
+          minimum: 0,
+        },
         limit: {
           type: "integer",
           description: "Maximum items to return (1-200, default 50).",
@@ -802,7 +808,7 @@ export const ONYX_DATA_TOOLS: OnyxDataTool[] = [
   // ── Device Tools (1) ────────────────────────────────────────────────────────
   {
     name: "devices_onyxchan_telemetry",
-    description: "Retrieve battery, RSSI, and online status of OnyxChan robots from onyxchan_devices table. Accessible only to internal staff.",
+    description: "Retrieve battery, RSSI, and online status of OnyxChan robots from onyxchan_devices table. Restricted to Developer, Admin, ClientBoss, and ClientAccounting (excludes ClientViewer).",
     inputSchema: {
       type: "object",
       properties: {

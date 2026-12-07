@@ -1,6 +1,6 @@
 {
   "project": "Onyx.mx (Jouhayerk)",
-  "v": "1.66.5",
+  "v": "2.0.0",
   "style": {
     "rounding": {
       "default": "8px",
@@ -20,6 +20,7 @@
       "easing": "cubic-bezier(0.4, 0, 0.2, 1)"
     }
   },
+  "architecture": {
     "state": {
       "framework": "Jotai (Atoms)",
       "critical_atoms": ["theme", "currency", "module", "search"]
@@ -29,10 +30,10 @@
     "icons": "Lucide-React",
     "export": ["ExcelJS", "jsPDF"],
     "testing": {
-      "unit": "Vitest",
-      "e2e": "Playwright"
+      "typecheck": "tsc --noEmit",
+      "edge_tests": "deno test --allow-env --allow-read"
     },
-    "utility_path": "src/utils/"
+    "utility_path": "src/lib/utils.tsx"
   },
   "layout": {
     "mobile": {
@@ -52,7 +53,7 @@
       },
       "supabase": {
         "functions_path": "supabase/functions",
-        "cli": "supabase-cli"
+        "cli": "supabase"
       }
     },
     "secrets": [
@@ -76,24 +77,7 @@
     },
     "foundational": "using-superpowers"
   },
-  "vendors": {
-    "JM": { "name": "Jose Meza", "color": "#6BCEBB" },
-    "EM": { "name": "Emmanuel de los Santos", "color": "#00AEEF" },
-    "CA": { "name": "Carlos Arenas", "color": "#85C1E9" },
-    "AN": { "name": "Angel Cabrera", "color": "#FFED00" },
-    "SU": { "name": "Susana", "color": "#B19CD9" },
-    "TE": { "name": "Tellez Taller", "color": "#D11C7E" },
-    "DH": { "name": "Delfino Hernandez", "color": "#8DC63F" },
-    "ML": { "name": "Maria Luisa", "color": "#F9A17A" },
-    "GE": { "name": "Gerardo De Gante", "color": "#F7941D" },
-    "FR": { "name": "Fountain Rock", "color": "#F36F21" },
-    "ET": { "name": "Eduardo Tellez", "color": "#636466" },
-    "AM": { "name": "Alejandro Meza", "color": "#800020" },
-    "BT": { "name": "Bernardo", "color": "#603913" },
-    "RF": { "name": "Roberto Florita", "color": "#00A591" },
-    "GS": { "name": "Gift Store", "color": "#FFCB05" },
-    "CP": { "name": "Cantera Puebla", "color": "#A01E5D" }
-  },
+  "vendors_source": "src/lib/consts.tsx (vendors)",
   "anti_patterns": [
     "Absolute positioning headers",
     "Hardcoded hex colors",

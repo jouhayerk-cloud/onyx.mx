@@ -151,24 +151,19 @@ Dense tabular format including:
 
 ## 4. Workbook Versioning & Import
 
-### 4.1 WorkbookV2 (Book 326 — Active Format)
+### 4.1 Book 826 (`v826` — Active Format)
 Managed by [`WorkbookLogView.tsx`](file:///c:/Jouhayerk/git/app/src/features/workbook/WorkbookLogView.tsx)
 
-- Parses acquisitions and detailed expense groups:
-  - `BOA` (Bank of America)
-  - `BBVA RAMSES`
-  - `BBVA MARTHA`
-- Exchange rate location: `data[1][1]`
+- Active production workbook (`settings.exchange_rate`, fallback `DEFAULT_EXCHANGE_RATE = 17.0`)
 - Tabs: `inventory`, `finance`, `production`, `logistics`, `database`
 
-### 4.2 Legacy Format (v825 — Archive)
-- Basic sequential expense and account tracking
-- Exchange rate location: `data[10][3]`
-- Simpler read format
+### 4.2 Legacy Formats (`v326` & `v825`)
+- `v326`: Prior expense-group workbook (`BOA`, `BBVA RAMSES`, `BBVA MARTHA`; exchange rate at `data[1][1]`)
+- `v825`: Archive sequential format (`data[10][3]`)
 
 ### 4.3 Upload Wizard
 [`UploadWizard.tsx`](file:///c:/Jouhayerk/git/app/src/features/upload/UploadWizard.tsx)
-- Allows toggling between v326 and v825 workbooks
+- Supports `v826`, `v326`, and `v825` workbooks
 - Handles XLSX file parsing and data extraction
 - Maps spreadsheet columns to internal data model
 

@@ -5,19 +5,19 @@
 ### inventory
 | Column | Type | Nullable | Description |
 |--------|------|----------|-------------|
-| id | UUID | NOT NULL | Primary key |
+| id | TEXT | NOT NULL | Primary key |
 | item_id | TEXT | | Vendor-prefixed code (e.g., EM-001) |
 | item_number | INT | | Sequential number within vendor |
 | vendor_id | TEXT | | Extracted vendor prefix |
-| workbook | TEXT | | v326 (active) or v825 (archive) |
+| workbook | TEXT | | v826 (active Book 826), v326 (legacy), or v825 (archive) |
 | status | TEXT | | Lifecycle status (computed dynamically) |
 | shape | TEXT | | Physical shape (Bowl, Canoe, Mirror, etc.) |
 | material | TEXT | | Material type (Onyx, Marble, Stone) |
 | color | TEXT | | Raw vendor color string |
-| description | TEXT | | Base description |
-| short_description | TEXT | | AI-generated single sentence |
-| generated_description | TEXT | | AI bullet-point description |
-| detailed_description | TEXT | | AI marketing HTML (1000-1200 chars) |
+| description | TEXT | | Vendor description |
+| short_description | TEXT | | Manual Type label |
+| detailed_description | TEXT | | Item title (Book 826) |
+| generated_description | TEXT | | AI marketing HTML |
 | generated_color | TEXT | | AI-classified Shopify palette colors |
 | generated_type | TEXT | | AI Shopify taxonomy category |
 | price_mxn | NUMERIC | | Vendor price in MXN |
@@ -32,7 +32,7 @@
 | height_cm | NUMERIC | | Height in cm |
 | width_cm | NUMERIC | | Width in cm |
 | length_cm | NUMERIC | | Length/depth in cm |
-| media_urls | JSONB | | Array of media URLs |
+| media_urls | TEXT | | Comma/semicolon-separated media URLs |
 | image_urls | JSONB | | Legacy image URL array |
 | drive_ids | JSONB | | Google Drive file IDs |
 | spatial_boxes_2d | JSONB | | AI 2D bounding boxes |
@@ -89,8 +89,9 @@
 |--------|------|-------------|
 | id | UUID | PK (linked to Supabase Auth) |
 | email | TEXT | User email |
-| role | TEXT | Developer/Admin/ClientBoss/ClientAccounting/ClientViewer/Vendor |
-| active | BOOLEAN | Account active status |
+| role | TEXT | Developer/Admin/ClientBoss/ClientAccounting/ClientViewer/Vendor/Client |
+| is_active | BOOLEAN | Account active status |
+| vendor_prefix | TEXT | Scoped vendor code for Vendor callers |
 
 ### settings
 | Column | Type | Description |
@@ -98,7 +99,9 @@
 | key | TEXT | PK (setting name) |
 | value | JSONB | Setting value |
 
+*Additional live tables: `item_segmentation`, `onyxchan_devices`, `onyxchan_commands`, `onyxchan_telemetry`, `onyxchan_events`, `onyxchan_audit`, `document_jobs`, `print_jobs`, `shipments`, `showroom_items`, `catalogs`, `item_embeddings`, `siri_tokens`, `*_826`.*
+
 ## RLS Policies
-- inventory, finance, production, logistics: Permissive (USING true)
+- inventory, finance, production, logistics: Hardened role-based RLS (`20260830052306`) + server-side field redaction in `onyx-mcp`
 - app_users: Restrictive (own row + Admin/Dev override)
 - settings: Read all, Write Admin/Dev only

@@ -28,8 +28,30 @@ export function readExtra(state: DeviceState): DeviceExtra {
     const extra: DeviceExtra = {};
 
     if (typeof extraRaw.expression === 'string') {
-      if (['neutral', 'happy', 'sad', 'angry', 'surprised', 'sleepy', 'listening', 'speaking', 'unknown'].includes(extraRaw.expression)) {
-        extra.expression = extraRaw.expression as DeviceExtra['expression'];
+      const expr = extraRaw.expression.trim().toLowerCase();
+      const exprMap: Record<string, DeviceExtra['expression']> = {
+        neutral: 'neutral',
+        calm: 'neutral',
+        happy: 'happy',
+        shy: 'happy',
+        winking: 'happy',
+        smug: 'happy',
+        sad: 'sad',
+        pouty: 'sad',
+        doubt: 'sad',
+        dizzy: 'sad',
+        error: 'sad',
+        angry: 'angry',
+        surprised: 'surprised',
+        alert: 'surprised',
+        sleepy: 'sleepy',
+        listening: 'listening',
+        thinking: 'listening',
+        speaking: 'speaking',
+        unknown: 'unknown',
+      };
+      if (expr in exprMap) {
+        extra.expression = exprMap[expr];
       }
     }
     if (typeof extraRaw.head_pan_deg === 'number' && extraRaw.head_pan_deg >= -180 && extraRaw.head_pan_deg <= 180) {

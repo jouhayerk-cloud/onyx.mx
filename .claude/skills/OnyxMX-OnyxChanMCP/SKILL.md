@@ -24,10 +24,11 @@ WebSocket:
 |--------|---------|------------------|
 | `face` | `expression`, optional `duration` | ✅ |
 | `move` | `pan` −90..90, `tilt` 0..90 | ✅ |
-| `tts` | `text`, `language` (`es`\|`en`\|`ja`) | ✅ |
+| `tts` | `text`, `language` (`es`\|`en`; `onyxchanTools` also allows `ja`) | ✅ |
 | `vendor-display` | `vendor`, `color`, `title`, `details[]`, `icon` | ✅ |
-| `vision` | `{type:"vision", state:bool}` | ✅ |
-| `inventory-display` | `item_id`, `title`, `price`, `stock`, `vendor` | ❌ **dropped** |
+| `vision` | `{type:"vision", state:bool}` | ✅ (sets `isVisionActive`) |
+| `inventory-display` / `item-card` | `item_id`, `title`, `price`, `stock`, `vendor` | ✅ on WS/item-card viewer |
+| `show_item_card` / `inventory_get_item_card` | `barcode`, `query` (returns cutouts + axo + TagID) | ✅ (`admin-device` / SD-first) |
 | `gif` | `url`, `duration` | ❌ **dropped** |
 
 The app emits all seven (`useDeviceControl.ts`); the firmware parses five. The last two
@@ -48,26 +49,24 @@ jitter buffer and device-side ACK/flow control.
 **Path C is the one to build on.** The ESP32 should hold one outbound WebSocket to a
 gateway; it should not be taught Supabase Realtime.
 
-## 4. MCP surfaces — four of them, none authoritative
+## 4. MCP & Gateway Surfaces (`git/app` + `git/onyxchan-firmware`)
 
-| Surface | Tools | State |
-|---------|-------|-------|
-| `supabase/functions/onyxchan-mcp/index.ts` | 14 | 588 lines, **not deployed** |
-| `Onyx.mx-Pico/server/supabase_mcp_server.py` | 2 | overlaps the above |
-| `Onyx.mx-Pico/server/stackchan_mcp_bridge.py` | — | **fails at import** (uses `create_client`/`Client` without importing them) |
-| `Onyx.mx-Pico/mcp-ts-server/` | — | standalone SSE, pinned to `@modelcontextprotocol/sdk ^0.1.2` (very old) |
+| Surface | Tools / Routes | Role / Auth | State |
+|---|---|---|---|
+| `git/app/supabase/functions/onyx-mcp/` | **36** (`34` `ONYX_DATA_TOOLS` + `2` `AUDIT_DOC_TOOLS`; `deviceCommandTools.ts` **7** draft) | Staff JWT or `mcp_` PAT (note: draft `deviceCommandTools.ts` covers `admin-device`) | Primary data/audit MCP |
+| `git/app/supabase/functions/onyxchan-mcp/` | **16** (`onyxchanTools.ts`, 542 lines) | Staff JWT (active check) or `ocd_` (`DEVICE_TOOLS`, device-pinned) | Robot/App MCP (Realtime broadcast) |
+| `git/onyxchan-firmware/gateway/` (Cloud Run) | `POST /v1/checkin`, `/v1/event`, `/v1/call`, `/v1/notify`, `GET /v1/item-media`, `WSS /v1/session` | `Bearer ocd_...` (`voice`, `staff-device`, `admin-device`), `models/gemini-4-live` (fallback `models/gemini-3.8-live`) | Production device gateway |
+| `git/onyxchan-firmware/supabase-draft/functions/onyxchan-gateway-api/` | `/verify`, `/claim`, `/ack`, `/heartbeat`, `/set_session_open`, `/event`, `/call` | `X-Gateway-Secret` + `Bearer ocd_/ocs_` | Edge companion for gateway |
+| `git/app/mcp-server/` | **36** tools + **8** resources + **4** prompts | Stdio service role (`Developer`) | Local stdio MCP |
+| `swarm/bridge/bridge_mcp.mjs` | **7** tools | Local stdio | Agent swarm bridge |
+| `git/app/scripts/colibri-mcp-server.cjs` | **4** tools | Local stdio (`127.0.0.1:8000`) | Local Colibrì LLM |
 
-### The 14-tool contract (edge function)
+### The 16-tool `onyxchan-mcp` contract (`_shared/onyxchanTools.ts`)
 
-- **Device → app:** `app_change_view`, `app_open_add_item`,
-  `app_open_inventory_artifact`, `app_search_inventory`, `display_inventory_card`,
-  `display_vendor_card`
-- **Data:** `query_inventory`, `query_inventory_item`, `query_payment_status`
-- **App → robot:** `speak`, `set_expression`, `move_head`, `get_robot_status`, `ping_robot`
-
-**Recommendation: consolidate onto the edge function.** It has the widest tool set, runs
-next to the data, and is reachable off-LAN — which path C is not. Reduce the Python and
-SSE servers to thin clients or retire them. Do not add a fifth surface.
+- **Device → app (4):** `app_change_view`, `app_open_add_item`, `app_open_inventory_artifact`, `app_search_inventory`
+- **Data (5):** `query_inventory`, `query_inventory_item`, `query_payment_status`, `count_vendor_items`, `resolve_tag`
+- **App → robot (7):** `speak`, `set_expression`, `move_head`, `display_inventory_card`, `display_vendor_card`, `get_robot_status`, `ping_robot`
+- **Gateway / Device Extensions (`contract/roles.json` `admin-device`):** `inventory_get_item_card`, `show_item_card`, `GET /v1/item-media` (cutouts/axo PNGs for `sd sync` & CoreS3 LCD viewer)
 
 ## 5. The fallback that hides failure
 

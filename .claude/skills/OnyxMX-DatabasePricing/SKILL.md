@@ -16,19 +16,19 @@ description: "Onyx.mx Supabase schema, seasons (826 / v326 / v825), RxDB-Supabas
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `id` | UUID (PK) | Unique record identifier |
+| `id` | TEXT (PK) | Unique record identifier (UUID string or legacy key) |
 | `item_id` | TEXT | Vendor-prefixed item code (e.g., `EM-001`) |
 | `item_number` | INT | Sequential item number within vendor |
 | `vendor_id` | TEXT | Extracted vendor prefix (e.g., `EM`, `CA`, `JM`) |
-| `workbook` | TEXT | Workbook partition (`v326` = active, `v825` = archive) |
+| `workbook` | TEXT | Workbook partition (`v826` = active Book 826, `v326` = legacy, `v825` = archive) |
 | `status` | TEXT | Lifecycle status (dynamically computed via `getStatusClass`) |
 | `shape` | TEXT | Physical shape classification |
 | `material` | TEXT | Material type (Onyx, Marble, etc.) |
 | `color` | TEXT | Raw color string |
-| `description` | TEXT | Base description |
-| `short_description` | TEXT | AI-generated single-sentence description |
-| `generated_description` | TEXT | AI bullet-point description |
-| `detailed_description` | TEXT | AI marketing HTML copy (1000-1200 chars) |
+| `description` | TEXT | Vendor description |
+| `short_description` | TEXT | Manual Type label |
+| `detailed_description` | TEXT | Item title (Book 826) |
+| `generated_description` | TEXT | AI marketing HTML copy |
 | `generated_color` | TEXT | AI-classified color(s) from Shopify palette |
 | `generated_type` | TEXT | AI-classified Shopify product taxonomy |
 | `price_mxn` | NUMERIC | Vendor price in Mexican Pesos |
@@ -43,7 +43,7 @@ description: "Onyx.mx Supabase schema, seasons (826 / v326 / v825), RxDB-Supabas
 | `height_cm` | NUMERIC | Height in centimeters |
 | `width_cm` | NUMERIC | Width in centimeters |
 | `length_cm` | NUMERIC | Length/depth in centimeters |
-| `media_urls` | JSONB | Array of media (image/video) URLs |
+| `media_urls` | TEXT | Comma/semicolon-separated media URLs |
 | `image_urls` | JSONB | Legacy image URL array |
 | `drive_ids` | JSONB | Google Drive file IDs |
 | `spatial_boxes_2d` | JSONB | AI-detected 2D bounding boxes |
@@ -104,8 +104,9 @@ description: "Onyx.mx Supabase schema, seasons (826 / v326 / v825), RxDB-Supabas
 |--------|------|-------------|
 | `id` | UUID (PK) | User ID (linked to Supabase Auth) |
 | `email` | TEXT | User email |
-| `role` | TEXT | `Developer`, `Admin`, `ClientBoss`, `ClientAccounting`, `ClientViewer`, `Vendor` |
-| `active` | BOOLEAN | Account active status |
+| `role` | TEXT | `Developer`, `Admin`, `ClientBoss`, `ClientAccounting`, `ClientViewer`, `Vendor`, `Client` |
+| `is_active` | BOOLEAN | Account active status |
+| `vendor_prefix` | TEXT | Scoped vendor code for `Vendor` callers |
 
 ### 1.6 `settings` — Key-Value Configuration
 
@@ -114,20 +115,17 @@ description: "Onyx.mx Supabase schema, seasons (826 / v326 / v825), RxDB-Supabas
 | `key` | TEXT (PK) | Setting name (e.g., `exchange_rate`) |
 | `value` | JSONB | Setting value |
 
+*Additional live tables: `item_segmentation`, `onyxchan_devices`, `onyxchan_commands`, `onyxchan_telemetry`, `onyxchan_events`, `onyxchan_audit`, `document_jobs`, `print_jobs`, `shipments`, `showroom_items`, `catalogs`, `item_embeddings`, `siri_tokens`, `*_826`.*
+
 ---
 
 ## 2. RLS (Row-Level Security) Policies
 
 | Table | Policy | Implementation |
 |-------|--------|---------------|
-| `inventory` | **Permissive** | `USING (true) WITH CHECK (true)` — open during migration |
-| `finance` | **Permissive** | Same as above |
-| `production` | **Permissive** | Same as above |
-| `logistics` | **Permissive** | Same as above |
+| `inventory`, `finance`, `production`, `logistics` | **Hardened RBAC** | Role-based & vendor-scoped RLS via `public.get_my_app_role()` (hardened since `20260830052306`), plus server-side field redaction in `onyx-mcp`. |
 | `app_users` | **Restrictive** | Helper function `public.get_my_app_role()` (SECURITY DEFINER). Users read/update own row; Admin/Dev CRUD all. |
 | `settings` | **Restrictive** | Any authenticated user can read; Admin/Dev write. |
-
-> **WARNING**: Core business tables need RLS hardening before production.
 
 ---
 
@@ -148,8 +146,7 @@ const retailPrice = round2(landedCost * 12);
 ```
 
 ### 3.2 Cypher Encoding
-- Cypher string: **`DMOXHELFAN`** (digit 0→D, 1→M, 2→O, 3→X, etc.)
-- Function: `numberToCypher(value)` converts dollar amounts to letter codes
+- Cypher codes are generated server-side by DB `public.onyx_cypher()` via `inventory_compute_book_fields()` using `onyxRound` (rounds **up at `>= 0.4`**). Never commit the literal cipher key to public repo docs or source files (`numberToCypher` on the client is deprecated).
 - Stored in: `book_aq_code` (acquisition), `book_land_code` (landed)
 - Purpose: Price concealment on physical product labels
 
@@ -161,8 +158,8 @@ Formula: `vendor_prefix + workbook_number + item_sequence + cypher_string`
 ### 3.4 Exchange Rate
 - Stored in `settings` table as key `exchange_rate`
 - Exposed via `exchangeRateAtom` (Jotai)
-- Typical range: 17-18 MXN/USD
-- Workbook v326 reads from `data[1][1]`, legacy v825 from `data[10][3]`
+- Fixed fallback: `DEFAULT_EXCHANGE_RATE = 17.0` MXN/USD (`settings` overrides when set)
+- Legacy v326 workbook reads from `data[1][1]`, v825 from `data[10][3]`
 
 ### 3.5 Syncing Calculated Fields
 - `syncAllCalculatedFieldsToDB()` recalculates all pricing for existing records
