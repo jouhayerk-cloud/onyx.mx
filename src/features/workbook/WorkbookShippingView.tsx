@@ -19,6 +19,7 @@ import {
     themeAtom,
 } from '../../lib/atoms';
 import { SCRIPT_URL, vendors } from '../../lib/consts';
+import { scriptBody } from '../../lib/utils';
 import { WorkbookShippingControl } from './WorkbookShippingControl';
 import toast from '../onyxIsland/notify/toast';
 import { gsap } from 'gsap';
@@ -66,7 +67,7 @@ export function WorkbookShippingView() {
             const fetchCrates = async () => {
                 try {
                     const response = await fetch(SCRIPT_URL, {
-                        method: 'POST', body: JSON.stringify({ action: 'getCrates', user, source: 'workbook' }),
+                        method: 'POST', body: await scriptBody({ action: 'getCrates', user, source: 'workbook' }),
                     });
                     const result = await response.json();
                     if (result.status === 'success') {

@@ -3,6 +3,7 @@ import toast from '../onyxIsland/notify/toast';
 import { useSetAtom } from 'jotai/react';
 import { PaymentDestination, ExpenseStatus } from '../../lib/Types';
 import { SCRIPT_URL } from '../../lib/consts';
+import { scriptBody } from '../../lib/utils';
 import { paymentsVersionAtom } from '../../lib/atoms';
 import { destinationsConfig } from '../../lib/paymentConfig';
 import { tr } from '../../lib/i18n';
@@ -67,7 +68,7 @@ export const WorkbookPaymentModal: React.FC<WorkbookPaymentModalProps> = ({ isOp
             const response = await fetch(SCRIPT_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({
+                body: await scriptBody({
                     action: 'appendExpense',
                     expenseData: {
                         description,

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import { useAtom, useAtomValue } from 'jotai/react';
 import { themeAtom, appStyleAtom, userAtom, performanceModeAtom, languageAtom, universalViewAtom, tagIdAtom, sharedToastAtom, glassTransparencyAtom } from '../../lib/atoms';
 import { applyGlassTransparency } from '../../lib/glassTransparency';
-import { resolveUserRole } from '../../lib/utils';
+import { resolveUserRole, scriptBody } from '../../lib/utils';
 import type { UserRole } from '../../lib/atoms';
 import { Login } from '../auth/Login';
 import { SetNewPassword } from '../auth/SetNewPassword';
@@ -280,13 +280,13 @@ export default function App() {
   useEffect(() => {
     // Only run heartbeat when user is authenticated
     if (!user) return;
-    const intervalId = setInterval(() => {
+    const intervalId = setInterval(async () => {
       fetch(SCRIPT_URL, {
         method: 'POST',
         mode: 'cors',
         cache: 'no-cache',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'heartbeat' }),
+        body: await scriptBody({ action: 'heartbeat' }),
       }).catch(err => console.warn("Heartbeat failed:", err));
     }, 5 * 60 * 1000); // every 5 minutes
 
