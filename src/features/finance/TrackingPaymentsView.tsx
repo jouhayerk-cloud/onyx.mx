@@ -1330,7 +1330,8 @@ export const TrackingPaymentsView: React.FC<{ docs: any[]; exchangeRate: number;
     const financeWorkbook = (r: any) => {
         const ids = r.related_ids || String(r.related_inventory_ids || '').split(',');
         for (const id of ids) { const wb = itemWorkbook.get(String(id).trim()); if (wb) return wb; }
-        return rowWorkbook(r);
+        // No linked items (rent, fees, supplies...): season by date. First 826 item payment was 2026-10-01, last 326 one 2026-09-01.
+        return String(r.date || '') >= '2026-10-01' ? 'v826' : 'v326';
     };
 
     const filtered = useMemo(() => {
