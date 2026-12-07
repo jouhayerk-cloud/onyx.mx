@@ -123,7 +123,7 @@ export const PicoDeviceRegistry: React.FC<PicoDeviceRegistryProps> = ({ onRegist
       // @ts-ignore
       const device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
-        optionalServices: ['0000fff0-0000-1000-8000-00805f9b34fb', 'generic_access'],
+        optionalServices: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e', 'generic_access'],
       });
 
       if (device) {

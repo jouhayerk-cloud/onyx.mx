@@ -20,7 +20,7 @@ import {
   shapeTelemetryRow,
   type OnyxChanTelemetryResult,
 } from "./onyxDataTools.ts";
-import { selectColumns, capPayload } from "./inventoryView.ts";
+import { selectColumns, capPayload, VENDOR_DENY } from "./inventoryView.ts";
 import { ALL_ONYX_TOOLS } from "./allTools.ts";
 import {
   validateAuditArgs,
@@ -61,6 +61,21 @@ function stripCostColumns<T>(data: T): T {
   if (typeof data === "object") {
     const clone: Record<string, any> = { ...(data as Record<string, any>) };
     for (const col of COST_COLUMNS) {
+      delete clone[col];
+    }
+    return clone as T;
+  }
+  return data;
+}
+
+function stripVendorDenyColumns<T>(data: T): T {
+  if (!data) return data;
+  if (Array.isArray(data)) {
+    return data.map((item) => stripVendorDenyColumns(item)) as unknown as T;
+  }
+  if (typeof data === "object") {
+    const clone: Record<string, any> = { ...(data as Record<string, any>) };
+    for (const col of VENDOR_DENY) {
       delete clone[col];
     }
     return clone as T;
@@ -289,7 +304,8 @@ export async function executeOnyxDataTool(
         };
       }
 
-      const item = !isFinance ? stripCostColumns(data) : data;
+      let item = !isFinance ? stripCostColumns(data) : data;
+      if (isVendor) item = stripVendorDenyColumns(item);
       return {
         content: [{ type: "text", text: JSON.stringify(item, null, 2) }],
         structuredContent: item,
@@ -324,7 +340,8 @@ export async function executeOnyxDataTool(
         };
       }
 
-      const item = !isFinance ? stripCostColumns(data) : data;
+      let item = !isFinance ? stripCostColumns(data) : data;
+      if (isVendor) item = stripVendorDenyColumns(item);
       return {
         content: [{ type: "text", text: JSON.stringify(item, null, 2) }],
         structuredContent: item,
@@ -1384,7 +1401,9 @@ export async function executeOnyxDataTool(
       let warning: string | null = null;
 
       try {
-        let q = supabase.from("onyxchan_devices").select("*");
+        let q = supabase
+          .from("onyxchan_devices")
+          .select("device_id, device_name, status, battery_level, rssi, accessories, last_seen");
         if (args.status) q = q.eq("status", String(args.status).trim());
         const { data, error } = await q;
         if (!error && data) {
@@ -1404,6 +1423,15 @@ export async function executeOnyxDataTool(
           if (res2.data) devices = res2.data;
         } catch {}
       }
+
+      devices = devices.map((d: any) => {
+        if (!d || typeof d !== "object") return d;
+        const clean: Record<string, any> = {};
+        for (const [k, v] of Object.entries(d)) {
+          if (!/token|hash|secret/i.test(k)) clean[k] = v;
+        }
+        return clean;
+      });
 
       const resultPayload = {
         devices,
@@ -1462,10 +1490,10 @@ export async function executeOnyxDataTool(
         };
       }
 
-      const exchangeRate = await getExchangeRateFromSettings(supabase);
-      const costMxn = Number(data.price_mxn ?? 0);
-      let bookRetail = data.book_retail !== null && data.book_retail !== undefined ? Number(data.book_retail) : null;
-      if (bookRetail === null && costMxn > 0) {
+      const exchangeRate = isFinance ? await getExchangeRateFromSettings(supabase) : 17.0;
+      const costMxn = isFinance ? Number(data.price_mxn ?? 0) : 0;
+      let bookRetail = isFinance && data.book_retail !== null && data.book_retail !== undefined ? Number(data.book_retail) : null;
+      if (isFinance && bookRetail === null && costMxn > 0) {
         bookRetail = calculateRetailUsd(costMxn, exchangeRate);
       }
 
@@ -1505,12 +1533,11 @@ export async function executeOnyxDataTool(
       lines.push(`- **Crate / Container:** \`${data.crate_id || "Unassigned"}\``);
       lines.push("");
 
-      lines.push("#### Commercial & Pricing");
-      lines.push(
-        `- **Retail Price (USD):** **$${bookRetail !== null ? bookRetail.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "N/A"} USD**`
-      );
-
       if (isFinance) {
+        lines.push("#### Commercial & Pricing");
+        lines.push(
+          `- **Retail Price (USD):** **$${bookRetail !== null ? bookRetail.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "N/A"} USD**`
+        );
         lines.push(
           `- **Acquisition Cost (MXN):** $${costMxn ? costMxn.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "N/A"} MXN`
         );
@@ -1529,11 +1556,13 @@ export async function executeOnyxDataTool(
       }
 
       const markdownText = lines.join("\n");
+      let cleanItem = !isFinance ? stripCostColumns(data) : data;
+      if (isVendor) cleanItem = stripVendorDenyColumns(cleanItem);
       return {
         content: [{ type: "text", text: markdownText }],
         structuredContent: {
           markdown: markdownText,
-          item: !isFinance ? stripCostColumns(data) : data,
+          item: cleanItem,
         },
       };
     }

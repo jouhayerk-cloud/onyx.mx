@@ -55,6 +55,7 @@ function toDeviceState(r: any): DeviceState {
 
 function toCommandStatus(s: unknown): CommandStatus {
   if (s === 'pending') return 'queued'; // legacy value from before 0001
+  if (s === 'claimed') return 'leased';
   if (s === 'queued' || s === 'leased' || s === 'acked' || s === 'failed' || s === 'expired') return s;
   return 'queued';
 }

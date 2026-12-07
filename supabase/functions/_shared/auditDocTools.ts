@@ -67,7 +67,7 @@ export const AUDIT_DOC_TOOLS: OnyxDataTool[] = [
         caller_role: {
           type: "string",
           description:
-            "Filter by caller role (e.g. 'voice', 'staff-device', 'staff', 'agent', 'gateway'). Max 20 characters.",
+            "Filter by caller role (e.g. 'voice', 'staff-device', 'admin-device', 'staff', 'agent', 'gateway'). Max 20 characters.",
           maxLength: 20,
         },
         outcome: {
@@ -93,7 +93,7 @@ export const AUDIT_DOC_TOOLS: OnyxDataTool[] = [
   {
     name: "document_jobs_check_status",
     description:
-      "Check the rendering and printing status of document jobs from the document_jobs_current view. Accessible to all staff.",
+      "Check the rendering and printing status of document jobs from the document_jobs_current view. Restricted to Developer, Admin, ClientBoss, and ClientAccounting.",
     inputSchema: {
       type: "object",
       properties: {

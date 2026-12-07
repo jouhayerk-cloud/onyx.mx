@@ -176,9 +176,12 @@ export function isDeviceCommandTool(name: string): boolean {
 const COST_PAYMENT_MXN_RE = /(acquisition|landed|_aq_code|_land_code|cost|payment|disburse|commission|bank|paid|mxn|exchange_rate)/i;
 const CREDENTIAL_RE = /(?:ocd_|ocs_|eyJ[A-Za-z0-9_-]{10,})/;
 
-function hasDeniedKeys(obj: Record<string, unknown>): boolean {
-  for (const key of Object.keys(obj)) {
-    if (COST_PAYMENT_MXN_RE.test(key)) return true;
+function hasDeniedKeys(val: unknown): boolean {
+  if (Array.isArray(val)) return val.some(hasDeniedKeys);
+  if (val && typeof val === 'object') {
+    for (const [key, child] of Object.entries(val as Record<string, unknown>)) {
+      if (COST_PAYMENT_MXN_RE.test(key) || hasDeniedKeys(child)) return true;
+    }
   }
   return false;
 }
@@ -271,7 +274,7 @@ export function toCommandPayload(name: string, args: Record<string, unknown>, de
   delete payload.device_id;
   
   if (name === 'display_inventory_card') {
-    if (deviceRole !== 'staff-device') {
+    if (deviceRole !== 'staff-device' && deviceRole !== 'admin-device') {
       delete payload.price;
     }
   }

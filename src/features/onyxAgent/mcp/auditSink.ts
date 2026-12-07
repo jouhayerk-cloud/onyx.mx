@@ -16,7 +16,7 @@ export type AuditRow = {
   tool: string;
   risk: 'read' | 'navigate' | 'robot' | 'write' | 'unknown';
   request_id: string;
-  caller_role: 'voice' | 'staff-device' | 'staff' | 'agent' | 'gateway';
+  caller_role: 'voice' | 'staff-device' | 'admin-device' | 'staff' | 'agent' | 'gateway';
   app_role: 'Developer' | 'Admin' | 'ClientBoss' | 'ClientAccounting' | 'ClientViewer' | 'Vendor' | 'Client' | null;
   device_id: string | null;
   outcome: 'ok' | 'denied' | 'invalid' | 'rate_limited' | 'declined' | 'error' | 'timeout' | 'killed';
@@ -29,7 +29,7 @@ export type AuditRow = {
   created_at?: string;
 };
 
-const SENSITIVE_KEY_PATTERN = /token|secret|payment|cost/i;
+const SENSITIVE_KEY_PATTERN = /token|secret|password|authorization|bearer|api_key|payment|cost|disburse|commission|bank|acquisition|landed|_aq_code|_land_code|price_mxn/i;
 
 function maskValueDeep(value: unknown): unknown {
   if (value === null || typeof value !== 'object') {
@@ -56,7 +56,7 @@ export function maskArgs(args: unknown): string {
       return JSON.stringify(maskValueDeep(parsed));
     } catch {
       return args.replace(
-        /"([^"\\]*(?:token|secret|payment|cost)[^"\\]*)"\s*:\s*("(?:[^"\\]|\\.)*"|[^\s,}{\]]+)/gi,
+        /"([^"\\]*(?:token|secret|password|authorization|bearer|api_key|payment|cost|disburse|commission|bank|acquisition|landed|_aq_code|_land_code|price_mxn)[^"\\]*)"\s*:\s*("(?:[^"\\]|\\.)*"|[^\s,}{\]]+)/gi,
         '"$1":"[masked]"'
       );
     }

@@ -6,6 +6,7 @@ import { X, RefreshCw, Database, ChevronRight } from 'lucide-react';
 import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { getGeminiKey } from '../../lib/ai/keys';
 import { requestGeminiKey } from '../../lib/ai/keyPrompt';
+import { GEMINI_3_8_LIVE } from '../../lib/ai/models';
 import { 
     isBotOrbOpenAtom,
     inventoryArtifactConfigAtom, 
@@ -88,7 +89,7 @@ export const BotOrb: React.FC<BotOrbProps> = ({ isOpen, onClose }) => {
     };
 
     const initSession = async () => {
-        const model = 'gemini-3.8-live';
+        const model = GEMINI_3_8_LIVE;
 
         try {
             sessionRef.current = await clientRef.current!.live.connect({

@@ -20,6 +20,8 @@ const ALLOWED_MODELS = [
   "gemini-4-carbon",
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-flash-lite-latest",
 ];
 
 async function authenticateCaller(req: Request) {

@@ -22,7 +22,7 @@ description: "Onyx.mx architecture: React 19 + Vite 7 + Jotai + RxDB + Supabase 
 
 | Domain | Technology | Version | Role |
 |--------|-----------|---------|------|
-| Frontend | React | 18 | UI rendering |
+| Frontend | React | 19 | UI rendering |
 | Language | TypeScript | 5.5 | Type safety |
 | Build | Vite | 7.2 | Bundling & dev server |
 | State | Jotai | 2.15 | Atomic global state |
@@ -54,7 +54,7 @@ description: "Onyx.mx architecture: React 19 + Vite 7 + Jotai + RxDB + Supabase 
 
 ## 2. Feature Module Map
 
-All feature modules in `src/features/`:
+Core feature modules (**31 directories** total under `src/features/`), including:
 
 | Module | Directory | Description | Key Components |
 |--------|-----------|-------------|----------------|
@@ -216,7 +216,7 @@ const { t } = useTranslation();
 
 ### 9.3 Security
 - Requires HTTPS (SSL) for Web Bluetooth
-- `vite-plugin-mkcert` provides local SSL certificates during development
+- `@vitejs/plugin-basic-ssl` provides local SSL certificates during development
 
 ---
 
@@ -252,7 +252,7 @@ const { t } = useTranslation();
 
 ### 12.1 Barcode Generation ([`artifactUtils.ts`](file:///c:/Jouhayerk/git/app/src/lib/artifactUtils.ts))
 - Deterministic formula: `vendor_prefix + workbook_number + item_sequence + cypher_string`
-- Cypher string `DMOXHELFAN` encodes cost digits
+- Cypher codes are generated server-side by DB `public.onyx_cypher()` + `onyxRound` (`>= 0.4`); never hardcode the literal cipher key in public repo docs or source files
 
 ### 12.2 Resolution Engine
 Supports multiple matching strategies:
@@ -274,7 +274,7 @@ Supports multiple matching strategies:
 - `@vitejs/plugin-react` for React Fast Refresh
 - `@tailwindcss/vite` for CSS processing
 - `vite-plugin-pwa` for Service Worker registration
-- Local SSL via `vite-plugin-mkcert` (for Web Bluetooth)
+- Local SSL via `@vitejs/plugin-basic-ssl` (for Web Bluetooth)
 - Dev server: port 1001 with host binding
 
 ### 13.2 Build Commands
@@ -300,4 +300,4 @@ npm run deploy   # Build + deploy to GitHub Pages
 - OnyxChat AI: ✅ Complete
 - PicoBridge IoT: 🔄 Active (mock simulations for testing)
 - Video AI processing: 🔄 Active (client-side FFmpeg latency)
-- RLS hardening: 📋 Planned
+- RLS hardening: ✅ Hardened (`20260830052306`)

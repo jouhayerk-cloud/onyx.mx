@@ -1,33 +1,20 @@
 ---
 name: OnyxMX-PicoHardware
-description: "Onyx.mx-Pico hardware: ESP32/M5Stack firmware, the hidden PicoBridge module in the web app, device transports (BLE / WebSocket / Supabase Realtime)."
+description: "Onyx.mx CoreS3/StickS3 hardware: PlatformIO Arduino and ESP-IDF v5.5.6 AFE/AEC firmware in git/onyxchan-firmware, CoreS3 SD card sync, the PicoBridge module in git/app, and device transports."
 ---
 
 # OnyxMX Pico Hardware
 
-Covers the physical side of Onyx.mx: M5Stack/ESP32 devices ("OnyxChan" / "StackChan"),
-the hidden `PicoBridge` module inside the web app, and the MCP tool layer that lets a
-device drive the app.
+Covers the physical side of Onyx.mx: M5Stack CoreS3 ("OnyxChan" / "StackChan") and M5StickS3 hardware, firmware builds, and the `PicoBridge` module inside the web app.
 
-**Two repos are involved.** The web-app side lives in `C:\Jouhayerk\git\app\src\features\pico\`;
-firmware, local servers and hardware specs live in `C:\Jouhayerk\Onyx.mx-Pico\`.
+**Two active repos are involved.** The web-app side lives in `C:\Jouhayerk\git\app\src\features\pico\`; the canonical firmware, Cloud Run gateway, and protocol contracts live in `C:\Jouhayerk\git\onyxchan-firmware\` (superseding legacy `C:\Jouhayerk\Onyx.mx-Pico\StackChan\firmware_cpp\`).
 
 ## 1. Current state — read this first
 
-This is the most actively developed and **least committed** area of the project.
-As of 2026-08-29:
-
-- The entire app-side `features/pico/` tree (18 files, ~4,700 lines) is **uncommitted**.
-  `git log --grep pico` returns nothing.
-- The migration `supabase/migrations/20260725_pico_bridge_schema.sql` (creating
-  `pico_devices`, `pico_sessions`, `pico_scan_logs`) has **never been applied**. Those
-  tables do not exist remotely.
-- The remote DB instead has `onyxchan_devices` (1 row) and `onyxchan_commands` (0 rows),
-  which **no app code queries**.
-- The edge function `supabase/functions/onyxchan-mcp/` (588 lines, 14 tools) exists
-  locally but is **not deployed**. Remote has only `artifact` and `artifact-preview`.
-
-Verify these before assuming any device state persists.
+- The app-side `src/features/pico/` tree is committed on `git/app` (including Fleet telemetry, Web Bluetooth NUS modal, and device admin).
+- Live DB has `onyxchan_devices`, `onyxchan_commands`, `onyxchan_audit`, and per-device `ocd_` token RPCs (`verify_device_token`, `issue_device_token`, `revoke_device_token`, `record_device_heartbeat`).
+- Legacy `pico_devices`/`pico_sessions`/`pico_scan_logs` migrations (`20260725_pico_bridge_schema.sql`) remain unapplied; Draft gateway migrations (`0001`–`0004`, adding `admin-device` role and leased `onyxchan_commands`) live in `git/onyxchan-firmware/supabase-draft/migrations/`.
+- Live Edge Functions include `onyx-mcp` (36 data/audit tools), `onyxchan-mcp` (16 robot/app/data tools), `onyx-ai`, `siri-inventory`, `siri-token`, and `artifact`. `onyxchan-gateway-api` is staged in `git/onyxchan-firmware/supabase-draft/functions/`.
 
 ## 2. Hardware & role mapping
 
@@ -44,24 +31,19 @@ Role → device, per `Onyx.mx-Pico/device_root/m5stack_specs/`:
 Accessories map through an `accessories` JSONB field: ATOMIC Barcode/QR Base,
 QR Scanner Unit (STM32F030), NFC Universal Unit (ST25R3916), UHF RFID (JRD-4035).
 
-## 3. Firmware
+## 3. Firmware (`c:\Jouhayerk\git\onyxchan-firmware\`)
 
-**Canonical copy: `Onyx.mx-Pico/StackChan/firmware_cpp/`** — not `OnyxChan/firmware_cpp/`.
-Both build; StackChan is newer (main.cpp 67 KB / Aug 19 vs 54 KB / Aug 18) and carries
-`APP_INTEGRATION_SPEC.md`. Treat OnyxChan as the older fork and confirm before editing
-either.
+1. **PlatformIO Arduino (`firmware/`)**:
+   - Targets: `m5stack-cores3` (direct Gemini Live + SD cache), `m5stack-cores3-gw` (`-D ONYX_GATEWAY=1`), `staff-sticks3` (M5StickS3 NFC/QR/BLE scanner), and `appcheck`.
+   - Core modules: `main.cpp`, `Face.*`, `GeminiLiveProbe.*` (`models/gemini-4-live`, fallback `models/gemini-3.8-live`), `GeminiToolBridge.*` (`show_item_card` + `inventory_get_item_card`), `OnyxItemViewer.*`, `SdAssetCache.*`, `gateway_glue.*`, `ScreenApps.*`, `ServoGestureController.*`, `AudioClient.*`.
+2. **ESP-IDF v5.5.6 Rewrite (`firmware-idf/`)**:
+   - Full-duplex `I2S_NUM_1` audio (`ES7210` dual mics + `AW88298` speaker) with **ESP-SR AFE v1 (`"MMR"`)** AEC/NS/VAD + **WakeNet9** (`wn9_hilexin`) for hands-free barge-in and wake word.
+   - Full CoreS3 hardware parity (`board_cores3`, `nvs_config`, `sd_cache` with `CONFIG_FATFS_LFN_HEAP=y`, `wifi_portal`, `display_ui` pure-C PNG decoder via ROM `miniz`, `gateway_client`, `gemini_live`).
+   - Verified TLS via `esp_crt_bundle_attach`; Gemini defaults `models/gemini-4-live` (fallback `models/gemini-3.8-live`), `thinkingLevel: MINIMAL`, `proactiveAudio: true`.
+3. **CoreS3 SD Card Offline Cache (`sd sync`)**:
+   - Populated via `onyx_cli.py sd sync --out <SD> --workbook v826 --include-angles`: exports `/onyx/items/*.json`, `index.jsonl`, multi-angle PNG cutouts (`/onyx/cutouts/`), and axonometric views (`/onyx/axo/`).
 
-- Target: `m5stack-cores3`, Arduino framework via PlatformIO, C++17.
-- Deps include M5Unified, M5GFX, ArduinoJson, WebSockets, m5stack-avatar, StackChan-BSP,
-  M5UnitUnified, M5Unit-NFC.
-- **`extra_scripts = pre:patch_m5unified.py` patches a vendored library at build time** —
-  a dependency bump can silently break the build. Check that script first when a
-  previously-working build fails.
-- Modules: `main.cpp`, `Face.*` (avatar), `GeminiLiveProbe.*` (on-device Gemini Live),
-  `GeminiToolBridge.*` (tool calling), `ScreenApps.*`, `ServoGestureController.*`,
-  `AudioClient.*`.
-- Orphaned experiment: `C:\Jouhayerk\scratch_*.cpp` (incl. `scratch_EmotionController.cpp`)
-  is a third divergent variant referenced by nothing. Do not treat as source.
+*(Legacy `C:\Jouhayerk\Onyx.mx-Pico\StackChan\firmware_cpp\` is archived; always edit `git\onyxchan-firmware\`.)*
 
 ## 4. App side — the hidden PicoBridge module
 
@@ -95,14 +77,7 @@ despite the function being undeployed — know which path you are actually exerc
 
 ## 6. MCP, transports and servers
 
-Covered in depth by [[OnyxMX-OnyxChanMCP]] — the 14-tool contract, the three transports
-and which of them actually work, the four overlapping MCP surfaces, and the local
-Node/Python services. Read that skill before touching anything between the app and the
-device.
-
-The one thing to carry here: the firmware parses `face`, `move`, `tts`,
-`vendor-display` and `vision`, but **not** `inventory-display` or `gif`, which the app
-sends anyway.
+Covered in depth by [[OnyxMX-OnyxChanMCP]] — the 16-tool `onyxchan-mcp` + 36-tool `onyx-mcp` contracts, the Cloud Run `gateway/`, and `contract/roles.json` (`voice`, `staff-device`, `admin-device`). Read that skill before touching anything between the app and the device.
 
 ## 7. Working rules
 

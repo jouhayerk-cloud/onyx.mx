@@ -6,7 +6,7 @@
 |---|---------------|----------------------|----------------|
 | 1 | Handle | `title` or `tagId` | Lowercase, spaces → hyphens |
 | 2 | Title | `shape`, `shortDesc`, `color`, `material` | `${shape} ${shortDesc} ${color} ${material}` + optional `partSuffix` |
-| 3 | Body (HTML) | `marketingDescription` / `detailedDescription` | AI-generated HTML or fallback |
+| 3 | Body (HTML) | `generated_description` | AI-generated HTML or fallback |
 | 4 | Vendor | `vendorName` | Direct mapping from vendor registry |
 | 5 | Type | `generatedType` | Via `getProductCategoryAndType()` |
 | 6 | Tags | Multiple fields | Comma-separated: `tagId, color, material, shape, shortDesc, heightCm, widthCm` |
@@ -37,6 +37,7 @@ Silver, Tan, Turquoise/Aqua, White, Yellow
 ```
 
 ## Shopify Product Taxonomy Categories
+Defined in `src/lib/taxonomy/onyx826.ts` (**23 product types / 25 categories**), e.g.:
 ```
 Home Decor > Pendant Lights
 Home Decor > Decorative Bowls

@@ -4,11 +4,12 @@
 
 | Model | Use Case | Location |
 |-------|----------|----------|
-| `gemini-4-hydrogen` (fallbacks: `gemini-4-argon`, `gemini-4-neon`) | Book 826 titles, marketing descriptions, color classification, type categorization, spatial segmentation, `character_ai` | `src/lib/ai/models.ts` (`content`, `segmentation`), `BatchProcessingWizard.tsx` |
-| `gemini-4-hydrogen` (fallback: `gemini-4-argon`) | Translation notes and intent triage | `src/lib/ai/models.ts` (`translate`, `triage`) |
+| `gemini-4-hydrogen` (fallbacks: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-4-argon`, `gemini-4-neon`) | Book 826 titles, marketing descriptions, color classification, type categorization, spatial segmentation, `character_ai` | `src/lib/ai/models.ts` (`content`, `segmentation`), `BatchProcessingWizard.tsx` |
+| `gemini-4-hydrogen` (fallbacks: `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-4-argon`) | Translation notes and intent triage | `src/lib/ai/models.ts` (`translate`, `triage`) |
 | `gemini-nano-banana-2.1` (fallbacks: `gemini-3.1-flash-lite-image`, `gemini-3-pro-image`) | Background replacement and Scene Composer | `src/lib/ai/models.ts` (`bgReplace`), `SceneComposerView.tsx` |
 | `gemini-omni-1.2-flash` | Video background removal via `/v1beta/interactions` | `src/lib/ai/models.ts` (`video`), `videoAI.ts` |
 | `gemini-3.8-live` | Live audio voice orb | `src/features/onyx/BotOrb.tsx` |
+| `models/gemini-4-live` (fallback: `models/gemini-3.8-live`) | OnyxChan CoreS3 firmware & Cloud Run gateway Live audio | `c:\Jouhayerk\git\onyxchan-firmware\` |
 
 ## 4-Step Hybrid Processing Pipeline
 
@@ -55,6 +56,7 @@ Silver, Tan, Turquoise/Aqua, White, Yellow
 ## Type/Category Classification
 
 ### Allowed Shopify Taxonomy
+**23 product types / 25 categories** defined in `src/lib/taxonomy/onyx826.ts`, e.g.:
 ```
 Home Decor > Pendant Lights
 Home Decor > Decorative Bowls
@@ -83,7 +85,7 @@ Outdoor Decor > Fountains
 - Format: HTML (`<p>`, `<ul>`, `<li>`)
 - Tone: Premium, artisanal, luxury
 - Emphasis: Mexican stone craftsmanship, translucency
-- **FORBIDDEN WORD**: "lamp" → use "Luminarie" or "Light Fixture"
+- **FORBIDDEN WORD**: "lamp" → use "Luminary" or "Light Fixture"
 - No articles ("a", "the") at sentence start
 - Strict JSON output with `box_2d` bounding boxes and polygons
 

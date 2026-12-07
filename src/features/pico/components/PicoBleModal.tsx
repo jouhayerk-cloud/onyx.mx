@@ -8,11 +8,13 @@ interface PicoBleModalProps {
   isOpen: boolean;
   onClose: () => void;
   onDevicePaired: (device: PicoDevice) => void;
+  ble?: ReturnType<typeof useBleDevice>;
 }
 
 /** Modal that pairs a Pico over Web Bluetooth and hands the paired device back to the caller. */
-export const PicoBleModal: React.FC<PicoBleModalProps> = ({ isOpen, onClose, onDevicePaired }) => {
-  const { state, pair, disconnect, isWebBluetoothSupported } = useBleDevice();
+export const PicoBleModal: React.FC<PicoBleModalProps> = ({ isOpen, onClose, onDevicePaired, ble }) => {
+  const localBle = useBleDevice();
+  const { state, pair, disconnect, isWebBluetoothSupported } = ble ?? localBle;
   const [isPairing, setIsPairing] = useState(false);
 
   if (!isOpen) return null;

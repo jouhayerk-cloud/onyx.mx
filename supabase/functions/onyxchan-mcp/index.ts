@@ -47,9 +47,12 @@ async function authenticate(req: Request): Promise<Caller | Response> {
   // Device tokens carry a distinguishing prefix, so a device credential is never
   // sent to the auth server and a user JWT is never hashed against device rows.
   if (token.startsWith("ocd_")) {
-    const { data: deviceId, error } = await supabase.rpc("verify_device_token", { p_token: token });
-    if (error || !deviceId) return jsonError(401, "Invalid or revoked device token");
-    return { kind: "device", deviceId: String(deviceId) };
+    const { data: deviceData, error } = await supabase.rpc("verify_device_token", { p_token: token });
+    const resolvedId = typeof deviceData === "object" && deviceData !== null
+      ? String((deviceData as Record<string, unknown>).device_id ?? "")
+      : String(deviceData ?? "");
+    if (error || !resolvedId) return jsonError(401, "Invalid or revoked device token");
+    return { kind: "device", deviceId: resolvedId };
   }
 
   const { data: { user }, error } = await supabase.auth.getUser(token);
@@ -57,11 +60,12 @@ async function authenticate(req: Request): Promise<Caller | Response> {
 
   const { data: row } = await supabase
     .from("app_users")
-    .select("role")
+    .select("role, is_active")
     .ilike("email", escapeLikeValue(user.email))
     .maybeSingle();
 
   if (!row?.role) return jsonError(403, "No application role assigned");
+  if (row.is_active === false) return jsonError(403, "Account is inactive");
   return { kind: "staff", role: String(row.role) };
 }
 
@@ -403,7 +407,7 @@ Deno.serve(async (req) => {
   // None of it is public. The bare "v2.5 Active" banner at the bottom is the
   // only unauthenticated response.
   let caller: Caller | null = null;
-  if (req.method === "POST") {
+  if (req.method === "POST" || (req.method === "GET" && url.pathname.endsWith("/sse"))) {
     const result = await authenticate(req);
     if (result instanceof Response) return result;
     caller = result;
@@ -416,6 +420,13 @@ Deno.serve(async (req) => {
       return jsonError(403, `Device tokens may not call ${toolName}`);
     }
     return null;
+  };
+
+  const scopeArgsForCaller = (toolName: string, rawArgs: Record<string, unknown>) => {
+    if (caller?.kind === "device" && (toolName === "get_robot_status" || toolName === "ping_robot")) {
+      return { ...rawArgs, device_id: caller.deviceId };
+    }
+    return rawArgs;
   };
 
   // 1. SSE Connection for MCP
@@ -446,11 +457,12 @@ Deno.serve(async (req) => {
 
       // If it's a direct tool execution request { tool: "speak", args: { ... } }
       if (body.tool) {
-        const blocked = guardToolForCaller(String(body.tool));
+        const toolName = String(body.tool);
+        const blocked = guardToolForCaller(toolName);
         if (blocked) return blocked;
         const handlerRes = await dispatchOnyxchanTool(
-          String(body.tool),
-          body.args || {},
+          toolName,
+          scopeArgsForCaller(toolName, (body.args && typeof body.args === "object") ? body.args : {}),
           dispatchCtx
         );
         return new Response(JSON.stringify(handlerRes), {
@@ -461,6 +473,29 @@ Deno.serve(async (req) => {
 
       // If it's standard JSON-RPC 2.0
       if (body.jsonrpc === "2.0") {
+        if (body.method === "initialize") {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: body.id ?? null,
+              result: {
+                protocolVersion: "2024-11-05",
+                capabilities: { tools: {} },
+                serverInfo: { name: "onyxchan-mcp", version: "2.5.0" },
+              },
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+        if (body.method === "notifications/initialized") {
+          return new Response(null, { status: 204, headers: corsHeaders });
+        }
+        if (body.method === "ping") {
+          return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id ?? null, result: {} }), {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
         if (body.method === "tools/list") {
           const role = caller?.kind === "device" ? "device" : (caller?.role ?? "staff");
           const visible = listOnyxchanTools(role);
@@ -470,11 +505,13 @@ Deno.serve(async (req) => {
           });
         }
         if (body.method === "tools/call") {
-          const blocked = guardToolForCaller(String(body.params?.name ?? ""));
+          const toolName = String(body.params?.name ?? "");
+          const blocked = guardToolForCaller(toolName);
           if (blocked) return blocked;
+          const rawArgs = body.params?.arguments && typeof body.params.arguments === "object" ? body.params.arguments : {};
           const callRes = await dispatchOnyxchanTool(
-            String(body.params?.name ?? ""),
-            body.params?.arguments || {},
+            toolName,
+            scopeArgsForCaller(toolName, rawArgs),
             dispatchCtx
           );
           if ("error" in callRes && callRes.error) {
