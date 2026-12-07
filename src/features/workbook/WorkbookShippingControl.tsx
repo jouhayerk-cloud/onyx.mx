@@ -19,6 +19,7 @@ import {
     workbookAtom,
 } from '../../lib/atoms';
 import { vendors, SCRIPT_URL } from '../../lib/consts';
+import { scriptBody } from '../../lib/utils';
 import { exportToXLSX } from '../../lib/xlsxUtils';
 import toast from '../onyxIsland/notify/toast';
 import { tr } from '../../lib/i18n';
@@ -171,7 +172,7 @@ const WarehouseViewControls = ({ saveCratesToBackend }: { saveCratesToBackend: (
 
         try {
             const res = await fetch(SCRIPT_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'batchUpdateCrates', crates: updatedCrates, user, source: 'workbook' }),
+                method: 'POST', body: await scriptBody({ action: 'batchUpdateCrates', crates: updatedCrates, user, source: 'workbook' }),
             });
             const result = await res.json();
 
@@ -440,7 +441,7 @@ export const WorkbookShippingControl = ({ isVisible }: { isVisible: boolean }) =
         const toastId = toast.loading(tr("Saving..."));
         try {
             const res = await fetch(SCRIPT_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'batchUpdateCrates', crates: updatedCrates, user, source: 'workbook' }),
+                method: 'POST', body: await scriptBody({ action: 'batchUpdateCrates', crates: updatedCrates, user, source: 'workbook' }),
             });
             const result = await res.json();
             if (result.status !== 'success') throw new Error(result.message);

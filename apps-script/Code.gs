@@ -17,6 +17,7 @@ function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
     const action = data.action;
+    requireRole_(data); // Auth.gs: throws unless the Supabase token is valid and the role may call this action
     switch (action) {
       case 'uploadMedia':
         return jsonResponse(handleUploadMedia(data));
@@ -119,7 +120,7 @@ function doOptions(e) {
 // ==========================================
 // BOOK 826 -> GOOGLE SHEETS (Inventory island Sheets button)
 // ==========================================
-// Fixed here, not taken from the request, so callers of this public web app cannot overwrite other sheets.
+// Fixed here, not taken from the request, so even a signed-in caller cannot overwrite other sheets.
 const BOOK826_SHEET_ID = '1pNoywGi8WXX7fFfSSVYnOsNXrsz04ox-g1l4CjSc21s';
 
 /**

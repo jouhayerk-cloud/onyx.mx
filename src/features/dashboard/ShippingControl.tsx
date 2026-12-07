@@ -20,6 +20,7 @@ import {
     WAREHOUSE_DIMS,
 } from '../../lib/atoms';
 import { vendors, SCRIPT_URL } from '../../lib/consts';
+import { scriptBody } from '../../lib/utils';
 import { exportToXLSX } from '../../lib/xlsxUtils';
 import toast from '../onyxIsland/notify/toast';
 import { tr } from '../../lib/i18n';
@@ -143,11 +144,11 @@ const WarehouseViewControls = ({ saveCratesToBackend }: { saveCratesToBackend: (
 
         try {
             const crateUpdatePromise = fetch(SCRIPT_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'batchUpdateCrates', crates: updatedCrates, user }),
+                method: 'POST', body: await scriptBody({ action: 'batchUpdateCrates', crates: updatedCrates, user }),
             });
 
             const itemUpdatePromise = fetch(SCRIPT_URL, {
-                method: 'POST', body: JSON.stringify({
+                method: 'POST', body: await scriptBody({
                     action: 'batchUpdateItems',
                     updates: [{ row: itemToUnload.row, itemData: { crate_id: '' } }],
                     user,
@@ -209,7 +210,7 @@ const WarehouseViewControls = ({ saveCratesToBackend }: { saveCratesToBackend: (
         try {
             await saveCratesToBackend(updatedCrates, `Packed ${itemsToPack.length} items into ${selectedCrateId}.`);
             const res = await fetch(SCRIPT_URL, {
-                method: 'POST', body: JSON.stringify({
+                method: 'POST', body: await scriptBody({
                     action: 'batchUpdateItems',
                     updates: itemsToPack.map(item => ({ row: item.row, itemData: { crate_id: selectedCrateId } })),
                     user,
@@ -434,7 +435,7 @@ export const ShippingControl = ({ isVisible }: { isVisible: boolean }) => {
         const toastId = toast.loading(tr("Saving..."));
         try {
             const res = await fetch(SCRIPT_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'batchUpdateCrates', crates: updatedCrates, user }),
+                method: 'POST', body: await scriptBody({ action: 'batchUpdateCrates', crates: updatedCrates, user }),
             });
             const result = await res.json();
             if (result.status !== 'success') throw new Error(result.message);

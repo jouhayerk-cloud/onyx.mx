@@ -118,19 +118,29 @@ export function formatCurrency(amount: number | string, currency: string = 'MXN'
 }
 
 /**
+ * JSON body for any Apps Script POST, with the caller's Supabase access token.
+ * The token goes in the body because Apps Script web apps cannot read request
+ * headers, and a custom header would force a CORS preflight the script cannot answer.
+ */
+export async function scriptBody(payload: object): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  return JSON.stringify({ ...payload, accessToken: data.session?.access_token ?? null });
+}
+
+/**
  * fetch to the Apps Script proxy with a deadline. The proxy can stall and a
  * browser fetch never times out on its own, which left a run or a save
  * waiting forever on one upload. The deadline grows with the payload: a
  * minute, plus a second per 50 KB, capped at ten minutes.
  */
-async function fetchScriptWithTimeout(init: RequestInit, payloadChars: number): Promise<Response> {
+export async function fetchScriptWithTimeout(init: RequestInit, payloadChars: number): Promise<Response> {
   const timeoutMs = Math.min(600_000, 60_000 + Math.ceil(payloadChars / 51_200) * 1000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(SCRIPT_URL, { ...init, signal: controller.signal });
   } catch (err) {
-    if (controller.signal.aborted) throw new Error(`Drive upload timed out after ${Math.round(timeoutMs / 1000)}s`);
+    if (controller.signal.aborted) throw new Error(`Apps Script request timed out after ${Math.round(timeoutMs / 1000)}s`);
     throw err;
   } finally {
     clearTimeout(timer);
@@ -175,7 +185,7 @@ export async function handleFileUpload(file: File, user: any): Promise<{ fileId:
           method: 'POST',
           mode: 'cors',
           cache: 'no-cache',
-          body: JSON.stringify({
+          body: await scriptBody({
             action: 'uploadMedia',
             fileName: file.name,
             mimeType: file.type,
@@ -222,7 +232,7 @@ export async function handleShowroomFileUpload(file: File | Blob, user: any, exp
           method: 'POST',
           mode: 'cors',
           cache: 'no-cache',
-          body: JSON.stringify({
+          body: await scriptBody({
             action: 'uploadMedia',
             fileName,
             mimeType,
@@ -278,7 +288,7 @@ export async function handleProcessedFileUpload(base64Data: string, fileName: st
       method: 'POST',
       mode: 'cors',
       cache: 'no-cache',
-      body: JSON.stringify({
+      body: await scriptBody({
         action: 'uploadMedia',
         fileName: fileName,
         mimeType: mimeType,
@@ -684,7 +694,7 @@ async function postBatch(fileIds: string[], timeoutMs: number): Promise<string[]
   try {
     const response = await fetch(SCRIPT_URL, {
       method: 'POST',
-      body: JSON.stringify({ action: 'batchGetImageBase64FromDriveIds', fileIds }),
+      body: await scriptBody({ action: 'batchGetImageBase64FromDriveIds', fileIds }),
       signal: ac.signal,
     });
     if (!response.ok) throw new Error(`Server error: ${response.status}`);

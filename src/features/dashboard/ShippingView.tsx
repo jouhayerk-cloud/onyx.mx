@@ -20,6 +20,7 @@ import {
     themeAtom,
 } from '../../lib/atoms';
 import { SCRIPT_URL, vendors } from '../../lib/consts';
+import { scriptBody } from '../../lib/utils';
 import { ShippingControl } from './ShippingControl';
 import toast from '../onyxIsland/notify/toast';
 import { gsap } from 'gsap';
@@ -86,7 +87,7 @@ const ThreeScene = ({ setCrates, cratesVersion, user, store }: { setCrates: any,
         const fetchCrates = async () => {
             try {
                 const response = await fetch(SCRIPT_URL, {
-                    method: 'POST', body: JSON.stringify({ action: 'getCrates', user }),
+                    method: 'POST', body: await scriptBody({ action: 'getCrates', user }),
                 });
                 const result = await response.json();
                 if (result.status === 'success') {

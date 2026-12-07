@@ -115,7 +115,7 @@ const OnyxBar: React.FC = () => null;
 
 import { vendors , DEFAULT_EXCHANGE_RATE, SCRIPT_URL, BOOK826_SHEET_URL} from '../../lib/consts';
 import { missingShopifyFields, SHOPIFY_REQUIRED_FIELDS, type ShopifyField } from '../../lib/aiContent';
-import { calculateCodesAndPrices, normalizeInventoryData, collectAllImages, collectExportImages, getProductCategoryAndType, hasWord, foldText, isAllowedProductType, formatProductTitle, normalizeBrandTerms, formatDimensionsImperial, formatWeightImperial, formatDimensionsMetricOnly, formatDimensionsImperialOnly, formatWeightMetricOnly, formatWeightImperialOnly, getStatusClass, getCleanImageUrl, toDriveDownloadUrl, syncAllCalculatedFieldsToDB } from '../../lib/utils';
+import { calculateCodesAndPrices, normalizeInventoryData, collectAllImages, collectExportImages, getProductCategoryAndType, hasWord, foldText, isAllowedProductType, formatProductTitle, normalizeBrandTerms, formatDimensionsImperial, formatWeightImperial, formatDimensionsMetricOnly, formatDimensionsImperialOnly, formatWeightMetricOnly, formatWeightImperialOnly, getStatusClass, getCleanImageUrl, toDriveDownloadUrl, syncAllCalculatedFieldsToDB, scriptBody, fetchScriptWithTimeout } from '../../lib/utils';
 import { getDynamicCrateIdComponents } from '../../lib/crateNaming';
 import { getStoneStyleColors, generateFallbackMarketingHtml, ALLOWED_SHOPIFY_COLORS } from '../../lib/colorExtractor';
 import { lookupCanonicalColors } from '../../lib/colorVocabulary';
@@ -841,10 +841,12 @@ const syncWorkbookToSheets = async (buffer: ArrayBuffer, fileName: string): Prom
         reader.readAsDataURL(new Blob([buffer], { type: XLSX_MIME }));
     });
     // text/plain body (no Content-Type header) keeps the request simple, so Apps Script needs no CORS preflight.
-    const res = await fetch(SCRIPT_URL, {
+    const base64 = dataUrl.split(',')[1];
+    const res = await fetchScriptWithTimeout({
         method: 'POST',
-        body: JSON.stringify({ action: 'syncWorkbookToSheet', fileName, base64: dataUrl.split(',')[1] }),
-    });
+        body: await scriptBody({ action: 'syncWorkbookToSheet', fileName, base64 }),
+    }, base64.length);
+    if (!res.ok) throw new Error(`Apps Script error: ${res.status}`);
     const result = await res.json();
     if (result.status !== 'success' || !result.data?.url) throw new Error(result.message || 'Apps Script did not return a sheet URL');
     return result.data.url;

@@ -9,6 +9,7 @@ import toast from '../onyxIsland/notify/toast';
 import { marketMultiSelectItemsAtom, userAtom, InventoryVersionAtom } from '../../lib/atoms';
 import { InventoryItem } from '../../lib/Types';
 import { SCRIPT_URL } from '../../lib/consts';
+import { scriptBody } from '../../lib/utils';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { tr } from '../../lib/i18n';
 import { requestGeminiKey } from '../../lib/ai/keyPrompt';
@@ -49,7 +50,7 @@ const loadDriveFileAsDataUrl = async (driveUrl: string): Promise<string | null> 
 
     const res = await fetch(SCRIPT_URL, {
         method: 'POST',
-        body: JSON.stringify({ action: 'getImageBase64FromDriveId', fileId }),
+        body: await scriptBody({ action: 'getImageBase64FromDriveId', fileId }),
     });
     if (!res.ok) throw new Error(`Server responded with ${res.status}`);
     const response = await res.json();
@@ -239,7 +240,7 @@ export const SceneComposerView = () => {
 
             const response = await fetch(SCRIPT_URL, {
                 method: 'POST',
-                body: JSON.stringify({
+                body: await scriptBody({
                     action: 'saveGeneratedImagesBatch',
                     row: firstProduct.row,
                     itemData: firstProduct.data,

@@ -30,7 +30,7 @@ import { InventoryForm, type FormState } from '../../components/InventoryForm';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { ProductPoster } from '../../components/ProductPoster';
 import { BoundingBoxMaskType, InventoryItemData, UploadedFile } from '../../lib/Types';
-import { createCurvePath, imageCache, normalizeInventoryData, calculateCodesAndPrices, handleFileUpload, extractFileId, fetchImageBatch, resizeImage } from '../../lib/utils';
+import { createCurvePath, imageCache, normalizeInventoryData, calculateCodesAndPrices, handleFileUpload, extractFileId, fetchImageBatch, resizeImage, scriptBody } from '../../lib/utils';
 import { exchangeRateAtom } from '../../lib/atoms';
 import { vendors } from '../../lib/consts';
 import { tr } from '../../lib/i18n';
@@ -185,7 +185,7 @@ const FullDetailsDisplay = ({ data }: { data: InventoryItemData }) => {
       } else {
         const response = await fetch(SCRIPT_URL, {
           method: 'POST',
-          body: JSON.stringify({ action: 'getImageBase64FromDriveId', fileId }),
+          body: await scriptBody({ action: 'getImageBase64FromDriveId', fileId }),
         });
         const result = await response.json();
         if (result.status !== 'success') throw new Error(result.message);

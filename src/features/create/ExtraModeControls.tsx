@@ -24,7 +24,7 @@ import {
 import {SCRIPT_URL, segmentationColors} from '../../lib/consts';
 import {useTranslation, useNotify} from '../../lib/hooks';
 import {InventoryItemData} from '../../lib/Types';
-import {createCurvePath, extractGradientFromMask, generatePngAndSvgFromMasks} from '../../lib/utils';
+import {createCurvePath, extractGradientFromMask, generatePngAndSvgFromMasks, scriptBody} from '../../lib/utils';
 import { tr } from '../../lib/i18n';
 
 export function ExtraModeControls() {
@@ -138,7 +138,7 @@ export function ExtraModeControls() {
       
       const response = await fetch(SCRIPT_URL, {
         method: 'POST',
-        body: JSON.stringify({
+        body: await scriptBody({
           action: 'updateFullItem',
           row: selectedItemRow,
           itemData: payload,

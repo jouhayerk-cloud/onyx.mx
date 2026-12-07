@@ -6,7 +6,7 @@ import { SCRIPT_URL, vendors, appUsers } from '../../lib/consts';
 import { paymentsVersionAtom, userAtom, paymentDestinationFilterAtom } from '../../lib/atoms';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { destinationsConfig } from '../../lib/paymentConfig';
-import { getTextColorForBg } from '../../lib/utils';
+import { getTextColorForBg, scriptBody } from '../../lib/utils';
 import { tr } from '../../lib/i18n';
 
 const formatCurrency = (amount: number, currency: 'USD' | 'MXN') => new Intl.NumberFormat(currency === 'MXN' ? 'es-MX' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount || 0);
@@ -16,7 +16,7 @@ const apiCall = async (action: string, payload: object) => {
         mode: 'cors',
         cache: 'no-cache',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, ...payload }),
+        body: await scriptBody({ action, ...payload }),
     });
     const result = await response.json();
     if (result.status !== 'success') throw new Error(result.message);
