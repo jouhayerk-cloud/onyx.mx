@@ -17,7 +17,7 @@ import {
 } from '../../lib/atoms';
 import { isPrintCenterOpenAtom, printCenterTabAtom, PrintCenterTab } from './printState';
 import {
-    Printer, Bluetooth, X, FileSpreadsheet, FileText, Download,
+    Printer, Bluetooth, X, FileSpreadsheet, FileText, Download, Loader2,
     CheckCircle2, ChevronRight, ChevronLeft, ChevronDown, Zap, AlertCircle, Eye,
     RefreshCw, Layers, Sparkles, Cpu, History, Search, UploadCloud,
     Sliders, Smartphone, Check, ArrowLeft, ShieldAlert, Activity, BookOpen,
@@ -163,6 +163,7 @@ export const LabelPrintStudio: React.FC = () => {
 
     // Document Generation & Review State
     const [progress, setProgress] = useState({ xlsx: -1, pdf: -1, catalog: -1 });
+    const [pdfStatus, setPdfStatus] = useState('');
     const [urls, setUrls] = useState({ xlsx: '', pdf: '', catalogReady: '', catalogNotReady: '' });
     const [previewTarget, setPreviewTarget] = useState<'catalog' | 'control' | null>(null);
     const slotUrlsRef = useRef<Record<string, string>>({});
@@ -964,6 +965,7 @@ export const LabelPrintStudio: React.FC = () => {
     // Control PDF Export: unbranded control ribbon (axo, title, colours, barcode), no summary
     const handleGeneratePDF = async () => {
         setProgress(p => ({ ...p, pdf: 5 }));
+        setPdfStatus(tr('Preparing items...'));
         try {
             const results: CatalogArtifact[] = selectedItems.map(item => ({
                 // Same copy count the labels print (Studio quantity override wins)
@@ -978,7 +980,10 @@ export const LabelPrintStudio: React.FC = () => {
                 method: 'compact',
                 exportType: 'catalog',
                 control: true
-            }, pct => setProgress(p => ({ ...p, pdf: Math.min(99, Math.max(5, Math.round(pct))) })), 'blob');
+            }, (pct, status) => {
+                setProgress(p => ({ ...p, pdf: Math.min(99, Math.max(5, Math.round(pct))) }));
+                if (status) setPdfStatus(status);
+            }, 'blob');
 
             if (!(blob instanceof Blob)) throw new Error('PDF generation failed');
             setUrlSlot('pdf', URL.createObjectURL(blob));
@@ -1875,11 +1880,21 @@ export const LabelPrintStudio: React.FC = () => {
                                                     type="button"
                                                     onClick={handleGeneratePDF}
                                                     disabled={progress.pdf > 0 && progress.pdf < 100}
+                                                    aria-busy={progress.pdf > 0 && progress.pdf < 100}
                                                     className="lps-export-btn liquid-control lps-tone-red cursor-pointer flex items-center justify-center gap-1.5"
                                                 >
-                                                    <FileText size={13} />
-                                                    <span>Control PDF</span>
+                                                    {progress.pdf > 0 && progress.pdf < 100 ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
+                                                    <span>{progress.pdf > 0 && progress.pdf < 100 ? `${tr('Generating Control PDF')} ${progress.pdf}%` : 'Control PDF'}</span>
                                                 </button>
+                                                {/* Generation progress: same track as the print run meter */}
+                                                {progress.pdf > 0 && progress.pdf < 100 && (
+                                                    <div className="lps-progress-bar-wrap" role="progressbar" aria-label={tr('Control PDF progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.pdf}>
+                                                        <div className="lps-progress-bar-track">
+                                                            <div className="lps-progress-bar-fill" style={{ width: `${progress.pdf}%` }} />
+                                                        </div>
+                                                        <span className="text-[11px] lps-text-muted font-mono truncate">{pdfStatus}</span>
+                                                    </div>
+                                                )}
                                             </div>
                                             {progress.pdf === 100 && urls.pdf && (
                                                 <button
