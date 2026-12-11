@@ -1650,6 +1650,15 @@ export function getItemCutoutPngs(item: any, unit?: { k: number; n: number }, al
         if (resolvedCutouts.length) return resolvedCutouts;
     }
 
+    // Panel sets (spatial_masks.panels, one PNG per panel, panel_num 1..N): label k shows panel k's own cutout.
+    const panels: any[] = Array.isArray(maskMap.panels) ? maskMap.panels : [];
+    if (unit && panels.length) {
+        const p = panels.find(e => Number(e?.panel_num) === unit.k) ?? panels[unit.k - 1];
+        const ref = String(p?.mask || p?.fileId || '');
+        addCutout(/^https?:\/\//i.test(ref) ? ref : ref ? `https://drive.google.com/uc?export=view&id=${ref}` : null);
+        if (resolvedCutouts.length) return resolvedCutouts;
+    }
+
     if (unit) {
         // One label of a qty-N item: this unit's own photo, cutout from spatial_masks, else the index-aligned generated PNG.
         const i = unitPhotoIndex(unit.k, unit.n, totalPhotos, perUnit);
