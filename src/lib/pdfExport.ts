@@ -4256,12 +4256,13 @@ async function prepareControlRow(item: CatalogArtifact): Promise<ControlRowImage
  */
 async function drawControlRibbonPage(doc: any, items: CatalogArtifact[], startIndex: number, perPage: number, PW: number, PH: number, rowImages: ControlRowImages[]) {
     const S1 = 0.8, S2 = 1.8;
-    const TITLE_PT = 10, TAG_PT = 11;
+    // Smaller code column (owner, 2026-12-11): barcode about 28 x 9 mm, tag 8 pt
+    const TITLE_PT = 10, TAG_PT = 8;
     const PT = 0.3528, CAP = 0.72, DESC = 0.21;
     const { x0: X0, y0: Y0, w: W, h: H } = sharedPrintArea(PW, PH);
     const rowH = H / perPage;
     const PAD = 1.0;
-    const codeW = 40;
+    const codeW = 32;
     const divX = X0 + W - codeW;
     const maxPanelW = W * 0.4;
 
@@ -4300,7 +4301,7 @@ async function drawControlRibbonPage(doc: any, items: CatalogArtifact[], startIn
 
         // Right: horizontal barcode + short tag, centred in the code column
         const tagCap = TAG_PT * PT * CAP;
-        const barW = codeW - 2 * S2, barH = (rowH - 2 * PAD - S1 - tagCap) * 0.75;
+        const barW = codeW - 2 * S2, barH = (rowH - 2 * PAD - S1 - tagCap) * 0.5;
         const blockH = barH + S1 + tagCap;
         const barY = top + (rowH - blockH) / 2;
         try {
@@ -5008,8 +5009,9 @@ export async function exportCatalogPdf(
                 await drawCatalogSummaryPages(doc, list, M, PW, PH, addPage, isLandscape, config.title, v, cursor, true);
             }
         }
-        // One label per unit of a qty-N item; the summaries above and the totals use the originals
-        const labels = expandUnits(results);
+        // One label per unit of a qty-N item; the summaries above and the totals use the originals.
+        // Control pages list each item once with its total quantity (owner, 2026-12-11).
+        const labels = config.control ? results : expandUnits(results);
         const totalPages = Math.ceil(labels.length / itemsPerPage);
         // Control pages: load the next page's images while this one draws
         const prepPage = (p: number) => Promise.all(labels.slice(p * itemsPerPage, (p + 1) * itemsPerPage).map(prepareControlRow));
