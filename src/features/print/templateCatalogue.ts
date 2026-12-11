@@ -271,7 +271,7 @@ export const TEMPLATE_CATALOGUE: TemplateEntry[] = [
         label: tr("Box Set Labels Catalog"),
         module: "inventory",
         source: "boxSetLabelsPdf.ts (generateBoxSetLabelsPdf)",
-        description: tr("One full-page Letter label per box of a pendant set: box PNG cutout, pieces in the box, set total, barcode and QR, zero financial data"),
+        description: tr("One full-page A4 label per box of a pendant set: box PNG cutout, pieces in the box, set total, barcode and QR, zero financial data"),
         status: "tracked"
     },
     {
@@ -280,7 +280,7 @@ export const TEMPLATE_CATALOGUE: TemplateEntry[] = [
         label: tr("Cylinder Labels Small Catalog"),
         module: "inventory",
         source: "boxSetLabelsPdf.ts (generateBoxSetLabelsPdf, layout half)",
-        description: tr("Box set labels at half a Letter page, two per sheet: box PNG cutout, pieces in the box, set total, barcode and QR, zero financial data"),
+        description: tr("Box set labels at half a A4 page, two per sheet: box PNG cutout, pieces in the box, set total, barcode and QR, zero financial data"),
         status: "tracked"
     }
 ];
