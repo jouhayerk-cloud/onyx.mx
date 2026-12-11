@@ -9,7 +9,7 @@ import { buildInvoiceTitle826 } from './taxonomy/onyx826';
 import { trackDocumentJob } from '../features/print/jobTracking';
 
 /**
- * Box Set Labels Catalog (Ramses, 2026-12-10): one full-page US Letter label per box of a
+ * Box Set Labels Catalog (Ramses, 2026-12-10; A4 since 2026-12-11): one full-page A4 label per box of a
  * pendant set. A set is ONE inventory row: quantity = pieces in the set, spatial_masks.angle_k
  * = the PNG cutout of box k (one photo per box). 12 cm cylinders ship 9 per custom box; other
  * sets get an even split. The per-box counts are confirmed (and editable) in the export wizard.
@@ -20,7 +20,7 @@ export interface BoxSetLabelsOptions {
     /** One line per set, "EM82672LO: 9,9,9,9,9,9,9". Sets not listed use defaultBoxCounts. */
     boxCounts?: string;
     mode?: 'blob' | 'download';
-    /** full: one Letter landscape label per box. half: Cylinder Labels Small, two half-page labels per Letter portrait page. */
+    /** full: one A4 landscape label per box. half: Cylinder Labels Small, two half-page labels per A4 portrait page. */
     layout?: 'full' | 'half';
     onProgress?: (pct: number, status?: string) => void;
 }
@@ -202,7 +202,7 @@ const RULE: [number, number, number] = [226, 232, 240];
 type Sizes = { s: number; m: number; l: number };
 const FS: Sizes = { s: 9, m: 13, l: 24 };
 const FS_HALF: Sizes = { s: 7.5, m: 10.5, l: 18 };
-// Exact Letter; 10 mm all round clears every laser / inkjet unprintable border (about 6.4 mm).
+// Exact A4 (owner, 2026-12-11); 10 mm all round clears every laser / inkjet unprintable border (about 6.4 mm).
 const MARGIN = 10;
 
 /**
@@ -253,10 +253,10 @@ export async function generateBoxSetLabelsPdf(items: any[], options: BoxSetLabel
         report(3, `Preparing ${kindName.toLowerCase()}...`);
         await yieldToUi(true);
 
-        // full: Letter landscape, one label a page. half: Letter portrait cut in two, one label a half.
-        const doc = new jsPDF({ orientation: half ? 'portrait' : 'landscape', unit: 'mm', format: 'letter', compress: true });
-        const PW = half ? 215.9 : 279.4;
-        const PH = half ? 279.4 : 215.9;
+        // full: A4 landscape, one label a page. half: A4 portrait cut in two, one label a half.
+        const doc = new jsPDF({ orientation: half ? 'portrait' : 'landscape', unit: 'mm', format: 'a4', compress: true });
+        const PW = half ? 210 : 297;
+        const PH = half ? 297 : 210;
         const fs = half ? FS_HALF : FS;
         const sc = half ? 0.75 : 1; // spacing scale for the half label
         const x0 = MARGIN;
@@ -342,7 +342,7 @@ export async function generateBoxSetLabelsPdf(items: any[], options: BoxSetLabel
             for (let k = 0; k < N; k++) {
                 const inBox = s.counts[k];
                 if (slot === frames.length) {
-                    if (doc.getNumberOfPages() > 1 || footerPages.length) doc.addPage('letter', half ? 'portrait' : 'landscape');
+                    if (doc.getNumberOfPages() > 1 || footerPages.length) doc.addPage('a4', half ? 'portrait' : 'landscape');
                     footerPages.push(doc.getNumberOfPages());
                     slot = 0;
                     if (half) {
