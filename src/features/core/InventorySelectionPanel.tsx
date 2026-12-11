@@ -118,18 +118,41 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
         setIsBatchWizardOpen(true);
     };
 
-    const handleExportCatalogPdf = () => {
+    const [boxCountsDefault, setBoxCountsDefault] = useState('');
+    const handleExportCatalogPdf = async () => {
         const items = getSelectedItems();
         if (items.length === 0) {
             toast.error(tr('Please select items to export'));
             return;
         }
+        // Box Set Labels: pre-fill pieces per box for the selected sets (lazy, keeps jsPDF out of this chunk).
+        const { boxCountsTemplate } = await import('../../lib/boxSetLabelsPdf');
+        const tpl = boxCountsTemplate(items);
+        const tags = (t: string) => t.split('\n').map(l => l.split(':')[0].trim()).sort().join();
+        setBoxCountsDefault(prev => (prev && tags(prev) === tags(tpl) ? prev : tpl));
         setIsCatalogExportOpen(true);
     };
 
     const handleStartCatalogExport = async (cfg: any) => {
         try {
             const selectedItems = getSelectedItems();
+            if (cfg.method === 'boxSetLabels' || cfg.method === 'cylinderLabelsSmall') {
+                const small = cfg.method === 'cylinderLabelsSmall';
+                const { generateBoxSetLabelsPdf } = await import('../../lib/boxSetLabelsPdf');
+                const result = await generateBoxSetLabelsPdf(selectedItems, {
+                    title: cfg.title || (small ? 'Cylinder Labels Small Catalog' : 'Box Set Labels Catalog'),
+                    layout: small ? 'half' : 'full',
+                    boxCounts: cfg.boxCounts,
+                    mode: 'blob',
+                    onProgress: (p: number, s?: string) => {
+                        setCatalogExportProgress(p);
+                        if (s) setCatalogExportStatus(s);
+                    }
+                });
+                setCatalogPdfBlobUrl(result.blobUrl);
+                toast.success(`${tr(small ? 'Cylinder Labels Small ready' : 'Box Set Labels ready')}: ${result.boxCount} ${tr('boxes')}`);
+                return;
+            }
             if (cfg.method === 'crateCatalog') {
                 const { exportCrateCatalogPdf } = await import('../../lib/crateCatalogPdf');
                 const virtualCrate = {
@@ -211,6 +234,8 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
         } catch (err: any) {
             console.error('PDF Export error:', err);
             toast.error(tr('Failed to export PDF catalog: ') + (err?.message || ''));
+            // Keep the owner's per-box counts for the next try instead of the defaults.
+            if (cfg?.method === 'boxSetLabels' || cfg?.method === 'cylinderLabelsSmall') setBoxCountsDefault(cfg.boxCounts || '');
             setCatalogExportProgress(0);
             setIsCatalogExportOpen(false);
         }
@@ -414,6 +439,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                     status={catalogExportStatus}
                     moduleName="Onyx Collection"
                     pdfBlobUrl={catalogPdfBlobUrl}
+                    initialBoxCounts={boxCountsDefault}
                 />
             )}
 

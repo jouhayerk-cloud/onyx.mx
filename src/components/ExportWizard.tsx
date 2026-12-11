@@ -15,6 +15,7 @@ import {
     LayoutDashboard,
     LayoutGrid,
     Loader2,
+    Package,
     Printer,
     ShieldCheck,
     Sparkles,
@@ -25,7 +26,7 @@ import './exportWizard.css';
 
 export interface ExportConfig {
     title: string;
-    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog' | 'season';
+    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog' | 'boxSetLabels' | 'cylinderLabelsSmall' | 'season';
     /** Season Catalog cover subtitle, e.g. "Catalog 1" (title is e.g. "Winter 2026"). */
     subtitle?: string;
     includeImages: boolean;
@@ -33,6 +34,8 @@ export interface ExportConfig {
     notes: string;
     bruteWeight?: string;
     branding?: 'MultiBrand' | 'ArtOfDecor' | 'RareEarth';
+    /** Box Set Labels: one "TAG: 9,9,7" line per set, pieces in each box. */
+    boxCounts?: string;
 }
 
 export interface ExportWizardProps {
@@ -47,6 +50,8 @@ export interface ExportWizardProps {
     initialNotes?: string;
     defaultMethod?: ExportConfig['method'];
     pdfBlobUrl?: string | null;
+    /** Default per-box counts for the Box Set Labels format, one "TAG: 9,9,7" line per selected set. */
+    initialBoxCounts?: string;
 }
 
 type FormatCategory = 'all' | 'catalog' | 'labels' | 'canoe' | 'crate';
@@ -185,6 +190,30 @@ const EXPORT_FORMATS: ExportFormatSpec[] = [
         visuals: 'PNG Cutout + 3D Axo',
         financials: 'No Financial Data',
         icon: BookOpen
+    },
+    {
+        id: 'boxSetLabels',
+        category: 'labels',
+        name: 'Box Set Labels',
+        subtitle: 'One full-page label per box: box PNG cutout, pieces in the box, set total, barcode + QR.',
+        paper: 'Landscape Letter',
+        orientation: 'Horizontal',
+        density: '1 Box / Page',
+        visuals: 'PNG Cutout per Box',
+        financials: 'No Financial Data',
+        icon: Package
+    },
+    {
+        id: 'cylinderLabelsSmall',
+        category: 'labels',
+        name: 'Cylinder Labels Small',
+        subtitle: 'Box set labels at half a page: two labels per Letter sheet, cut on the dashed line.',
+        paper: 'Portrait Letter',
+        orientation: 'Vertical',
+        density: '2 Boxes / Page',
+        visuals: 'PNG Cutout per Box',
+        financials: 'No Financial Data',
+        icon: Package
     }
 ];
 
@@ -403,6 +432,45 @@ const FormatSkeleton: React.FC<{ method: ExportConfig['method']; large?: boolean
         );
     }
 
+    if (method === 'cylinderLabelsSmall') {
+        return (
+            <svg viewBox="0 0 140 98" className={sheetClass} aria-hidden="true">
+                <rect x="38" y="3" width="64" height="92" rx="3" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                <line x1="38" y1="49" x2="102" y2="49" stroke={stroke} strokeWidth="0.8" strokeDasharray="2 2" />
+                {[8, 54].map(y => (
+                    <g key={y}>
+                        <rect x="43" y={y} width="24" height="3" rx="1" fill={accent} opacity="0.8" />
+                        {[0, 1, 2].map(i => <rect key={i} x={43 + i * 8} y={y + 6} width="6.5" height="28" rx="1.5" fill={accent} opacity="0.5" />)}
+                        <rect x="72" y={y} width="17" height="6" fill={ink} opacity="0.8" />
+                        <rect x="91" y={y} width="7" height="7" rx="1" fill={ink} opacity="0.8" />
+                        <text x="72" y={y + 18} fontSize="9" fontWeight="700" fill={ink}>1</text>
+                        <rect x="72" y={y + 22} width="26" height="2.5" rx="1" fill={ink} opacity="0.72" />
+                        <rect x="72" y={y + 28} width="20" height="5" rx="1" fill={soft} />
+                    </g>
+                ))}
+            </svg>
+        );
+    }
+
+    if (method === 'boxSetLabels') {
+        return (
+            <svg viewBox="0 0 140 98" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="10" width="134" height="78" rx="3.5" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {[0, 1, 2].map(i => <rect key={i} x={12 + i * 13} y="20" width="10" height="28" rx="2" fill={accent} opacity="0.5" />)}
+                {[0, 1, 2].map(i => <rect key={`b${i}`} x={12 + i * 13} y="51" width="10" height="28" rx="2" fill={accent} opacity="0.5" />)}
+                <line x1="58" y1="16" x2="58" y2="82" stroke={stroke} strokeWidth="0.8" />
+                <text x="64" y="36" fontSize="18" fontWeight="700" fill={ink}>3</text>
+                <text x="75" y="36" fontSize="8" fill={ink} opacity="0.5">/ 7</text>
+                <text x="98" y="28" fontSize="10" fontWeight="700" fill={ink}>9</text>
+                <rect x="106" y="22" width="22" height="3" rx="1" fill={ink} opacity="0.55" />
+                <rect x="64" y="44" width="64" height="3.5" rx="1" fill={ink} opacity="0.72" />
+                <rect x="64" y="52" width="64" height="8" rx="1" fill={soft} />
+                <rect x="64" y="70" width="40" height="9" fill={ink} opacity="0.8" />
+                <rect x="118" y="69" width="10" height="10" rx="1" fill={ink} opacity="0.8" />
+            </svg>
+        );
+    }
+
     // crateCatalog: Dual spread — Hairline Axo Summary Sheet + Axo/Cutouts Manifest Sheet
     return (
         <svg viewBox="0 0 148 104" className={sheetClass} aria-hidden="true">
@@ -466,7 +534,8 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
     initialBruteWeight = '',
     initialNotes = '',
     defaultMethod,
-    pdfBlobUrl = null
+    pdfBlobUrl = null,
+    initialBoxCounts = ''
 }) => {
     const [step, setStep] = useState<'config' | 'progress' | 'complete'>('config');
     const [categoryFilter, setCategoryFilter] = useState<FormatCategory>('all');
@@ -482,7 +551,8 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
         includeSummary: true,
         notes: initialNotes,
         bruteWeight: initialBruteWeight,
-        branding: 'MultiBrand'
+        branding: 'MultiBrand',
+        boxCounts: initialBoxCounts
     });
 
     useEffect(() => {
@@ -496,10 +566,11 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                     : `${moduleName} Catalog`,
                 method: defaultMethod || prev.method,
                 notes: initialNotes,
-                bruteWeight: initialBruteWeight
+                bruteWeight: initialBruteWeight,
+                boxCounts: initialBoxCounts
             }));
         }
-    }, [isOpen, moduleName, initialBruteWeight, initialNotes, defaultMethod]);
+    }, [isOpen, moduleName, initialBruteWeight, initialNotes, defaultMethod, initialBoxCounts]);
 
     useEffect(() => {
         if (progress === 100 || pdfBlobUrl) {
@@ -722,7 +793,7 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                                                             <Check size={12} strokeWidth={3} />
                                                         </span>
                                                     )}
-                                                    {fmt.id === 'crateCatalog' && (
+                                                    {(fmt.id === 'crateCatalog' || fmt.id === 'boxSetLabels' || fmt.id === 'cylinderLabelsSmall') && (
                                                         <span
                                                             className="absolute bottom-1.5 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold"
                                                             style={{
@@ -844,6 +915,25 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                                             placeholder={tr("Cargo mass...")}
                                             className="ew-input font-mono tabular-nums"
                                         />
+                                    </div>
+                                )}
+
+                                {(config.method === 'boxSetLabels' || config.method === 'cylinderLabelsSmall') && (
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
+                                            {tr("Pieces per Box")}
+                                        </label>
+                                        <textarea
+                                            value={config.boxCounts || ''}
+                                            onChange={e => setConfig({ ...config, boxCounts: e.target.value })}
+                                            className="ew-textarea font-mono tabular-nums"
+                                            rows={Math.min(8, Math.max(3, (config.boxCounts || '').split('\n').length))}
+                                            placeholder="EM82670LO: 9,9,7"
+                                            spellCheck={false}
+                                        />
+                                        <p className="text-[10px]" style={{ color: 'var(--ew-muted)' }}>
+                                            {tr("One line per set, one number per box. Each line must add up to the set quantity.")}
+                                        </p>
                                     </div>
                                 )}
 

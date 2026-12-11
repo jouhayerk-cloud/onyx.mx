@@ -121,6 +121,25 @@ export interface CrateCatalogExportResult {
     totalUnits: number;
 }
 
+/**
+ * Full printed tag, TAGID-retailAcq (e.g. "EM826 29OLE-3183MND"): the tag display plus the retail USD and the
+ * acquisition code. A public page has no cost, so it falls back to the stored retail / AQ code.
+ */
+export function buildFullTagLine(rawData: any, workbook: string, tagDisplay?: string): { retailUsd: number; acqCode: string; fullTagLine: string } {
+    const norm = normalizeInventoryData(rawData);
+    let display = tagDisplay;
+    if (!display) {
+        const tag = resolveItemTag(rawData, { workbook });
+        display = `${(tag.head || String(norm.vendor_id || 'ONYX')).toUpperCase()} ${String(tag.number || norm.itemNumber || '').trim()}${tag.code || ''}`.trim();
+    }
+    const codes = calculateCodesAndPrices(rawData, DEFAULT_EXCHANGE_RATE, workbook);
+    const retailUsd = parseFloat(String(codes.bookRetail !== '-' ? codes.bookRetail : rawData.book_retail ?? '').replace(/[^0-9.]/g, '')) || 0;
+    const storedAq = String(codes.bookAqCode !== '-' ? codes.bookAqCode : norm.book_aq_code ?? '').trim();
+    const acqCode = storedAq && storedAq !== '-' ? storedAq : '';
+    const priceSuffix = `${retailUsd > 0 ? onyxRound(retailUsd) : ''}${acqCode}`;
+    return { retailUsd, acqCode, fullTagLine: priceSuffix ? `${display}-${priceSuffix}` : display };
+}
+
 function hexToRgb(hex: string): [number, number, number] {
     const clean = (hex || '#334155').replace('#', '').trim();
     if (!/^[0-9a-f]{6}$/i.test(clean)) return [51, 65, 85];
@@ -159,7 +178,8 @@ function classifyCrateKind(crate: any): { kind: 'crate' | 'pallet' | 'box'; labe
     return { kind: 'crate', label: 'WOODEN CRATE' };
 }
 
-function buildCleanBarcodeDataUrl(codeValue: string): string | null {
+/** Code128 as used on the catalog labels: slate bars on white, no human-readable text. */
+export function buildCleanBarcodeDataUrl(codeValue: string): string | null {
     const safe = String(codeValue || '').replace(/[^A-Za-z0-9-]/g, '');
     if (!safe) return null;
     try {
@@ -169,7 +189,7 @@ function buildCleanBarcodeDataUrl(codeValue: string): string | null {
             displayValue: false,
             margin: 2,
             height: 38,
-            width: 1.6,
+            width: 2, // whole pixels: a fractional width anti-aliases bars to grey and hurts scanning
             background: '#ffffff',
             lineColor: '#0f172a'
         });
@@ -337,13 +357,7 @@ export function buildCrateCatalogData(
                         const landedCode = tag.code || '';
                         const cleanTagDisplay = `${cleanHead} ${cleanNumber}${landedCode}`.trim();
                         const cleanBarcodeValue = (tag.barcode || `${cleanHead}${cleanNumber}${landedCode}`).replace(/[^A-Za-z0-9-]/g, '');
-                        const codes = calculateCodesAndPrices(rawData, DEFAULT_EXCHANGE_RATE, itemWb);
-                        // Public crate page has no cost, so fall back to the stored retail / AQ code.
-                        const retailUsd = parseFloat(String(codes.bookRetail !== '-' ? codes.bookRetail : rawData.book_retail ?? '').replace(/[^0-9.]/g, '')) || 0;
-                        const storedAq = String(codes.bookAqCode !== '-' ? codes.bookAqCode : norm.book_aq_code ?? '').trim();
-                        const acqCode = storedAq && storedAq !== '-' ? storedAq : '';
-                        const priceSuffix = `${retailUsd > 0 ? onyxRound(retailUsd) : ''}${acqCode}`;
-                        const fullTagLine = priceSuffix ? `${cleanTagDisplay}-${priceSuffix}` : cleanTagDisplay;
+                        const { retailUsd, acqCode, fullTagLine } = buildFullTagLine(rawData, itemWb, cleanTagDisplay);
 
                         const unitW = parseFloat(String(norm.weightKg || rawData.weight_kg || '0')) || 0;
                         const widthCm = parseFloat(String(norm.widthCm || rawData.width_cm || '0')) || 0;
