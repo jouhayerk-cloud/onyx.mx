@@ -4331,7 +4331,8 @@ async function drawControlRibbonPage(doc: any, items: CatalogArtifact[], startIn
         const lineH = capH + descH + S1;
         // Vendor Notes (owner, 2026-12-15): up to 2 small lines at the row bottom, only when the item has one
         const NOTE_PT = 7, noteLineH = NOTE_PT * PT * (CAP + DESC) + 0.6;
-        const note = String(itemDataObj.vendor_notes ?? '').replace(/\s+/g, ' ').trim();
+        // The app's "Vendor note" field (Entry, Batch Create) saves to `description`; `vendor_notes` is unused so far
+        const note = String(itemDataObj.vendor_notes || itemDataObj.description || '').replace(/\s+/g, ' ').trim();
         let noteLines: string[] = [];
         if (note) {
             doc.setFont('helvetica', 'italic');
