@@ -4329,13 +4329,32 @@ async function drawControlRibbonPage(doc: any, items: CatalogArtifact[], startIn
         drawStoneBand(doc, norm, itemDataObj, X0 + panelW, top, divX - X0 - panelW, S2, 'horizontal');
         const capH = TITLE_PT * PT * CAP, descH = TITLE_PT * PT * DESC;
         const lineH = capH + descH + S1;
+        // Vendor Notes (owner, 2026-12-15): up to 2 small lines at the row bottom, only when the item has one
+        const NOTE_PT = 7, noteLineH = NOTE_PT * PT * (CAP + DESC) + 0.6;
+        const note = String(itemDataObj.vendor_notes ?? '').replace(/\s+/g, ' ').trim();
+        let noteLines: string[] = [];
+        if (note) {
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(NOTE_PT);
+            const all: string[] = doc.splitTextToSize(`Vendor Notes: ${note}`, textW);
+            noteLines = all.slice(0, 2);
+            if (all.length > 2) noteLines[1] = noteLines[1].replace(/\s*\S{0,3}$/, '') + '...';
+        }
+        const noteH = noteLines.length ? noteLines.length * noteLineH + S1 : 0;
         // As many lines as the space under the band holds, the block centred in it
-        const availH = rowH - S2 - 2 * PAD;
+        const availH = rowH - S2 - 2 * PAD - noteH;
         const maxLines = Math.max(1, Math.floor((availH + S1) / lineH));
         const titleLines = measureStructuredTitle(doc, compactTitleChunks(norm, itemDataObj, unitOf(item)), textW, TITLE_PT).slice(0, maxLines);
         const blockTitleH = titleLines.length * lineH - S1;
         const firstBaseline = top + S2 + PAD + (availH - blockTitleH) / 2 + capH;
         drawMeasuredTitle(doc, titleLines, textX, firstBaseline, lineH, TITLE_PT);
+        if (noteLines.length) {
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(NOTE_PT);
+            doc.setTextColor(90, 90, 90);
+            const lastBase = top + rowH - PAD - NOTE_PT * PT * DESC;
+            noteLines.forEach((ln, k) => doc.text(ln, textX, lastBase - (noteLines.length - 1 - k) * noteLineH));
+        }
     }
 }
 
