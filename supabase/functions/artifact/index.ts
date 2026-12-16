@@ -197,6 +197,8 @@ serve(async (req) => {
       .map(a => ({
         tag: a.tag, vendor: a.vendor, name: a.name, stone: a.stone, type: a.type,
         colors: a.colors, specs: a.specs, retailUsd: a.retailUsd, aq: a.codes.aq,
+        // The main PNG cutout (generated_png_url), else the processed photo.
+        cutout: a.cutoutUrl,
         image: a.images[0], url: `${APP_URL}?tagid=${encodeURIComponent(a.tag)}`,
       }))
     return new Response(JSON.stringify({ found: items.length > 0, items }), {
