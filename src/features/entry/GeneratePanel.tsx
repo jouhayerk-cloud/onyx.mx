@@ -6,13 +6,23 @@
  * Generated content expands only when a run is active or a result exists.
  * Fields not requested by the user are never shown.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { KeyRound, Play, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { tr, trf } from '../../lib/i18n';
 import { getCleanImageUrl } from '../../lib/utils';
 import { validateCopy } from '../../lib/copyValidation';
 import { hasGeminiKey, setGeminiKey } from '../../lib/ai/keys';
 import { geminiKeyStatus } from '../../lib/ai/keyPrompt';
+import {
+    CLOUD_ROUTING_EVENT,
+    SEG_LOCAL_EVENT,
+    getCachedSegHealth,
+    getCloudRouting,
+    getSegLocal,
+    segServiceHealth,
+    type CloudRoutingMode,
+    type SegHealth,
+} from '../../lib/ai/providers/segService';
 import type { RunItem, RunPhoto, ProcessId, UseAiRun } from '../../lib/ai/run';
 import {
     Field, Input, Select, Key, MediaViewer, StatusPill, StepsStrip, PROCESS_META,
@@ -105,6 +115,30 @@ export interface GeneratePanelProps {
     className?: string;
 }
 
+type SegRouteBadge = 'L4' | 'Local' | 'Web';
+
+function resolveSegRoute(
+    health: SegHealth | null,
+    routing: CloudRoutingMode,
+    checked: boolean,
+): { badge: SegRouteBadge; titleKey: string } {
+    if (getSegLocal() === 'off') {
+        return { badge: 'Web', titleKey: 'Mask · Browser fallback' };
+    }
+    if (health?.ok) {
+        return health.isCloud
+            ? { badge: 'L4', titleKey: 'Mask · Cloud SAM 3 (L4)' }
+            : { badge: 'Local', titleKey: 'Mask · Local segmentation' };
+    }
+    if (checked) {
+        return { badge: 'Web', titleKey: 'Mask · Browser fallback' };
+    }
+    if (routing === 'local-only' || routing === 'local-first') {
+        return { badge: 'Local', titleKey: 'Mask · Local segmentation' };
+    }
+    return { badge: 'L4', titleKey: 'Mask · Cloud SAM 3 (L4)' };
+}
+
 /** Add Entry panel that runs the chosen AI processes and reveals results progressively. */
 export function GeneratePanel({
     run, item, processes, onProcessesChange, photos, onGenerate, preparing, prepLabel,
@@ -114,7 +148,41 @@ export function GeneratePanel({
     const [angle, setAngle] = useState(0);
     const [view, setView] = useState<MediaView>('photo');
     const [keyDraft, setKeyDraft] = useState('');
+    const [segHealth, setSegHealth] = useState<SegHealth | null>(() => getCachedSegHealth());
+    const [cloudRouting, setCloudRoutingState] = useState<CloudRoutingMode>(() => getCloudRouting());
+    const [segChecked, setSegChecked] = useState<boolean>(() => getCachedSegHealth() !== null);
     const headId = useId();
+
+    useEffect(() => {
+        if (!aiEnabled) return;
+        let cancelled = false;
+
+        const sync = () => {
+            setCloudRoutingState(getCloudRouting());
+            const cached = getCachedSegHealth();
+            setSegHealth(cached);
+            if (getSegLocal() === 'off' || cached) {
+                setSegChecked(true);
+                return;
+            }
+            void segServiceHealth().then((h) => {
+                if (cancelled) return;
+                setSegHealth(h);
+                setSegChecked(true);
+            });
+        };
+
+        sync();
+        window.addEventListener(CLOUD_ROUTING_EVENT, sync);
+        window.addEventListener(SEG_LOCAL_EVENT, sync);
+        return () => {
+            cancelled = true;
+            window.removeEventListener(CLOUD_ROUTING_EVENT, sync);
+            window.removeEventListener(SEG_LOCAL_EVENT, sync);
+        };
+    }, [aiEnabled, item?.stage]);
+
+    const segRoute = resolveSegRoute(segHealth, cloudRouting, segChecked);
 
     const hasStill = photos.some(p => !p.isVideo);
     const hasVideo = photos.some(p => p.isVideo);
@@ -232,19 +300,42 @@ export function GeneratePanel({
                     {CHIP_DEFS.map(def => {
                         const active = processes.has(def.id) && !unavailable[def.id];
                         const reason = unavailable[def.id];
+                        const isMaskChip = def.id === 'image_segmentation';
+                        const chipTitle = reason
+                            ? tr(reason)
+                            : isMaskChip
+                                ? tr(segRoute.titleKey)
+                                : tr(def.labelKey);
                         return (
                             <button
                                 key={def.id}
                                 type="button"
                                 role="checkbox"
                                 aria-checked={active}
-                                aria-label={tr(def.labelKey)}
-                                title={reason ? tr(reason) : tr(def.labelKey)}
+                                aria-label={isMaskChip ? `${tr(def.labelKey)} (${tr(segRoute.badge)})` : tr(def.labelKey)}
+                                title={chipTitle}
                                 disabled={busy || !!reason}
                                 className={cx('gen-chip', active && 'gen-chip--active', !!reason && 'gen-chip--unavailable')}
                                 onClick={() => toggleProcess(def.id)}
                             >
-                                {tr(def.labelKey)}
+                                <span>{tr(def.labelKey)}</span>
+                                {isMaskChip && (
+                                    <span
+                                        style={{
+                                            marginLeft: 5,
+                                            padding: '1px 4px',
+                                            borderRadius: 3,
+                                            fontSize: '10.5px',
+                                            fontWeight: 700,
+                                            lineHeight: 1.15,
+                                            letterSpacing: '0.03em',
+                                            backgroundColor: 'color-mix(in srgb, currentColor 14%, transparent)',
+                                            opacity: 0.85,
+                                        }}
+                                    >
+                                        {tr(segRoute.badge)}
+                                    </span>
+                                )}
                             </button>
                         );
                     })}

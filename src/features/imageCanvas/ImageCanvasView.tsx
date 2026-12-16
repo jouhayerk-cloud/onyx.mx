@@ -1,13 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
-import { ArrowLeft, Copy, Eraser, PenTool, RotateCcw, Save, Undo2 } from 'lucide-react';
+import { ArrowLeft, Copy, Eraser, PenTool, RefreshCw, RotateCcw, Save, Sparkles, Undo2 } from 'lucide-react';
 import { activeViewAtom, imageCanvasItemIdsAtom, imageCanvasTargetAtom, inventoryAtom, userAtom } from '../../lib/atoms';
 import { supabase } from '../../lib/supabase';
-import { extractFileId, fetchImageBatch, getCleanImageUrl, normalizeInventoryData } from '../../lib/utils';
+import { extractFileId, fetchImageBatch, getCleanImageUrl, loadImage, normalizeInventoryData } from '../../lib/utils';
 import { mediaOf } from '../../lib/ai/run';
 import { toPipelineItem } from '../../lib/ai/item';
 import { resolve826TypeId } from '../../lib/taxonomy/onyx826';
-import { iopaintHealth, IOPAINT_START_CMD } from '../../lib/ai/providers/iopaintService';
+import {
+    IOPAINT_CONFIG_EVENT,
+    iopaintHealth,
+    IOPAINT_START_CMD,
+    type IopaintHealth,
+} from '../../lib/ai/providers/iopaintService';
+import {
+    CLOUD_ROUTING_EVENT,
+    getCloudRouting,
+    segmentImage,
+    segServiceHealth,
+    type CloudRoutingMode,
+    type SegMode,
+    type SegResult,
+} from '../../lib/ai/providers/segService';
+import { findContourPixels, simplifyContourPoints } from '../../lib/workers/imagePixels';
 import {
     cleanedPhotoState,
     loadPhotoDataUrl,
@@ -17,6 +32,7 @@ import {
     saveCleanedPhotoToDb,
     saveMaskSvgToDb,
 } from './imageCanvasPersist';
+import { buildCutoutSvgMarkup, extractOutlineFromSvg, serializeSubpathsToD } from './svgPathEditor';
 import { CleanupBrushStage } from './CleanupBrushStage';
 import { MaskVectorStage } from './MaskVectorStage';
 import { ItemTag, Key, Segmented, StatusPill, Thumb } from '../../components/ui';
@@ -73,6 +89,92 @@ async function loadOutlineSvgText(url: string): Promise<string> {
     throw new Error(tr('The outline SVG could not be loaded'));
 }
 
+type ServiceHealthInfo = IopaintHealth & {
+    via?: string;
+    gpuName?: string;
+};
+
+interface GeneratedMaskState {
+    svgText: string;
+    width: number;
+    height: number;
+    fillRule: 'nonzero' | 'evenodd';
+    cutoutUrl?: string;
+    matteUrl?: string;
+}
+
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+async function segResultToOutline(
+    res: SegResult,
+    baseDataUrl: string,
+    isMirror: boolean,
+): Promise<GeneratedMaskState> {
+    const dimSrc = res.maskPng || res.cutoutPng || baseDataUrl;
+    const dimImg = await loadImage(dimSrc);
+    const fallbackW = dimImg.naturalWidth || dimImg.width || 1000;
+    const fallbackH = dimImg.naturalHeight || dimImg.height || 1000;
+
+    const rawSvg = (res.svg || '').trim();
+    if (rawSvg) {
+        const parsed = extractOutlineFromSvg(rawSvg, fallbackW, fallbackH, isMirror);
+        const pathD = serializeSubpathsToD(parsed.subpaths);
+        if (parsed.subpaths.length > 0 && pathD) {
+            const svgText = /<svg\b/i.test(rawSvg)
+                ? rawSvg
+                : buildCutoutSvgMarkup(pathD, parsed.width, parsed.height, null, parsed.fillRule);
+            return {
+                svgText,
+                width: parsed.width,
+                height: parsed.height,
+                fillRule: parsed.fillRule,
+                cutoutUrl: res.cutoutPng || undefined,
+                matteUrl: res.maskPng || undefined,
+            };
+        }
+    }
+
+    const maskSrc = res.maskPng || res.cutoutPng;
+    if (!maskSrc) {
+        throw new Error(tr('Segmentation returned neither an SVG outline nor a mask image.'));
+    }
+    const maskImg = maskSrc === dimSrc ? dimImg : await loadImage(maskSrc);
+    const w = maskImg.naturalWidth || maskImg.width;
+    const h = maskImg.naturalHeight || maskImg.height;
+    if (!w || !h) {
+        throw new Error(tr('Segmentation returned an empty mask image.'));
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+        throw new Error(tr('Canvas unavailable for mask tracing.'));
+    }
+    ctx.drawImage(maskImg, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    if (!res.maskPng) {
+        for (let i = 0; i < pixels.length; i += 4) {
+            pixels[i] = pixels[i + 3];
+        }
+    }
+    const contour = findContourPixels(pixels, w, h);
+    const simplified = simplifyContourPoints(contour, 2);
+    if (simplified.length < 3) {
+        throw new Error(tr('Could not extract a mask outline from the segmentation result.'));
+    }
+    const pathD = `M ${simplified.map(p => `${round1(p.x)} ${round1(p.y)}`).join(' L ')} Z`;
+    const fillRule: 'nonzero' | 'evenodd' = isMirror ? 'evenodd' : 'nonzero';
+    return {
+        svgText: buildCutoutSvgMarkup(pathD, w, h, null, fillRule),
+        width: w,
+        height: h,
+        fillRule,
+        cutoutUrl: res.cutoutPng || undefined,
+        matteUrl: res.maskPng || undefined,
+    };
+}
+
 /**
  * ImageCanvas (Developer and Admin): the cleanup brush and mask vector editor on one still photo of an inventory row.
  * Opened from the inventory selection dock (all selected items) or the catalog's Edit in ImageCanvas keys.
@@ -93,7 +195,11 @@ export function ImageCanvasView() {
     const [passHistory, setPassHistory] = useState<string[]>([]);
     const [svgText, setSvgText] = useState<string | null>(null);
     const [svgLoading, setSvgLoading] = useState(false);
+    const [generatedMask, setGeneratedMask] = useState<GeneratedMaskState | null>(null);
+    const [generatingMask, setGeneratingMask] = useState(false);
     const [service, setService] = useState<'checking' | 'online' | 'offline'>('checking');
+    const [serviceHealth, setServiceHealth] = useState<ServiceHealthInfo | null>(null);
+    const [routing, setRouting] = useState<CloudRoutingMode>(getCloudRouting);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
@@ -102,19 +208,40 @@ export function ImageCanvasView() {
     // The item on screen now, read by save and restore results that land after the item may have changed.
     const liveItemId = useRef(itemId);
     liveItemId.current = itemId;
+    const liveAngleIndex = useRef(requestedAngle);
+    const healthReqId = useRef(0);
 
     const checkService = (force = false) => {
+        const reqId = ++healthReqId.current;
         setService('checking');
-        iopaintHealth(force).then(h => setService(h ? 'online' : 'offline'));
+        iopaintHealth(force).then(h => {
+            if (healthReqId.current !== reqId) return;
+            setServiceHealth(h);
+            setService(h ? 'online' : 'offline');
+        });
     };
 
-    useEffect(() => { checkService(); }, []);
+    useEffect(() => {
+        checkService();
+        const onConfigChange = () => {
+            setRouting(getCloudRouting());
+            checkService(true);
+        };
+        window.addEventListener(IOPAINT_CONFIG_EVENT, onConfigChange);
+        window.addEventListener(CLOUD_ROUTING_EVENT, onConfigChange);
+        return () => {
+            window.removeEventListener(IOPAINT_CONFIG_EVENT, onConfigChange);
+            window.removeEventListener(CLOUD_ROUTING_EVENT, onConfigChange);
+        };
+    }, []);
 
     // The raw row, fresh: the clean map, spatial_masks and rollback state are read from it, never from a cached copy.
     useEffect(() => {
         setRow(null);
         setError(null);
         setMessage(null);
+        setGeneratedMask(null);
+        setGeneratingMask(false);
         if (!itemId) return;
         let alive = true;
         supabase.from('inventory').select('*').eq('id', itemId).single().then(({ data, error: err }) => {
@@ -127,7 +254,13 @@ export function ImageCanvasView() {
 
     const stills = useMemo(() => (row ? mediaOf(normalizeInventoryData(row)).filter(m => !m.isVideo) : []), [row]);
     const angleIndex = Math.min(requestedAngle, Math.max(0, stills.length - 1));
+    liveAngleIndex.current = angleIndex;
     const sourceUrl = stills[angleIndex]?.url ?? null;
+
+    useEffect(() => {
+        setGeneratedMask(null);
+        setGeneratingMask(false);
+    }, [angleIndex]);
     const clean = row && sourceUrl ? cleanedPhotoState(row, sourceUrl) : {};
     const mask = useMemo(() => (row ? maskOutlineState(row, angleIndex) : { hasPrevOutline: false }), [row, angleIndex]);
     const showCleaned = source === 'cleaned' && !!clean.cleanedUrl;
@@ -267,11 +400,12 @@ export function ImageCanvasView() {
                 fillRule,
                 width,
                 height,
-                cutoutUrl: mask.cutoutUrl,
+                cutoutUrl: mask.cutoutUrl ?? generatedMask?.cutoutUrl,
                 photoUrl: pass,
                 user,
             });
             if (liveItemId.current !== id) return;
+            setGeneratedMask(null);
             setRow(savedRow as Record<string, any>);
             setMessage(tr('Saved the outline, cutout and matte to Drive and to the inventory row.'));
         } catch (e) {
@@ -290,6 +424,7 @@ export function ImageCanvasView() {
         try {
             const saved = await rollbackMaskSvgInDb(row, angleIndex, user);
             if (liveItemId.current !== id) return;
+            setGeneratedMask(null);
             setRow(saved as Record<string, any>);
             setMessage(tr('Restored the previous outline version.'));
         } catch (e) {
@@ -299,13 +434,61 @@ export function ImageCanvasView() {
         }
     };
 
-    const serviceState = service === 'online'
-        ? { state: 'done' as const, label: tr('IOPaint online') }
-        : service === 'offline'
-            ? { state: 'failed' as const, label: tr('IOPaint offline') }
-            : { state: 'queued' as const, label: tr('Checking IOPaint') };
+    const generateMask = async () => {
+        if (!row || !pass || generatingMask) return;
+        const id = String(row.id);
+        const targetAngle = angleIndex;
+        setGeneratingMask(true);
+        setError(null);
+        setMessage(null);
+        try {
+            const segHealth = await segServiceHealth();
+            if (liveItemId.current !== id || liveAngleIndex.current !== targetAngle) return;
+            if (!segHealth && getCloudRouting() === 'local-only') {
+                throw new Error(tr('Local segmentation service is offline. Start it or change Routing in Settings.'));
+            }
+            const segMode: SegMode = isMirror ? 'mirror' : 'object';
+            const res = await segmentImage(pass, segMode, { maxSide: 1536 });
+            if (liveItemId.current !== id || liveAngleIndex.current !== targetAngle) return;
+            const outline = await segResultToOutline(res, pass, isMirror);
+            if (liveItemId.current !== id || liveAngleIndex.current !== targetAngle) return;
+            setGeneratedMask(outline);
+            setMessage(tr('Mask generated. Review or edit nodes, then click Save.'));
+        } catch (e) {
+            if (liveItemId.current === id && liveAngleIndex.current === targetAngle) {
+                setError((e as Error)?.message || tr('Mask generation failed'));
+            }
+        } finally {
+            if (liveItemId.current === id && liveAngleIndex.current === targetAngle) {
+                setGeneratingMask(false);
+            }
+        }
+    };
 
-    const hasOutline = Boolean(mask.svgUrl || mask.pathD);
+    const serviceState = useMemo(() => {
+        if (service === 'checking') {
+            return { state: 'queued' as const, label: tr('Checking IOPaint'), title: undefined as string | undefined };
+        }
+        if (service === 'offline' || !serviceHealth) {
+            return { state: 'failed' as const, label: tr('IOPaint offline'), title: undefined as string | undefined };
+        }
+        const isCloud = serviceHealth.via ? serviceHealth.via === 'cloud' : Boolean(serviceHealth.isCloud);
+        const baseLabel = isCloud ? tr('Cloud L4') : tr('Local PC');
+        const latency = typeof serviceHealth.latencyMs === 'number' ? ` · ${serviceHealth.latencyMs}ms` : '';
+        const titleParts = [
+            serviceHealth.model ? `Model: ${serviceHealth.model}` : '',
+            serviceHealth.gpuName || '',
+        ].filter(Boolean);
+        return {
+            state: 'done' as const,
+            label: `${baseLabel}${latency}`,
+            title: titleParts.length ? titleParts.join(' · ') : undefined,
+        };
+    }, [service, serviceHealth]);
+
+    const hasStoredOutline = Boolean(mask.svgUrl || mask.pathD);
+    const activeSvgText = hasStoredOutline ? svgText : generatedMask?.svgText ?? null;
+    const hasOutline = Boolean(hasStoredOutline || generatedMask?.svgText);
 
     return (
         <div className="ui-root flex h-full min-h-0 flex-col gap-3 p-3">
@@ -334,7 +517,23 @@ export function ImageCanvasView() {
                     ))}
                 </fieldset>
                 <span className="flex-1" />
-                <StatusPill state={serviceState.state} label={serviceState.label} />
+                <span className="inline-flex items-center gap-1.5" title={serviceState.title}>
+                    <StatusPill state={serviceState.state} label={serviceState.label} />
+                    {service === 'offline' ? (
+                        <Key size="sm" variant="quiet" icon={<RefreshCw size={13} />} onClick={() => checkService(true)}>
+                            {tr('Retry')}
+                        </Key>
+                    ) : (
+                        <Key
+                            size="sm"
+                            variant="quiet"
+                            iconOnly
+                            label={tr('Retry')}
+                            icon={<RefreshCw size={13} className={service === 'checking' ? 'animate-spin' : undefined} />}
+                            disabled={service === 'checking'}
+                            onClick={() => checkService(true)} />
+                    )}
+                </span>
             </div>
 
             <div className="liquid-surface flex flex-wrap items-center gap-2 rounded-md p-2">
@@ -370,10 +569,32 @@ export function ImageCanvasView() {
 
             {tool === 'brush' && service === 'offline' && (
                 <div className="liquid-panel flex flex-wrap items-center gap-2 rounded-md p-3">
-                    <p className="text-sm">{tr('IOPaint is not running on this PC. Start it, then retry.')}</p>
-                    <code className="break-all text-[12px]">{IOPAINT_START_CMD}</code>
-                    <Key size="sm" icon={<Copy size={13} />} onClick={() => { navigator.clipboard?.writeText(IOPAINT_START_CMD).catch(() => undefined); }}>{tr('Copy command')}</Key>
-                    <Key size="sm" onClick={() => checkService(true)}>{tr('Retry')}</Key>
+                    {routing === 'local-only' ? (
+                        <>
+                            <p className="text-sm">{tr('IOPaint is not running on this PC. Start it, then retry.')}</p>
+                            <code className="break-all text-[12px]">{IOPAINT_START_CMD}</code>
+                            <Key size="sm" icon={<Copy size={13} />} onClick={() => { navigator.clipboard?.writeText(IOPAINT_START_CMD).catch(() => undefined); }}>{tr('Copy command')}</Key>
+                            <Key size="sm" onClick={() => checkService(true)}>{tr('Retry')}</Key>
+                        </>
+                    ) : (
+                        <>
+                            <p className="text-sm">
+                                {routing === 'cloud-only'
+                                    ? tr('Cloud L4 IOPaint is unreachable or cold-starting (15–30s). Retry in a moment, or switch Routing in Settings.')
+                                    : tr('Cloud L4 IOPaint may be cold-starting (15–30s) or unreachable, and no local IOPaint was found. Retry in a moment, or check Routing in Settings.')}
+                            </p>
+                            <Key size="sm" onClick={() => checkService(true)}>{tr('Retry')}</Key>
+                            {routing !== 'cloud-only' && (
+                                <details className="w-full text-xs opacity-80">
+                                    <summary className="cursor-pointer select-none">{tr('Local PC fallback command')}</summary>
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <code className="break-all text-[12px]">{IOPAINT_START_CMD}</code>
+                                        <Key size="sm" icon={<Copy size={13} />} onClick={() => { navigator.clipboard?.writeText(IOPAINT_START_CMD).catch(() => undefined); }}>{tr('Copy command')}</Key>
+                                    </div>
+                                </details>
+                            )}
+                        </>
+                    )}
                 </div>
             )}
 
@@ -387,18 +608,28 @@ export function ImageCanvasView() {
                     <p className="text-sm">{tr('This item has no photo.')}</p>
                 ) : tool === 'vector' ? (
                     row && !hasOutline ? (
-                        <div className="liquid-panel rounded-md p-3">
-                            <p className="text-sm">{tr('This photo has no stored outline yet. Run Vector Cutout in the Catalog Hub first.')}</p>
+                        <div className="liquid-panel flex flex-wrap items-center justify-between gap-3 rounded-md p-3">
+                            <p className="text-sm">{tr('This photo has no stored outline yet. Generate one with Cloud SAM 3 or run Vector Cutout in the Catalog Hub.')}</p>
+                            <Key
+                                variant="go"
+                                size="sm"
+                                icon={<Sparkles size={14} />}
+                                busy={generatingMask}
+                                disabled={!pass || generatingMask || saving}
+                                onClick={generateMask}
+                            >
+                                {generatingMask ? tr('Generating mask...') : tr('Generate Mask (Cloud SAM 3)')}
+                            </Key>
                         </div>
-                    ) : pass && svgText && !svgLoading ? (
+                    ) : pass && activeSvgText && !svgLoading ? (
                         <MaskVectorStage
                             baseImageUrl={pass}
-                            svgTextOrD={svgText}
-                            fallbackWidth={mask.width}
-                            fallbackHeight={mask.height}
-                            fallbackFillRule={mask.fillRule}
-                            cutoutUrl={mask.cutoutUrl}
-                            matteUrl={mask.matteUrl}
+                            svgTextOrD={activeSvgText}
+                            fallbackWidth={mask.width ?? generatedMask?.width}
+                            fallbackHeight={mask.height ?? generatedMask?.height}
+                            fallbackFillRule={mask.fillRule ?? generatedMask?.fillRule}
+                            cutoutUrl={mask.cutoutUrl ?? generatedMask?.cutoutUrl}
+                            matteUrl={mask.matteUrl ?? generatedMask?.matteUrl}
                             isMirror={isMirror}
                             hasPreviousOutline={mask.hasPrevOutline}
                             saving={saving}
@@ -413,7 +644,7 @@ export function ImageCanvasView() {
                         serviceOnline={service === 'online'}
                         onPassComplete={onPassComplete}
                         onError={setError}
-                        onOffline={() => setService('offline')} />
+                        onOffline={() => { setServiceHealth(null); setService('offline'); }} />
                 ) : !error ? (
                     <div className="flex flex-1 items-center justify-center"><LoadingIndicator /></div>
                 ) : null}
