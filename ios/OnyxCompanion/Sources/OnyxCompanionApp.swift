@@ -7,6 +7,23 @@ struct OnyxCompanionApp: App {
     var body: some Scene {
         WindowGroup {
             OnyxMainView(modelStore: modelStore)
+                .onOpenURL { url in
+                    handleOpenURL(url)
+                }
+        }
+    }
+
+    private func handleOpenURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "onyxcompanion",
+              url.host?.lowercased() == "item",
+              url.pathComponents.count == 2,
+              url.pathComponents[0] == "/" else {
+            return
+        }
+        let id = url.pathComponents[1]
+        guard !id.isEmpty else { return }
+        Task { @MainActor in
+            OnyxRouter.shared.open(.item(id: id))
         }
     }
 }
@@ -34,29 +51,18 @@ struct OnyxMainView: View {
     @ViewBuilder
     private var statusLine: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(statusIndicatorColor(for: modelStore.state))
-                    .frame(width: 8, height: 8)
-
-                Text(embeddingStatusText)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
+            statusSegment(color: statusIndicatorColor(for: modelStore.state), text: embeddingStatusText)
 
             Divider()
                 .frame(height: 12)
 
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(statusIndicatorColor(for: modelStore.chatState))
-                    .frame(width: 8, height: 8)
+            statusSegment(color: statusIndicatorColor(for: modelStore.chatState), text: chatStatusText)
 
-                Text(chatStatusText)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
+            if WidgetSnapshot.folder == nil {
+                Divider()
+                    .frame(height: 12)
+
+                statusSegment(color: .red, text: "Widget: no App Group")
             }
 
             Spacer()
@@ -67,6 +73,19 @@ struct OnyxMainView: View {
         // (fullscreen), only the text/dots need to clear the home indicator's swipe strip
         .padding(.bottom, 6 + 20)
         .background(Color(UIColor.systemBackground).opacity(0.95))
+    }
+
+    private func statusSegment(color: Color, text: String) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+
+            Text(text)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+        }
     }
 
     private func statusIndicatorColor(for state: ModelStore.State) -> Color {

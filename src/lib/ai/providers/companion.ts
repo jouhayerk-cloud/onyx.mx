@@ -166,7 +166,7 @@ export const companionProvider: AiProviderImpl = {
         return ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it'];
     },
 
-    async chat(_cfg: ProviderConfig, req: ChatRequest): Promise<ChatResult> {
+    async chat(cfg: ProviderConfig, req: ChatRequest): Promise<ChatResult> {
         if (!isCompanionAvailable()) {
             throw new AiProviderError(
                 tr('Onyx iOS Companion native bridge not found. Open Onyx inside the iOS Companion shell to use on-device models.'),
@@ -216,6 +216,7 @@ export const companionProvider: AiProviderImpl = {
             // Start streaming from native LiteRT-LM
             postToNative('chat_stream', {
                 streamId,
+                model: cfg.model,
                 system: req.system,
                 turns: req.turns,
                 tools: req.tools,

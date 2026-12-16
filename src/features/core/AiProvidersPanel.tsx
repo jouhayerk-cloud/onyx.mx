@@ -120,7 +120,7 @@ export const AiProvidersPanel: React.FC = () => {
         anthropic: ['claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
         openai: ['gpt-4o', 'gpt-4o-mini', 'o3-mini'],
         compat: [],
-        companion: ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it'],
+        companion: ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it', 'apple-on-device'],
         colibri: [...COLIBRI_MODELS],
     });
 
