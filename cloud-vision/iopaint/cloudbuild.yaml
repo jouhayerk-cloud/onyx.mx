@@ -1,0 +1,9 @@
+timeout: "2400s"
+options:
+  machineType: "E2_HIGHCPU_8"
+  diskSizeGb: 100
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    args: ["build", "-f", "iopaint/Dockerfile", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"

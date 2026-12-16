@@ -27,7 +27,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
 import { createPortal } from 'react-dom';
 import {
-    Bot, Check, ChevronLeft, Copy, Crop, Eraser, FileSpreadsheet, FileText, Play, RefreshCw,
+    Bot, Check, ChevronLeft, Cloud, Copy, Crop, Eraser, FileSpreadsheet, FileText, Play, RefreshCw,
     RotateCcw, Save, Search, SlidersHorizontal, Square, Upload, Wand2, X, XCircle,
 } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
@@ -75,6 +75,16 @@ import {
     Dialog,
 } from '../../components/ui';
 import { trackDocumentJob } from '../print/jobTracking';
+import {
+    CLOUD_ROUTING_EVENT,
+    getCachedSegHealth,
+    getCloudRouting,
+    SEG_LOCAL_EVENT,
+    segServiceHealth,
+    type CloudRoutingMode,
+    type SegHealth,
+} from '../../lib/ai/providers/segService';
+import { CloudBatchPanel } from './CloudBatchPanel';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -656,6 +666,29 @@ function CatalogHub({ items, onClose }: { items: readonly any[]; onClose: () => 
     const [pdfUrl, setPdfUrl] = useState<string | null>(null);
     const [makingXlsx, setMakingXlsx] = useState(false);
     const [makingPdf, setMakingPdf] = useState(false);
+
+    const [cloudBatchMode, setCloudBatchMode] = useState(false);
+    const [segHealth, setSegHealth] = useState<SegHealth | null>(getCachedSegHealth);
+    const [cloudRouting, setCloudRoutingState] = useState<CloudRoutingMode>(getCloudRouting);
+
+    useEffect(() => {
+        let alive = true;
+        const probe = (force = false) => {
+            setCloudRoutingState(getCloudRouting());
+            void segServiceHealth(force).then((h) => {
+                if (alive) setSegHealth(h);
+            });
+        };
+        probe(false);
+        const onCfg = () => probe(true);
+        window.addEventListener(SEG_LOCAL_EVENT, onCfg);
+        window.addEventListener(CLOUD_ROUTING_EVENT, onCfg);
+        return () => {
+            alive = false;
+            window.removeEventListener(SEG_LOCAL_EVENT, onCfg);
+            window.removeEventListener(CLOUD_ROUTING_EVENT, onCfg);
+        };
+    }, []);
 
     // Tablet and phone stack: the details open over the list. Phone also moves the run options into a sheet.
     const narrow = useNarrow();
@@ -1246,9 +1279,27 @@ function CatalogHub({ items, onClose }: { items: readonly any[]; onClose: () => 
         </Drawer>
     );
 
+    const segBadge = useMemo(() => {
+        if (segHealth?.ok) {
+            const label = segHealth.isCloud ? tr('Cloud L4') : tr('Local');
+            const detail = [
+                segHealth.samBackend || (segHealth.isCloud ? 'sam3' : 'sam2'),
+                segHealth.gpuName,
+                segHealth.latencyMs !== undefined ? `${segHealth.latencyMs} ms` : undefined,
+                `${tr('Routing')}: ${cloudRouting}`,
+            ].filter(Boolean).join(' · ');
+            return { state: (segHealth.isCloud ? 'saved' : 'done') as ItemState, label, title: detail };
+        }
+        return {
+            state: 'queued' as ItemState,
+            label: tr('Browser'),
+            title: `${tr('Browser segmentation fallback')} · ${tr('Routing')}: ${cloudRouting}`,
+        };
+    }, [segHealth, cloudRouting]);
+
     // The process chips: a row in the top bar, a sheet on a phone.
     const optionControls = (
-        <ProcessChips value={processes} onChange={setProcesses} disabled={run.isRunning} />
+        <ProcessChips value={processes} onChange={setProcesses} disabled={run.isRunning || cloudBatchMode} />
     );
 
     const filterTabs = [
@@ -1316,15 +1367,28 @@ function CatalogHub({ items, onClose }: { items: readonly any[]; onClose: () => 
                             </div>
                         </div>
                         <div className="hub-bar__end">
+                            <span className="ui-pill" data-state={segBadge.state} title={segBadge.title}>
+                                {segBadge.label}
+                            </span>
+                            <Key
+                                size="sm"
+                                variant={cloudBatchMode ? 'default' : 'quiet'}
+                                pressed={cloudBatchMode}
+                                icon={<Cloud size={13} />}
+                                title={tr('Submit 50% off Gemini Batch jobs to onyx-batch-cpu')}
+                                onClick={() => setCloudBatchMode(v => !v)}
+                            >
+                                {tr('Cloud Batch · 50% off')}
+                            </Key>
                             <Key variant="stop" className="hub-stop" iconOnly={phone} label={tr('Stop')} icon={<Square size={12} />} disabled={!run.isRunning} onClick={run.stop}>{tr('Stop')}</Key>
-                            <Key variant="go" icon={<Play size={13} />} busy={run.isRunning && runTargets.length === 0} disabled={runTargets.length === 0}
+                            <Key variant="go" icon={<Play size={13} />} busy={run.isRunning && runTargets.length === 0} disabled={cloudBatchMode || runTargets.length === 0}
                                 title={tickedIds.length
                                     ? tr('Run every ticked process on the ticked items, replacing what they have')
                                     : tr('Run the ticked processes that are still missing; tick rows to run them again')}
                                 onClick={handleRun}>
                                 {trf('Run {n}', { n: runTargets.length })}
                             </Key>
-                            {phone && (
+                            {phone && !cloudBatchMode && (
                                 <Key iconOnly variant="quiet" icon={<SlidersHorizontal size={16} />} label={tr('Options')}
                                     aria-haspopup="dialog" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(true)} />
                             )}
@@ -1332,9 +1396,20 @@ function CatalogHub({ items, onClose }: { items: readonly any[]; onClose: () => 
                         </div>
                     </div>
                     {/* Row 2: what to run, grouped. On a phone these live in the Options sheet. */}
-                    {!phone && <div className="hub-opts">{optionControls}</div>}
+                    {!phone && !cloudBatchMode && <div className="hub-opts">{optionControls}</div>}
                 </header>
 
+                {cloudBatchMode ? (
+                    <CloudBatchPanel
+                        items={all}
+                        tickedIds={tickedIds}
+                        user={user}
+                        onItemSaved={(id, saved) => run.reset(id, saved)}
+                        onSavedBatch={() => setInventoryVersion(Date.now())}
+                        onBackToLive={() => setCloudBatchMode(false)}
+                    />
+                ) : (
+                    <>
                 {/* ── Filters, search and the batch tools ── */}
                 <FilterTabs<FilterId>
                     label={tr('Filter items')}
@@ -1466,6 +1541,8 @@ function CatalogHub({ items, onClose }: { items: readonly any[]; onClose: () => 
                             </Key>}
                     </>}
                 />
+                    </>
+                )}
 
                 {confirmDialog}
 

@@ -1,0 +1,26 @@
+# Cloud Run L4 GPU Job image for Hunyuan3D-2 batch GLB generation
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app:/opt/Hunyuan3D-2 \
+    HF_HOME=/models/hf \
+    TORCH_HOME=/models/torch \
+    DRY_RUN=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git libgl1 libglib2.0-0 libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    diffusers transformers accelerate safetensors einops omegaconf \
+    trimesh pymeshlab xatlas pygltflib rembg httpx pillow "numpy>=1.26.4,<2"
+
+RUN git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2.git /opt/Hunyuan3D-2 \
+    && pip install --no-cache-dir -e /opt/Hunyuan3D-2 --no-deps
+
+WORKDIR /app
+COPY jobs/hunyuan3d_batch.py /app/jobs/hunyuan3d_batch.py
+
+ENTRYPOINT ["python", "/app/jobs/hunyuan3d_batch.py"]

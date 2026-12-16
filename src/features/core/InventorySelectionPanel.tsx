@@ -412,7 +412,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                                 type="button"
                                 onClick={handleOpenImageCanvas}
                                 className="utb-batch-tile"
-                                title={tr('Image Canvas')}
+                                title={tr('Image Canvas · Cloud L4 IOPaint & SAM 3')}
                                 aria-label={tr('Image Canvas')}
                             >
                                 <Pipette size={16} strokeWidth={2} aria-hidden="true" />

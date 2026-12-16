@@ -19,6 +19,7 @@ import {
 } from '../../lib/ai/providerKeys';
 import { getRoute, setRoute } from '../../lib/ai/routing';
 import { getSegLocal, setSegLocal, segServiceHealth, SEG_LOCAL_EVENT, type SegLocalSwitch } from '../../lib/ai/providers/segService';
+import { CloudVisionSettingsCard } from './CloudVisionSettingsCard';
 import type { ProviderConfig } from '../../lib/ai/providers/types';
 import {
     MESH_NODES,
@@ -464,6 +465,7 @@ export const ColibriSettingsCard: React.FC = () => {
                 </details>
                 )}
             </div>
+            <CloudVisionSettingsCard />
         </section>
     );
 };
