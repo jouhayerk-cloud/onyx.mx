@@ -83,11 +83,8 @@ function publicArtifact(item: Record<string, unknown>) {
     cutouts: cutoutImages(item),
     icon: isHttp(item.axo_icon_url) ? cleanImageUrl(item.axo_icon_url) : null,
     cutoutUrl: isHttp(item.generated_png_url) ? cleanImageUrl(item.generated_png_url) : (images[0] || null),
-    cleanPhotoUrl: (() => {
-      const rawUrls = String(item.media_urls || '').split(/[,;]/).map(u => u.trim()).filter(Boolean)
-      const first = rawUrls.find(u => !isVideo(u))
-      return first ? cleanImageUrl(first) : null
-    })(),
+    // Processed only: this used to serve the first raw upload from media_urls.
+    cleanPhotoUrl: images[0] || null,
     svgUrl: isHttp(item.generated_svg_url) ? cleanImageUrl(item.generated_svg_url) : null,
     hexMap: (() => {
       let raw = item.processed_media_urls
@@ -178,6 +175,32 @@ serve(async (req) => {
         contents_summary: tree.has(String(c.id)) ? c.contents_summary : (String(c.contents_summary || '').match(/\[(IDX|BW):[^\]]*\]/g) || []).join(' '),
       })),
       items: [...(full.data || []), ...(stubs.data || []), ...(prodFull.data || []), ...(prodStubs.data || [])],
+    })
+  }
+
+  // ── Latest mode (?latest=<N>&format=json): newest tagged items for the public Home Screen widget ──
+  // Ramses approved a public recent-items feed (15 Dec 2026). Only items with a processed
+  // image; no LD code, hex map, body, ids or raw photos. USD retail and the AQ code are public by the
+  // same decision as tags: the widget prints the tag line TAGID-<retail><aq>, as the tag page does.
+  if (url.searchParams.has('latest')) {
+    const n = Math.min(100, Math.max(1, parseInt(url.searchParams.get('latest') || '12', 10) || 12))
+    const { data: rows, error } = await supabase
+      .from('inventory').select(PUBLIC_FIELDS)
+      .not('book_barcode', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(n * 4)
+    if (error || !rows) { console.error('[artifact] latest lookup failed:', error?.message); return json({ found: false }, 500) }
+    const items = rows
+      .map(r => publicArtifact(r as unknown as Record<string, unknown>))
+      .filter(a => a.tag && a.images.length > 0)
+      .slice(0, n)
+      .map(a => ({
+        tag: a.tag, vendor: a.vendor, name: a.name, stone: a.stone, type: a.type,
+        colors: a.colors, specs: a.specs, retailUsd: a.retailUsd, aq: a.codes.aq,
+        image: a.images[0], url: `${APP_URL}?tagid=${encodeURIComponent(a.tag)}`,
+      }))
+    return new Response(JSON.stringify({ found: items.length > 0, items }), {
+      headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900, s-maxage=900' }
     })
   }
 
