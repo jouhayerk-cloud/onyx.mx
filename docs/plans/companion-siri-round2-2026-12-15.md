@@ -94,6 +94,7 @@ Phase 0 (1 d) → Phase 1 (3–4 d) → Phase 2 (3 d) → Phase 3 (3 d, gated) �
   - `17c6bb74`: public latest artifact feed (`supabase/functions/artifact/index.ts`) and Round 2 plan (`docs/plans/companion-siri-round2-2026-12-15.md`). PR #3 remains DRAFT targeting `review/juan117-ready`.
 - **Local xtool IPA** (`ios/OnyxCompanion/xtool/OnyxCompanion.ipa`, 65.6 MB, built 2026-12-15 20:17 CST with Swift 6.4.4 / iPhoneOS 27.1 SDK): compiles `FoundationModels`, lacks `OnyxWidget.appex` and `Metadata.appintents`.
 - **GitHub Actions CI IPAs** (runs `49707329364` on `main` and `49701660848` on `feat/companion-siri-widget`, 18.4 MB unsigned IPAs): built on `macos-15` with **Xcode 16.4 (`16F6`, `iPhoneOS18.5.sdk`)**. Includes `OnyxWidget.appex` and `Metadata.appintents`, **but compiled out `FoundationModels` (`apple-on-device`) and archived only 1 locale (`en`)** in `appintentsnltrainingprocessor`.
+- **CI runner SDK state (`xcode-27` image `20261123.0387.2`)**: currently ships up to **Xcode 27.2 (`27B52`, `iPhoneOS27.2.sdk`)**, which compiles `FoundationModels`, `OnyxWidget`, EN/ES String Catalogs, and Phase 1–2 APIs; `siri-tools` (`@AppIntent(.tool)`, iOS 27.3 SDK) auto-activates in CI once Xcode 27.3 rolls out on `xcode-27`.
 
 ### iOS 27.3 Siri AI Updates & App Integrations Research
 - **Siri AI Developer Preview (iOS 27.3 + Xcode 27.3)**:
