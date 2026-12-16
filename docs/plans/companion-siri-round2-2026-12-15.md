@@ -82,3 +82,51 @@ Intents run with no web view. They answer from snapshots on disk: `siri-items.js
 
 ## Order and size
 Phase 0 (1 d) → Phase 1 (3–4 d) → Phase 2 (3 d) → Phase 3 (3 d, gated) → Phase 4 (2 d).
+
+
+---
+
+## Addendum: Audit, iOS 27.3 Siri AI Research & Updated Execution Plan (15 Dec 2026)
+
+### Baseline & Build Audit (as of 15 Dec 2026)
+- **Round 1 merged on `origin/main`**:
+  - `d0cb4b7d`: `OnyxWidget` (`group.com.onyx.companion`, 12 latest cards, 300px JPEG cache, `onyxcompanion://item/<id>`), Siri Round 1 (`ItemEntity`, `OnyxSiriBridge`, `OnyxShortcuts`, `OpenItemIntent`, `OpenViewIntent`, `OpenCrateIntent`, `OnyxRouter`, `src/lib/companionSiri.ts`), `OnyxAppleModel.swift` (`apple-on-device` via `FoundationModels`), LiteRT-LM `0.18.0` chat bridge, and xtool WSL build config (`Package.swift`, `xtool.yml`, `docs/ios/XTOOL.md`).
+  - `17c6bb74`: public latest artifact feed (`supabase/functions/artifact/index.ts`) and Round 2 plan (`docs/plans/companion-siri-round2-2026-12-15.md`). PR #3 remains DRAFT targeting `review/juan117-ready`.
+- **Local xtool IPA** (`ios/OnyxCompanion/xtool/OnyxCompanion.ipa`, 65.6 MB, built 2026-12-15 20:17 CST with Swift 6.4.4 / iPhoneOS 27.1 SDK): compiles `FoundationModels`, lacks `OnyxWidget.appex` and `Metadata.appintents`.
+- **GitHub Actions CI IPAs** (runs `49707329364` on `main` and `49701660848` on `feat/companion-siri-widget`, 18.4 MB unsigned IPAs): built on `macos-15` with **Xcode 16.4 (`16F6`, `iPhoneOS18.5.sdk`)**. Includes `OnyxWidget.appex` and `Metadata.appintents`, **but compiled out `FoundationModels` (`apple-on-device`) and archived only 1 locale (`en`)** in `appintentsnltrainingprocessor`.
+
+### iOS 27.3 Siri AI Updates & App Integrations Research
+- **Siri AI Developer Preview (iOS 27.3 + Xcode 27.3)**:
+  - `@AppIntent(.tool)` (`ToolIntent`): exposes arbitrary custom app actions beyond predefined system schemas so Siri AI dynamically discovers, reasons about, and invokes them from natural language.
+  - `@AppEntity(.generable)` (`GenerableEntity`, e.g. on `TransientAppEntity`): lets Siri synthesize structured inputs (such as `InventoryFilter`) on-the-fly from conversational speech.
+  - `CardSnippet` & `SnippetRepresentableEntity`: renders branded custom visual cards inside Siri's conversational UI.
+  - `Skills.skillsbundle` (`SKILL.md` with frontmatter + body rules): orchestrates multi-step agentic workflows chaining multiple `@AppIntent(.tool)` actions.
+- **Spotlight semantic indexing & Onscreen awareness**:
+  - Custom entities indexed into Spotlight's semantic index; SwiftUI `.appEntityIdentifier(_:)` modifier and `NSUserActivity.appEntityIdentifier` link visible UI to `AppEntity` for conversational references ("this item").
+- **Privacy & security guardrails**:
+  - `IntentVisibility`: `@Property(..., visibility: .internal)` hides confidential fields from Siri and Shortcuts (cannot be combined with Spotlight indexing keys).
+  - `authenticationPolicy`: `.alwaysAllowed`, `.requiresAuthentication`, `.requiresLocalDeviceAuthentication`.
+- **Xcode 27.3 tooling**:
+  - **Siri Integration Advisor** (real-time Xcode optimization hints) and **Siri Evaluations Framework** (scripted accuracy/regression testing).
+- **Languages & rollout**:
+  - Spanish (`es-MX` / Mexico, Spain, LatAm) is supported in Siri AI.
+  - Custom developer tool intents and generable entities remain limited to local Xcode dev builds and internal TestFlight during Developer Preview; App Store submissions open in **spring 2027**.
+
+### Gaps & Code Mismatches Found Against Round 1
+1. **`ios-companion.yml` pinned to `macos-15` (Xcode 16.4)**: blocks `FoundationModels` and all iOS 26/27 Round 2 APIs; must switch to `runs-on: xcode-27` with a 2-flavor matrix (`standard` vs `siri-tools` passing `SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SIRI_TOOLS`).
+2. **`OnyxSiriBridge.swift` already uses `indexAppEntities` / `deleteAppEntities`**: it calls `CSSearchableIndex.default().indexAppEntities` (not manual `CSSearchableItem`); Phase 1 delta is moving to named `CSSearchableIndex(name: "OnyxItems")`, adding `@Property(indexingKey:)` + barcode key, and `ShowInAppSearchResultsIntent`.
+3. **Inline Spanish phrases in `OnyxShortcuts.swift` archived only 1 locale (`en`)**: requires `CFBundleLocalizations` (`en`, `es`) + `AppShortcuts.xcstrings` + `Localizable.xcstrings`.
+4. **Prefixing `ItemEntity.id` (`inventory:<id>` / `production:<id>`)**: requires updating `installNavigateHandler`, `WidgetCard.id` matching, and `WidgetSnapshot.imageFile(for:)` (`:` sanitization).
+5. **Phase 1 payload gaps**: must add `syncedAt` (for `"as of <last sync>"`) and `book` (needed by Phase 3 `InventoryFilter`; replaces hardcoded `'326'` fallback).
+6. **App Group nil fallback**: add Application Support fallback for `cards.json` + thumbnails in case Sideloadly free Apple ID strips `group.com.onyx.companion`.
+7. **Crate join audit**: verify `crateId` vs `logistics.inventory_ids` before Phase 2 (`CratesInventoryView.tsx` currently reads `crate.inventory_ids`).
+8. **Missing `'search'` route**: add `'search'` route to `OnyxRouter` + `window.onyxNavigate` wiring `inventorySearchTermAtom` and `isInventorySearchOpenAtom`.
+9. **Logout wipe**: must clear disk snapshots (`siri-items.json`, `cards.json`, `crates.json`, `finance.json`) and Spotlight index in addition to donations and session role.
+
+### Updated Phased Execution Plan
+- **Pre-Phase (0.5 d)**: Clean worktree (`feat/companion-siri-round2` from `origin/main`), upgrade `ios-companion.yml` to `xcode-27` dual-flavor matrix, wire EN/ES `.xcstrings` + `CFBundleLocalizations`.
+- **Phase 0 (1 d)**: Sideload `siri-tools` IPA on iPhone 15 Pro (iOS 27.3) to gate `@AppIntent(.tool)` on free Apple ID + `es-MX`, App Group survival (`AppGroup: OK` vs `Widget: no App Group`), and `.userActivity` / `.appEntityIdentifier` over `WKWebView`.
+- **Phase 1 (3–4 d)**: Background intents (`LookupItemIntent`, `ItemStatusIntent`, `CountByStatusIntent`, `LatestItemsIntent` with App Support fallback), `CSSearchableIndex(name: "OnyxItems")`, `@Property(indexingKey:)`, `.system.open` + `.system.searchInApp`, `ShowInAppSearchResultsIntent`, `syncedAt` + `book` payload, EN/ES dialogs, logout wipe.
+- **Phase 2 (2–3 d)**: Audit `crateId` vs `logistics.inventory_ids`, add `crates` op (strictly allowlisted, zero money/tracking/customs/addresses/names), `CrateEntity` + `CrateContentsIntent`, `current` op (if Phase 0 #3 passed), `IntentDonationManager.donate` + logout wipe, `Transferable` on `ItemEntity` (no cost).
+- **Phase 3 (3 d, gated on Phase 0 #1)**: `@AppIntent(.tool)` behind `SIRI_TOOLS` on non-primary-schema intents, `@AppEntity(.generable) InventoryFilter`, `Skills.skillsbundle/onyx-inventory-lookup/SKILL.md`, `CardSnippet` for `ItemEntity`, `AppIntentsTesting` UI tests.
+- **Phase 4 (2 d, last)**: `session` op (`FINANCE_ROLES` gate), `finance` op (per-vendor-code owed/paid totals only, zero per-item costs), `authenticationPolicy = .requiresLocalDeviceAuthentication`, non-indexed, non-`.tool`, read-only UX gate.

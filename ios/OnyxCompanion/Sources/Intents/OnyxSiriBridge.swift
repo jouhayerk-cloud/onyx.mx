@@ -18,8 +18,18 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any],
-              let op = body["op"] as? String,
-              op == "index",
+              let op = body["op"] as? String
+        else { return }
+
+        if op == "current" {
+            let raw = (body["itemId"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            Task { @MainActor in
+                OnyxScreenContext.shared.activeItemId = raw.isEmpty ? nil : raw
+            }
+            return
+        }
+
+        guard op == "index",
               let rawItems = body["items"] as? [Any],
               JSONSerialization.isValidJSONObject(rawItems),
               let data = try? JSONSerialization.data(withJSONObject: rawItems),

@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 @main
@@ -30,6 +31,7 @@ struct OnyxCompanionApp: App {
 
 struct OnyxMainView: View {
     @ObservedObject var modelStore: ModelStore
+    @ObservedObject private var screenContext = OnyxScreenContext.shared
 
     var body: some View {
         // True edge-to-edge: the webview ignores every safe area (including the home indicator
@@ -42,6 +44,15 @@ struct OnyxMainView: View {
 
             statusLine
                 .ignoresSafeArea(edges: .bottom)
+        }
+        .userActivity("com.onyx.companion.view-item", element: screenContext.activeItemId) { itemId, activity in
+            activity.title = "Viewing Onyx Item"
+            activity.isEligibleForSearch = true
+            #if compiler(>=6.0)
+            if #available(iOS 18.0, *) {
+                activity.appEntityIdentifier = EntityIdentifier(for: ItemEntity.self, identifier: itemId)
+            }
+            #endif
         }
         .onAppear {
             modelStore.refresh()
@@ -58,10 +69,12 @@ struct OnyxMainView: View {
 
             statusSegment(color: statusIndicatorColor(for: modelStore.chatState), text: chatStatusText)
 
-            if WidgetSnapshot.folder == nil {
-                Divider()
-                    .frame(height: 12)
+            Divider()
+                .frame(height: 12)
 
+            if WidgetSnapshot.folder != nil {
+                statusSegment(color: .green, text: "AppGroup: OK")
+            } else {
                 statusSegment(color: .red, text: "Widget: no App Group")
             }
 
