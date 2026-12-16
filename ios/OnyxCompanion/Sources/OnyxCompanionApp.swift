@@ -49,7 +49,7 @@ struct OnyxMainView: View {
             activity.title = "Viewing Onyx Item"
             activity.isEligibleForSearch = true
             #if compiler(>=6.0)
-            if #available(iOS 18.0, *) {
+            if #available(iOS 18.2, *) {
                 activity.appEntityIdentifier = EntityIdentifier(for: ItemEntity.self, identifier: itemId)
             }
             #endif
