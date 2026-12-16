@@ -121,3 +121,24 @@ export function installNavigateHandler(): void {
     const pending = (window as any).__onyxPendingRoute;
     if (pending) navigate(pending);
 }
+
+/** Keeps the iOS companion's active item context in sync with SelectedItemRowAtom. No-op outside the companion app. */
+export function installCurrentItemSync(): () => void {
+    if (typeof window === 'undefined') return () => {};
+    const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
+    if (!handler) return () => {};
+
+    const store = getDefaultStore();
+    let lastItemId: string | null | undefined;
+
+    const push = () => {
+        const row = store.get(SelectedItemRowAtom);
+        const itemId = row != null && row !== '' ? String(row) : null;
+        if (itemId === lastItemId) return;
+        lastItemId = itemId;
+        handler.postMessage({ op: 'current', itemId });
+    };
+
+    push();
+    return store.sub(SelectedItemRowAtom, push);
+}

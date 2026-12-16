@@ -5,12 +5,21 @@ on:
   push:
     paths:
       - 'ios/OnyxCompanion/**'
+      - '.github/workflows/ios-companion.yml'
 
 jobs:
   build-unsigned-ipa:
     # Runner label macos-15 must be checked against GitHub Actions documentation
     # (per docs/_inputs/ln/E5.md line 110: macos-14 is deprecated, macos-15 is Apple Silicon with Xcode 16.x)
-    runs-on: macos-15
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: standard
+            artifact_name: OnyxCompanion-unsigned-ipa
+          - flavor: siri-tools
+            artifact_name: OnyxCompanion-siri-tools-unsigned-ipa
 
     steps:
       - name: Checkout repository
@@ -18,11 +27,16 @@ jobs:
 
       - name: Select latest Xcode available
         run: |
-          # Point xcode-select to the latest stable Xcode installed on runner
-          if [ -d "/Applications/Xcode.app" ]; then
-            sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
+          ls -d /Applications/Xcode*.app || true
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$XCODE" ] && [ -d "/Applications/Xcode.app" ]; then
+            XCODE="/Applications/Xcode.app"
+          fi
+          if [ -n "$XCODE" ] && [ -d "$XCODE" ]; then
+            sudo xcode-select -switch "$XCODE/Contents/Developer"
           fi
           xcodebuild -version
+          xcodebuild -showsdks
 
       - name: Install xcodegen
         run: |
@@ -35,14 +49,20 @@ jobs:
       - name: Build and archive unsigned app
         run: |
           cd ios/OnyxCompanion
-          xcodebuild archive \
-            -scheme OnyxCompanion \
-            -configuration Release \
-            -destination "generic/platform=iOS" \
-            -archivePath build/OnyxCompanion.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+          ARGS=(
+            archive
+            -scheme OnyxCompanion
+            -configuration Release
+            -destination "generic/platform=iOS"
+            -archivePath build/OnyxCompanion.xcarchive
+            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_IDENTITY=""
+          )
+          if [ "${{ matrix.flavor }}" = "siri-tools" ]; then
+            ARGS+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SIRI_TOOLS')
+          fi
+          xcodebuild "${ARGS[@]}"
 
       - name: Package unsigned IPA
         run: |
@@ -50,6 +70,7 @@ jobs:
           mkdir -p Payload
           cp -R build/OnyxCompanion.xcarchive/Products/Applications/*.app Payload/
           zip -r OnyxCompanion.ipa Payload
+          ls -la Payload/OnyxCompanion.app/PlugIns Payload/OnyxCompanion.app/Metadata.appintents || true
           echo "=== Unsigned IPA Created ==="
           ls -lh OnyxCompanion.ipa
 
@@ -57,6 +78,6 @@ jobs:
         # Pinned to major version actions/upload-artifact@v4 per docs/_inputs/ln/E5.md (line 144)
         uses: actions/upload-artifact@v4
         with:
-          name: OnyxCompanion-unsigned-ipa
+          name: ${{ matrix.artifact_name }}
           path: ios/OnyxCompanion/OnyxCompanion.ipa
           retention-days: 14
