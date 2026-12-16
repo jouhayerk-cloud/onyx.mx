@@ -1,4 +1,4 @@
-import Foundation
+﻿import Foundation
 import WebKit
 import LiteRTLM
 
@@ -10,13 +10,13 @@ actor ChatWorker {
     private var activeModelURL: URL?
     private var initTask: Task<Engine, Error>?
     private var activeStreamTask: Task<Void, Never>?
-    private weak var webView: WKWebView?
+    @MainActor private weak var webView: WKWebView?
 
     init(modelStore: ModelStore) {
         self.modelStore = modelStore
     }
 
-    func setWebView(_ webView: WKWebView) {
+    @MainActor func setWebView(_ webView: WKWebView) {
         self.webView = webView
     }
 
@@ -36,8 +36,8 @@ actor ChatWorker {
             }
 
             // Initialize LiteRT-LM generative engine
-            let config = EngineConfig(modelPath: modelURL.path)
-            let initialEngine = Engine(config: config)
+            let config = try EngineConfig(modelPath: modelURL.path)
+            let initialEngine = Engine(engineConfig: config)
             do {
                 try await initialEngine.initialize()
                 return initialEngine
@@ -70,34 +70,60 @@ actor ChatWorker {
             isReady = modelURL != nil
         }
 
-        return [
+        let appleReason = OnyxAppleModel.unavailableReason()
+        var result: [String: Any] = [
             "ready": isReady,
             "model": modelURL?.lastPathComponent ?? "None",
             "path": modelURL?.path ?? "",
             "backend": "GPU (Metal) / CPU",
             "contextWindow": 4096,
-            "version": "0.18.0"
+            "version": "0.18.0",
+            "appleOnDevice": appleReason ?? "available",
+            "appleOnDeviceAvailable": appleReason == nil
         ]
+        if let appleReason = appleReason {
+            result["appleOnDeviceReason"] = appleReason
+        }
+        return result
     }
 
     func listModels() async -> [String] {
         let urls = await modelStore.availableChatModels()
-        return urls.map { $0.lastPathComponent }
+        var models = urls.map { $0.lastPathComponent }
+        if OnyxAppleModel.isAvailable {
+            models.append(OnyxAppleModel.modelId)
+        }
+        return models
     }
 
     func generate(
+        model: String? = nil,
         system: String?,
         turns: [[String: Any]],
         tools: [[String: Any]]?,
         temperature: Double?,
         maxTokens: Int?
     ) async throws -> [String: Any] {
+        if model == OnyxAppleModel.modelId {
+            if let reason = OnyxAppleModel.unavailableReason() {
+                throw BridgeError.modelMissing("Apple on-device model unavailable: \(reason)")
+            }
+            let (appleSystem, applePrompt) = buildAppleInput(system: system, turns: turns, tools: tools)
+            let rawText = try await OnyxAppleModel.respond(system: appleSystem, prompt: applePrompt)
+            let (cleanText, toolCalls) = parseToolCalls(rawText)
+            return [
+                "text": cleanText,
+                "toolCalls": toolCalls,
+                "model": OnyxAppleModel.modelId
+            ]
+        }
+
         let activeEngine = try await getOrInitializeEngine()
         let prompt = buildPrompt(system: system, turns: turns, tools: tools)
 
         let conversation = try await activeEngine.createConversation()
         let responseMessage = try await conversation.sendMessage(Message(prompt))
-        let rawText = responseMessage.text
+        let rawText = responseMessage.toString
 
         let (cleanText, toolCalls) = parseToolCalls(rawText)
         let modelName = activeModelURL?.lastPathComponent ?? "qwen2.5-1.5b-instruct"
@@ -111,6 +137,7 @@ actor ChatWorker {
 
     func startStream(
         streamId: String,
+        model: String? = nil,
         system: String?,
         turns: [[String: Any]],
         tools: [[String: Any]]?,
@@ -119,6 +146,48 @@ actor ChatWorker {
     ) async throws -> [String: Any] {
         // Enforce single active stream: abort preceding run if still active
         activeStreamTask?.cancel()
+
+        if model == OnyxAppleModel.modelId {
+            if let reason = OnyxAppleModel.unavailableReason() {
+                throw BridgeError.modelMissing("Apple on-device model unavailable: \(reason)")
+            }
+            let (appleSystem, applePrompt) = buildAppleInput(system: system, turns: turns, tools: tools)
+
+            activeStreamTask = Task {
+                do {
+                    let rawText = try await OnyxAppleModel.respond(system: appleSystem, prompt: applePrompt)
+                    if !Task.isCancelled {
+                        let (cleanText, toolCalls) = self.parseToolCalls(rawText)
+                        if !cleanText.isEmpty {
+                            await self.dispatchToJS(event: [
+                                "streamId": streamId,
+                                "type": "token",
+                                "text": cleanText
+                            ])
+                        }
+                        await self.dispatchToJS(event: [
+                            "streamId": streamId,
+                            "type": "done",
+                            "result": [
+                                "text": cleanText,
+                                "toolCalls": toolCalls,
+                                "model": OnyxAppleModel.modelId
+                            ]
+                        ])
+                    }
+                } catch {
+                    if !Task.isCancelled {
+                        await self.dispatchToJS(event: [
+                            "streamId": streamId,
+                            "type": "error",
+                            "error": error.localizedDescription
+                        ])
+                    }
+                }
+            }
+
+            return ["started": true, "streamId": streamId]
+        }
 
         let activeEngine = try await getOrInitializeEngine()
         let prompt = buildPrompt(system: system, turns: turns, tools: tools)
@@ -133,7 +202,7 @@ actor ChatWorker {
 
                 for try await chunk in stream {
                     if Task.isCancelled { break }
-                    let token = chunk.text
+                    let token = chunk.toString
                     accumulatedText += token
 
                     await self.dispatchToJS(event: [
@@ -174,12 +243,73 @@ actor ChatWorker {
         activeStreamTask = nil
         Task { @MainActor in
             guard let webView = self.webView else { return }
-            let js = "window.__onyxStreamDispatcher && window.__onyxStreamDispatcher({ streamId: '\(streamId)', type: 'error', error: 'Inference aborted' });"
+            // streamId comes from the page: JSON-encode it, never paste it into JS source.
+            let event: [String: Any] = ["streamId": streamId, "type": "error", "error": "Inference aborted"]
+            guard let data = try? JSONSerialization.data(withJSONObject: event),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            let js = "window.__onyxStreamDispatcher && window.__onyxStreamDispatcher(\(json));"
             webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
     // MARK: - Prompt & Tool Call Formatting
+
+    private func buildSystemInstruction(system: String?, tools: [[String: Any]]?) -> String {
+        var systemInstruction = system ?? "You are Onyx Intelligence, a sentient warehouse asset discovery assistant."
+        if let tools = tools, !tools.isEmpty {
+            systemInstruction += "\n\nYou have access to the following tools. To call a tool, respond with a tool call formatted as:\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"arg1\": \"value\"}}\n</tool_call>\n\nAvailable tools:\n"
+            if let toolsData = try? JSONSerialization.data(withJSONObject: tools, options: [.prettyPrinted]),
+               let toolsStr = String(data: toolsData, encoding: .utf8) {
+                systemInstruction += toolsStr
+            }
+        }
+        return systemInstruction
+    }
+
+    private func formatJSON(_ value: Any, fallback: String) -> String {
+        if JSONSerialization.isValidJSONObject(value),
+           let data = try? JSONSerialization.data(withJSONObject: value),
+           let str = String(data: data, encoding: .utf8) {
+            return str
+        }
+        return fallback
+    }
+
+    /// Formats system instructions and plain-text turns for LanguageModelSession without Qwen ChatML tags.
+    private func buildAppleInput(
+        system: String?,
+        turns: [[String: Any]],
+        tools: [[String: Any]]?
+    ) -> (system: String, prompt: String) {
+        let systemInstruction = buildSystemInstruction(system: system, tools: tools)
+        if turns.count == 1, ((turns[0]["role"] as? String) ?? "user") == "user" {
+            return (systemInstruction, (turns[0]["text"] as? String) ?? "")
+        }
+
+        var parts: [String] = []
+        for turn in turns {
+            let role = (turn["role"] as? String) ?? "user"
+            let text = (turn["text"] as? String) ?? ""
+            if role == "tool" {
+                let callId = (turn["callId"] as? String) ?? ""
+                let resultStr = formatJSON(turn["result"] ?? "", fallback: String(describing: turn["result"] ?? ""))
+                parts.append("Tool (\(callId)): \(resultStr)")
+            } else if role == "assistant" {
+                var assistantText = text
+                if let toolCalls = turn["toolCalls"] as? [[String: Any]] {
+                    for tc in toolCalls {
+                        let name = (tc["name"] as? String) ?? ""
+                        let argsStr = formatJSON(tc["args"] ?? [:], fallback: "{}")
+                        assistantText += "\n<tool_call>\n{\"name\": \"\(name)\", \"arguments\": \(argsStr)}\n</tool_call>"
+                    }
+                }
+                parts.append("Assistant: \(assistantText)")
+            } else {
+                parts.append("User: \(text)")
+            }
+        }
+        return (systemInstruction, parts.joined(separator: "\n\n"))
+    }
 
     private func buildPrompt(
         system: String?,
@@ -189,15 +319,7 @@ actor ChatWorker {
         var sb = ""
 
         // System prompt with Qwen / tool-calling instructions
-        var systemInstruction = system ?? "You are Onyx Intelligence, a sentient warehouse asset discovery assistant."
-        if let tools = tools, !tools.isEmpty {
-            systemInstruction += "\n\nYou have access to the following tools. To call a tool, respond with a tool call formatted as:\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"arg1\": \"value\"}}\n</tool_call>\n\nAvailable tools:\n"
-            if let toolsData = try? JSONSerialization.data(withJSONObject: tools, options: [.prettyPrinted]),
-               let toolsStr = String(data: toolsData, encoding: .utf8) {
-                systemInstruction += toolsStr
-            }
-        }
-
+        let systemInstruction = buildSystemInstruction(system: system, tools: tools)
         sb += "<|im_start|>system\n\(systemInstruction)<|im_end|>\n"
 
         for turn in turns {
@@ -207,27 +329,14 @@ actor ChatWorker {
             if role == "tool" {
                 let callId = (turn["callId"] as? String) ?? ""
                 let result = turn["result"] ?? ""
-                let resultStr: String
-                if let data = try? JSONSerialization.data(withJSONObject: result),
-                   let str = String(data: data, encoding: .utf8) {
-                    resultStr = str
-                } else {
-                    resultStr = String(describing: result)
-                }
+                let resultStr = formatJSON(result, fallback: String(describing: result))
                 sb += "<|im_start|>user\n<tool_response id=\"\(callId)\">\n\(resultStr)\n</tool_response><|im_end|>\n"
             } else if role == "assistant" {
                 var assistantText = text
                 if let toolCalls = turn["toolCalls"] as? [[String: Any]] {
                     for tc in toolCalls {
                         let name = (tc["name"] as? String) ?? ""
-                        let args = tc["args"] ?? [:]
-                        let argsStr: String
-                        if let d = try? JSONSerialization.data(withJSONObject: args),
-                           let s = String(data: d, encoding: .utf8) {
-                            argsStr = s
-                        } else {
-                            argsStr = "{}"
-                        }
+                        let argsStr = formatJSON(tc["args"] ?? [:], fallback: "{}")
                         assistantText += "\n<tool_call>\n{\"name\": \"\(name)\", \"arguments\": \(argsStr)}\n</tool_call>"
                     }
                 }
@@ -340,12 +449,14 @@ public final class OnyxChatBridge: NSObject, WKScriptMessageHandlerWithReply {
                     result = ["models": list]
 
                 case "chat_generate":
+                    let model = dict["model"] as? String
                     let system = dict["system"] as? String
                     let turns = (dict["turns"] as? [[String: Any]]) ?? []
                     let tools = dict["tools"] as? [[String: Any]]
                     let temperature = dict["temperature"] as? Double
                     let maxTokens = dict["maxTokens"] as? Int
                     result = try await worker.generate(
+                        model: model,
                         system: system,
                         turns: turns,
                         tools: tools,
@@ -357,6 +468,7 @@ public final class OnyxChatBridge: NSObject, WKScriptMessageHandlerWithReply {
                     guard let streamId = dict["streamId"] as? String else {
                         throw BridgeError.invalidPayload("Expected 'streamId' string for 'chat_stream'")
                     }
+                    let model = dict["model"] as? String
                     let system = dict["system"] as? String
                     let turns = (dict["turns"] as? [[String: Any]]) ?? []
                     let tools = dict["tools"] as? [[String: Any]]
@@ -364,6 +476,7 @@ public final class OnyxChatBridge: NSObject, WKScriptMessageHandlerWithReply {
                     let maxTokens = dict["maxTokens"] as? Int
                     result = try await worker.startStream(
                         streamId: streamId,
+                        model: model,
                         system: system,
                         turns: turns,
                         tools: tools,

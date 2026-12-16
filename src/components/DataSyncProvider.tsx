@@ -18,6 +18,8 @@ import { supabase } from '../lib/supabase';
 import { deltaPull, LAST_SYNC_KEY } from '../lib/syncEngine';
 import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
+import { pushLatestToWidget } from '../lib/companionWidget';
+import { installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
 
 /** Every finance row, paged. null when the first page fails, so a bad fetch never blanks the list. */
 const fetchAllFinance = async (): Promise<any[] | null> => {
@@ -106,6 +108,8 @@ export const DataSyncProvider: React.FC = () => {
 
             setInventory(wipItems);
             setStoreInventory(storeItems);
+            pushLatestToWidget(allRecords);
+            pushSiriIndex(allRecords);
         };
 
         subscriptions.push(
@@ -250,6 +254,10 @@ export const DataSyncProvider: React.FC = () => {
         return () => {
             colibriRealtimeBridge.destroy();
         };
+    }, []);
+
+    useEffect(() => {
+        installNavigateHandler();
     }, []);
 
     // 7. Global User & Device Fleet Telemetry Heartbeat
