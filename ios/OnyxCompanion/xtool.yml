@@ -1,0 +1,5 @@
+version: 1
+bundleID: com.onyx.companion
+product: OnyxCompanion
+infoPath: Resources/Info.xtool.plist
+entitlementsPath: Resources/OnyxCompanion.xtool.entitlements

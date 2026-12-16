@@ -16,11 +16,17 @@ targets:
     sources:
       - Sources
       - Resources
+      - Shared
     info:
       path: Resources/Info.plist
+    entitlements:
+      path: Resources/OnyxCompanion.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.onyx.companion]
     dependencies:
       - package: LiteRTLM
         product: LiteRTLM
+      - target: OnyxWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.onyx.companion
@@ -31,3 +37,29 @@ targets:
         MARKETING_VERSION: "1.0.0"
         ENABLE_BITCODE: NO
         UISUPPORTED_INTERFACE_ORIENTATIONS: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  # Home Screen widget: the newest inventory items, saved by OnyxWidgetBridge in the shared App Group.
+  OnyxWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - OnyxWidget
+      - Shared
+    info:
+      path: OnyxWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Onyx Latest
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: OnyxWidget/OnyxWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.onyx.companion]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.onyx.companion.widget
+        PRODUCT_NAME: OnyxWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.9"
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "1.0.0"
