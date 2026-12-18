@@ -980,7 +980,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
         <button type="button"
             onClick={(e) => {
                 e.stopPropagation();
-                navigator.clipboard.writeText(`https://yircifkayqpuydfdqzlm.supabase.co/functions/v1/artifact?tagid=${calculated.bookBarcode}`);
+                navigator.clipboard.writeText(`https://jouhayerk-cloud.github.io/onyx.mx/?tagid=${calculated.bookBarcode}`);
                 toast.success(tr("Trace Link Copied"));
             }}
             title={tr("Copy Trace Link")}>

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { INVENTORY_SYNC_COLUMNS } from './database';
 import { normalizeInventoryData, calculateCodesAndPrices, getCleanImageUrl } from './utils';
 import { DEFAULT_EXCHANGE_RATE } from './consts';
 
@@ -200,7 +201,7 @@ export async function resolveArtifact(tagId: string, options: { exchangeRate?: n
             const match = tagId.match(/^([A-Z]{2})([0-9]{3})([0-9]+)([A-Z]+)$/i);
             if (match) {
                 const [_, vendorPrefix, wbStr, itemNumStr] = match;
-                const { data: parsedData } = await supabase.from('inventory').select('*')
+                const { data: parsedData } = await supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS)
                     .or(`workbook.eq.${wbStr},workbook.eq.V${wbStr},workbook.eq.v${wbStr}`)
                     .eq('item_number', parseInt(itemNumStr, 10))
                     .not('status', 'ilike', 'Available%');

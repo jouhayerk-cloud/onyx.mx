@@ -132,7 +132,7 @@ import { OnyxLogo, OnyxMiniLogo } from '../../components/OnyxLogo';
 import toast from '../onyxIsland/notify/toast';
 import userIcons from '../../components/userIcons';
 import { supabase } from '../../lib/supabase';
-import { syncSelect, SYNC_PAGE_SIZE } from '../../lib/database';
+import { syncSelect, SYNC_PAGE_SIZE, INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 
 import {
     ArrowUpDown, ArrowUp, ArrowDown, Share2, Copy, ExternalLink, Layout, ShoppingBag,
@@ -2456,7 +2456,7 @@ export function MainHeader() {
                     
                     try {
                         const [invBatch, prodBatch] = await Promise.all([
-                            supabase.from('inventory').select('*').or(`item_id.in.(${quotedList}),book_barcode.in.(${quotedList}),tag_id.in.(${quotedList})`),
+                            supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS).or(`item_id.in.(${quotedList}),book_barcode.in.(${quotedList}),tag_id.in.(${quotedList})`),
                             supabase.from('production').select('*').in('tag_id', chunk)
                         ]);
 

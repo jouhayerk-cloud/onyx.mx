@@ -22,6 +22,7 @@ import {
     formatWeightImperialOnly
 } from '../../lib/utils';
 import { vendors, DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
+import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 import {
     X,
     Package,
@@ -308,7 +309,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                     }
                     clauses.push(`item_id.in.(${missingIds.join(',')})`);
                     clauses.push(`book_barcode.in.(${missingIds.join(',')})`);
-                    const { data } = await supabase.from('inventory').select('*').or(clauses.join(','));
+                    const { data } = await supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS).or(clauses.join(','));
                     if (data) {
                         setFetchedItems(prev => {
                             const known = new Set(prev.map(p => String(p.row)));

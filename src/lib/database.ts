@@ -24,9 +24,16 @@ const INVENTORY_SYNC_COLUMN_LIST = [
     'short_description', 'spatial_boxes_2d', 'spatial_boxes_3d', 'spatial_masks', 'status', 'timestamp',
     'translation_status', 'updated_at', 'vendor_id', 'vendor_notes', 'weight_kg', 'width_cm', 'workbook',
 ] as const satisfies readonly (keyof Database['public']['Tables']['inventory']['Row'])[];
-export const INVENTORY_SYNC_COLUMNS = INVENTORY_SYNC_COLUMN_LIST.join(',');
+// Typed as the literal joined string so supabase-js infers the row type (a plain string gives GenericStringError).
+type JoinColumns<T, Acc extends string = ''> = T extends readonly [infer H extends string, ...infer R]
+    ? JoinColumns<R, Acc extends '' ? H : `${Acc},${H}`> : Acc;
+export const INVENTORY_SYNC_COLUMNS = INVENTORY_SYNC_COLUMN_LIST.join(',') as JoinColumns<typeof INVENTORY_SYNC_COLUMN_LIST>;
 /** Columns to pull for a synced table. */
 export const syncSelect = (table: string) => (table === 'inventory' ? INVENTORY_SYNC_COLUMNS : '*');
+/** Shared sync checkpoint: every synced table came down at this time. */
+export const LAST_SYNC_KEY = 'onyx_last_synced_at';
+/** Per-table checkpoint, so one table failing or a reload never re-pulls the others in full. */
+export const tableSyncKey = (table: string) => `${LAST_SYNC_KEY}_${table}`;
 /** Rows per sync request: small enough that one page of wide inventory rows stays well under the statement timeout. */
 export const SYNC_PAGE_SIZE = 100;
 addRxPlugin(RxDBQueryBuilderPlugin);
@@ -445,7 +452,8 @@ const createDatabase = async () => {
         const pullReplication = async () => {
             try {
                 console.log('🚀 [DB] Starting prioritized paginated sync...');
-                const fetchPaginated = async (table: SyncTable) => {
+                /** Every row (default), rows changed since a checkpoint (`since`), or live ids only (`idsOnly`, for the prune). */
+                const fetchPaginated = async (table: SyncTable, opts: { since?: string | null; idsOnly?: boolean } = {}) => {
                     let page = 0;
                     const pageSize = SYNC_PAGE_SIZE;
                     const allData: any[] = [];
@@ -455,8 +463,11 @@ const createDatabase = async () => {
                         while (true) {
                             // Keyset pages (id > last id seen): a row hidden or deleted mid-pull cannot shift a live row out of
                             // the pages, which the prune below would then remove locally.
-                            let query = supabase.from(table).select(syncSelect(table)).order('id').limit(pageSize);
+                            const columns: string = opts.idsOnly ? 'id' : syncSelect(table);
+                            let query = supabase.from(table).select(columns).order('id').limit(pageSize);
                             if (allData.length) query = query.gt('id', allData[allData.length - 1].id);
+                            // 5 min overlap, as in syncEngine.deltaPull: rows written around the checkpoint come down again.
+                            if (opts.since) query = query.gte('updated_at', new Date(Date.parse(opts.since) - 5 * 60_000).toISOString());
                             
                             // Filter out hidden items for main app sync
                             if (['inventory', 'production'].includes(table)) {
@@ -502,13 +513,18 @@ const createDatabase = async () => {
                 const getSeasonSources = (table: SyncTable): { name: SyncTable; season: Season }[] =>
                     [{ name: table, season: 'legacy' }];
 
-                const syncCollection = async (table: SyncTable, collection: RxCollection<any>) => {
+                const syncCollection = async (table: SyncTable, collection: RxCollection<any>): Promise<boolean> => {
                     const sources = getSeasonSources(table);
+                    const startedAt = new Date().toISOString();
+                    // With a local copy and a checkpoint, pull only the rows changed since then. A full pull on
+                    // every load re-downloaded every hex map each time and used up the free plan's egress (Dec 2026).
+                    const since = localStorage.getItem(tableSyncKey(table)) ?? localStorage.getItem(LAST_SYNC_KEY);
+                    const isDelta = !!since && (await collection.count().exec()) > 0;
                     const merged: any[] = [];
                     let allSourcesOk = true;
 
                     for (const source of sources) {
-                        const { data, success } = await fetchPaginated(source.name);
+                        const { data, success } = await fetchPaginated(source.name, isDelta ? { since } : {});
                         if (!success) {
                             // A missing or erroring table must not make the rows it would have
                             // returned look deleted, so remember it and skip the prune below.
@@ -530,19 +546,30 @@ const createDatabase = async () => {
                     // would wipe locally cached rows that still exist remotely.
                     if (!allSourcesOk) {
                         console.warn(`[DB] ${table}: skipping prune, not all season sources responded`);
-                        return;
+                        return false;
+                    }
+                    localStorage.setItem(tableSyncKey(table), startedAt);
+
+                    // The prune needs every live id: a full pull already has them, a delta pull fetches the ids alone.
+                    let remoteIds = new Set(merged.map(d => String(d.id)));
+                    if (isDelta) {
+                        const idPages = await Promise.all(sources.map(s => fetchPaginated(s.name, { idsOnly: true })));
+                        if (idPages.some(p => !p.success)) {
+                            console.warn(`[DB] ${table}: skipping prune, the id list did not come down`);
+                            return true;
+                        }
+                        remoteIds = new Set(idPages.flatMap(p => p.data.map((d: any) => String(d.id))));
                     }
 
                     const localDocs = await collection.find().exec();
 
                     // An empty remote against a populated cache is far more likely to be a
                     // misconfigured season than a genuine mass delete — refuse to wipe.
-                    if (merged.length === 0 && localDocs.length > 0) {
+                    if (remoteIds.size === 0 && localDocs.length > 0) {
                         console.warn(`[DB] ${table}: remote returned 0 rows, keeping ${localDocs.length} cached records`);
-                        return;
+                        return true;
                     }
 
-                    const remoteIds = new Set(merged.map(d => String(d.id)));
                     const staleDocs = localDocs.filter((doc: any) => !remoteIds.has(doc.id));
 
                     if (staleDocs.length > 0) {
@@ -552,14 +579,19 @@ const createDatabase = async () => {
                             await doc.remove();
                         }
                     }
+                    return true;
                 };
 
                 // Sync all collections sequentially
-                await syncCollection('inventory', db.inventory);
-                await syncCollection('finance', db.finance);
-                await syncCollection('logistics', db.logistics);
-                await syncCollection('production', db.production);
-                await syncCollection('shipments', db.shipments);
+                const syncStartedAt = new Date().toISOString();
+                const results = [
+                    await syncCollection('inventory', db.inventory),
+                    await syncCollection('finance', db.finance),
+                    await syncCollection('logistics', db.logistics),
+                    await syncCollection('production', db.production),
+                    await syncCollection('shipments', db.shipments),
+                ];
+                if (results.every(Boolean)) localStorage.setItem(LAST_SYNC_KEY, syncStartedAt);
 
                 console.log('🏁 [DB] Prioritized paginated sync complete.');
             } catch (err) {
