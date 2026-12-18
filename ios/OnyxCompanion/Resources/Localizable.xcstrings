@@ -1,6 +1,125 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ is %@, in crate %@. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is %@, in crate %@. As of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está %@, en la caja %@. Al %@."
+          }
+        }
+      }
+    },
+    "%@ is %@, not in a crate. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is %@, not in a crate. As of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está %@, fuera de una caja. Al %@."
+          }
+        }
+      }
+    },
+    "%@%@%@. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%@%@. As of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%@%@. Al %@."
+          }
+        }
+      }
+    },
+    "%lld items are %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld items are %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld artículos están %@."
+          }
+        }
+      }
+    },
+    "%lld items in total." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld items in total."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld artículos en total."
+          }
+        }
+      }
+    },
+    "As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al %@."
+          }
+        }
+      }
+    },
+    "By vendor code: %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By vendor code: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por código de proveedor: %@."
+          }
+        }
+      }
+    },
     "Checks how many items are indexed in Onyx Companion." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14,6 +133,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consulta cuántos artículos están indexados en Onyx Companion."
+          }
+        }
+      }
+    },
+    "Count Items" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count Items"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contar artículos"
+          }
+        }
+      }
+    },
+    "Counts inventory items, optionally by status, with an optional split by vendor code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counts inventory items, optionally by status, with an optional split by vendor code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta artículos del inventario, opcionalmente por estado y con desglose por código de proveedor."
           }
         }
       }
@@ -65,6 +218,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finanzas"
+          }
+        }
+      }
+    },
+    "For example available or shipped. Leave empty to count everything." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example available or shipped. Leave empty to count everything."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por ejemplo disponible o enviado. Déjalo vacío para contar todo."
           }
         }
       }
@@ -137,6 +307,40 @@
         }
       }
     },
+    "Item Status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Item Status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado del artículo"
+          }
+        }
+      }
+    },
+    "Latest Items" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest Items"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Últimos artículos"
+          }
+        }
+      }
+    },
     "Logistics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -150,6 +354,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logística"
+          }
+        }
+      }
+    },
+    "Look Up Item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look Up Item"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar artículo"
           }
         }
       }
@@ -273,6 +494,125 @@
         }
       }
     },
+    "Reads out the newest inventory items." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads out the newest inventory items."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dice los artículos más nuevos del inventario."
+          }
+        }
+      }
+    },
+    "Reads out what an inventory item is, by its barcode." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads out what an inventory item is, by its barcode."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dice qué es un artículo del inventario, a partir de su código de barras."
+          }
+        }
+      }
+    },
+    "Split by vendor code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split by vendor code"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desglosar por código de proveedor"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado"
+          }
+        }
+      }
+    },
+    "Tells the status and crate of an inventory item." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tells the status and crate of an inventory item."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dice el estado y la caja de un artículo del inventario."
+          }
+        }
+      }
+    },
+    "The newest items: %@. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The newest items: %@. As of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los artículos más nuevos: %@. Al %@."
+          }
+        }
+      }
+    },
+    "There are no recent items yet. Open Onyx Companion to sync." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no recent items yet. Open Onyx Companion to sync."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay artículos recientes. Abre Onyx Companion para sincronizar."
+          }
+        }
+      }
+    },
     "View" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -320,6 +660,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Qué ID de caja quieres abrir?"
+          }
+        }
+      }
+    },
+    "an unknown time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an unknown time"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "una hora desconocida"
+          }
+        }
+      }
+    },
+    "without a status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "without a status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sin estado"
           }
         }
       }

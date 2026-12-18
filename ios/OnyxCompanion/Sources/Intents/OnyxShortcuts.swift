@@ -31,5 +31,40 @@ struct OnyxShortcuts: AppShortcutsProvider {
                 shortTitle: "Open Crate",
                 systemImageName: "shippingbox"
             )
+            AppShortcut(
+                intent: LookupItemIntent(),
+                phrases: [
+                    "What is \(\.$item) in \(.applicationName)",
+                    "Look up \(\.$item) in \(.applicationName)"
+                ],
+                shortTitle: "Look Up Item",
+                systemImageName: "magnifyingglass"
+            )
+            AppShortcut(
+                intent: ItemStatusIntent(),
+                phrases: [
+                    "Status of \(\.$item) in \(.applicationName)"
+                ],
+                shortTitle: "Item Status",
+                systemImageName: "checkmark.seal"
+            )
+            AppShortcut(
+                intent: CountByStatusIntent(),
+                phrases: [
+                    "How many items in \(.applicationName)",
+                    "Count items in \(.applicationName)"
+                ],
+                shortTitle: "Count Items",
+                systemImageName: "number"
+            )
+            AppShortcut(
+                intent: LatestItemsIntent(),
+                phrases: [
+                    "Latest items in \(.applicationName)",
+                    "What is new in \(.applicationName)"
+                ],
+                shortTitle: "Latest Items",
+                systemImageName: "clock"
+            )
     }
 }

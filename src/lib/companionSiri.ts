@@ -8,15 +8,22 @@ import {
     storeInventoryAtom,
 } from './atoms';
 import { DEFAULT_EXCHANGE_RATE } from './consts';
-import { calculateCodesAndPrices } from './utils';
+import { calculateCodesAndPrices, formatDimensionsMetricOnly } from './utils';
 
-/** One inventory entry sent to the iOS companion's Siri / Spotlight index (no cost fields). */
+/** One inventory entry sent to the iOS companion's Siri / Spotlight index (whitelisted fields only: no cost, no vendor names). */
 export interface SiriIndexItem {
+    /** `inventory:<row>` or `production:<row>`: the two collections can share row ids. */
     id: string;
     barcode: string;
     shape: string;
     shortDescription: string;
     stone: string;
+    status: string;
+    crateId: string;
+    size: string;
+    /** First segment of the item id (vendor code), never the vendor name. */
+    vendorCode: string;
+    book: string;
 }
 
 export interface OnyxNavigateRoute {
@@ -44,12 +51,17 @@ function toSiriItems(records: any[]): SiriIndexItem[] {
         if (rawId === undefined || rawId === null || rawId === '') continue;
         const norm = r.data ?? {};
         out.push({
-            id: String(rawId),
+            id: `${r.source === 'production' ? 'production' : 'inventory'}:${rawId}`,
             // A stored book_barcode wins: the calculation returns '-' for unpriced rows.
             barcode: norm.book_barcode || calculateCodesAndPrices(norm, DEFAULT_EXCHANGE_RATE, '326').bookBarcode,
             shape: String(norm.shape || ''),
             shortDescription: String(norm.shortDescription || ''),
             stone: [norm.color, norm.material].filter(Boolean).join(' '),
+            status: String(norm.status || ''),
+            crateId: String(norm.crateId || ''),
+            size: formatDimensionsMetricOnly(norm.widthCm, norm.heightCm, norm.lengthCm),
+            vendorCode: String(norm.itemId || '').split('-')[0],
+            book: String(norm.workbook || ''),
         });
     }
     return out;
@@ -67,8 +79,18 @@ export function pushSiriIndex(records: any[]): void {
         const json = JSON.stringify(items);
         if (json === lastSent) return;
         lastSent = json;
-        handler.postMessage({ op: 'index', items });
+        handler.postMessage({ op: 'index', items, syncedAt: new Date().toISOString() });
     }, 2000);
+}
+
+/** Tells the iOS companion to delete the Siri / Spotlight index and the widget cache. Call when the user signs out. */
+export function clearSiriIndex(): void {
+    if (typeof window === 'undefined') return;
+    const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
+    if (!handler) return;
+    clearTimeout(timer);
+    lastSent = '';
+    handler.postMessage({ op: 'clear' });
 }
 
 /** Registers window.onyxNavigate so native Siri Intents and deep links can route inside the web app. */
@@ -80,7 +102,8 @@ export function installNavigateHandler(): void {
     // Returns false only when an item route cannot be resolved yet (data still loading).
     const apply = (route: OnyxNavigateRoute): boolean => {
         if (!route || typeof route !== 'object') return true;
-        const id = typeof route.id === 'string' ? route.id.trim() : '';
+        // Native item ids carry the collection prefix (`inventory:12`); the row id is the part after it.
+        const id = typeof route.id === 'string' ? route.id.trim().replace(/^(inventory|production):/, '') : '';
         if (!id) return true;
 
         if (route.type === 'item') {
@@ -141,7 +164,8 @@ export function installCurrentItemSync(): () => void {
 
     const push = () => {
         const row = store.get(SelectedItemRowAtom);
-        const itemId = row != null && row !== '' ? String(row) : null;
+        // Same id form as the Siri index entities (inventory:<id>), so the on-screen item resolves.
+        const itemId = row != null && row !== '' ? `inventory:${row}` : null;
         if (itemId === lastItemId) return;
         lastItemId = itemId;
         handler.postMessage({ op: 'current', itemId });

@@ -19,7 +19,7 @@ import { deltaPull, LAST_SYNC_KEY } from '../lib/syncEngine';
 import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
 import { pushLatestToWidget } from '../lib/companionWidget';
-import { installCurrentItemSync, installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
+import { clearSiriIndex, installCurrentItemSync, installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
 import { installHardwareBridge } from '../lib/companionHardware';
 
 /** Every finance row, paged. null when the first page fails, so a bad fetch never blanks the list. */
@@ -277,6 +277,14 @@ export const DataSyncProvider: React.FC = () => {
     const userName = user?.name;
     const userRole = user?.role;
     const signedIn = !!userId;
+
+    // On sign-out the companion must not keep inventory snapshots or Spotlight entries. The ref skips the
+    // logged-out state at launch, before the session is restored.
+    const wasSignedIn = useRef(false);
+    useEffect(() => {
+        if (wasSignedIn.current && !signedIn) clearSiriIndex();
+        wasSignedIn.current = signedIn;
+    }, [signedIn]);
 
     // Heartbeat lifecycle follows the login only (not every view change): no heartbeat for the logged-out screen,
     // so anonymous visitors never write presence rows. The public Realtime channel carries no identity (see

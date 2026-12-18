@@ -5,6 +5,8 @@ Sources: research workflow wf_c7ae5217-8d9 (4 agents; findings checked against A
 > **Read the Addendum (end of file) first: where it differs from the body, the Addendum wins.**
 >
 > **Status (17 Dec)**: Pre-Phase done (`ae3e144b`, `483009b3`: xcode-27 CI, EN/ES catalogs, Phase 0 spike intent). Phase 0 device test not run yet. No paid Apple account for now: Phase 3 runs only if Phase 0 shows the free-ID build gets tool intents; otherwise it waits for a paid account or spring 2027. Next work is the Supabase egress Wave 1 (`supabase-egress-and-gdrive-3d-2026-12-17.md`), then Siri Phase 1.
+>
+> **Phase 1 (18 Dec, branch `feat/companion-siri-phase1`, not on device yet)**: done: payload (`status`, `crateId`, `size`, `vendorCode`, `book`, top-level `syncedAt`, ids `inventory:<id>`/`production:<id>`), `LookupItemIntent`, `ItemStatusIntent`, `CountByStatusIntent`, `LatestItemsIntent` (background on iOS 26+, EN/ES strings), named index `OnyxItems`, logout `clear` op (index file, Spotlight, widget cache), App Support fallback for the widget cache. Skipped: `@Property(indexingKey:)` (needs `@Property` fields; breaks the Codable entity), `.system.open` / `.system.searchInApp` / `ShowInAppSearchResultsIntent` (the `search` route and schema work exceed the Phase 1 budget), snippet views, `openAppWhenRun` fallback (background `perform()` is already the default before iOS 26). The `current` op still sends a plain row id, so on-screen awareness needs the prefixed id (Phase 2).
 
 ## What changed in iOS 27.x
 
