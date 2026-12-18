@@ -3,7 +3,9 @@ options:
   bundleIdPrefix: com.onyx
   deploymentTarget:
     iOS: "17.0"
-  xcodeVersion: "15.0"
+  developmentLanguage: en
+  useBaseInternationalization: true
+  xcodeVersion: "16.0"
 packages:
   LiteRTLM:
     url: https://github.com/google-ai-edge/LiteRT-LM

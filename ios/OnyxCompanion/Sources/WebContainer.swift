@@ -21,6 +21,9 @@ public struct WebContainer: UIViewRepresentable {
 
         // Persist localStorage, cookies, and indexedDB across app sessions
         configuration.websiteDataStore = .default()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.setURLSchemeHandler(OnyxLocalMediaStore.shared, forURLScheme: OnyxLocalMediaStore.scheme)
 
         // Register script message handlers with reply for asynchronous Promise resolution
         configuration.userContentController.addScriptMessageHandler(
@@ -47,8 +50,33 @@ public struct WebContainer: UIViewRepresentable {
             name: "onyxSiri"
         )
 
+        configuration.userContentController.addScriptMessageHandler(
+            context.coordinator.scannerBridge,
+            contentWorld: .page,
+            name: "onyxScan"
+        )
+
+        configuration.userContentController.addScriptMessageHandler(
+            context.coordinator.cameraBridge,
+            contentWorld: .page,
+            name: "onyxCamera"
+        )
+
+        configuration.userContentController.addScriptMessageHandler(
+            context.coordinator.bleBridge,
+            contentWorld: .page,
+            name: OnyxBleBridge.handlerName
+        )
+
+        configuration.userContentController.add(
+            context.coordinator.chromeBridge,
+            contentWorld: .page,
+            name: "onyxChrome"
+        )
+
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         context.coordinator.attach(webView: webView)
 
         #if DEBUG
@@ -67,11 +95,15 @@ public struct WebContainer: UIViewRepresentable {
         // No dynamic view updates required
     }
 
-    public final class Coordinator: NSObject, WKNavigationDelegate {
+    public final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let embedBridge: OnyxEmbedBridge
         let chatBridge: OnyxChatBridge
         let widgetBridge = OnyxWidgetBridge()
         let siriBridge = OnyxSiriBridge()
+        let scannerBridge = OnyxScannerBridge()
+        let cameraBridge = OnyxCameraBridge()
+        let bleBridge = OnyxBleBridge()
+        let chromeBridge = OnyxChromeBridge()
         @MainActor private weak var webView: WKWebView?
         @MainActor private var isPageLoaded = false
 
@@ -85,8 +117,23 @@ public struct WebContainer: UIViewRepresentable {
         func attach(webView: WKWebView) {
             self.webView = webView
             chatBridge.setWebView(webView)
+            OnyxHardwareHub.shared.attach(webView: webView)
             OnyxRouter.shared.onRoute = { [weak self] route in
                 self?.deliverIfReady(route)
+            }
+        }
+
+        public func webView(
+            _ webView: WKWebView,
+            requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+            initiatedByFrame frame: WKFrameInfo,
+            type: WKMediaCaptureType,
+            decisionHandler: @escaping (WKPermissionDecision) -> Void
+        ) {
+            if origin.host == WebContainer.appURL.host {
+                decisionHandler(.grant)
+            } else {
+                decisionHandler(.prompt)
             }
         }
 

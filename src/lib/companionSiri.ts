@@ -85,9 +85,17 @@ export function installNavigateHandler(): void {
 
         if (route.type === 'item') {
             store.set(activeViewAtom, 'inventory');
+            const compact = (s: unknown) => String(s || '').toLowerCase().replace(/[\s-]+/g, '');
+            const compactId = compact(id);
             // WIP items live in inventoryAtom, store-status items in storeInventoryAtom.
             const item = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)]
-                .find((r: any) => String(r?.row ?? r?.id) === id);
+                .find((r: any) => {
+                    if (String(r?.row ?? r?.id) === id) return true;
+                    const barcode =
+                        r?.data?.book_barcode ||
+                        calculateCodesAndPrices(r?.data ?? {}, DEFAULT_EXCHANGE_RATE, '326').bookBarcode;
+                    return compactId !== '' && compact(barcode) === compactId;
+                });
             if (!item) return false;
             store.set(SelectedItemRowAtom, (item as any).row ?? (item as any).id ?? id);
             store.set(SelectedItemDataAtom, (item as any).data ?? null);
@@ -120,4 +128,25 @@ export function installNavigateHandler(): void {
     // Native parks a cold-launch route here before this handler exists.
     const pending = (window as any).__onyxPendingRoute;
     if (pending) navigate(pending);
+}
+
+/** Keeps the iOS companion's active item context in sync with SelectedItemRowAtom. No-op outside the companion app. */
+export function installCurrentItemSync(): () => void {
+    if (typeof window === 'undefined') return () => {};
+    const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
+    if (!handler) return () => {};
+
+    const store = getDefaultStore();
+    let lastItemId: string | null | undefined;
+
+    const push = () => {
+        const row = store.get(SelectedItemRowAtom);
+        const itemId = row != null && row !== '' ? String(row) : null;
+        if (itemId === lastItemId) return;
+        lastItemId = itemId;
+        handler.postMessage({ op: 'current', itemId });
+    };
+
+    push();
+    return store.sub(SelectedItemRowAtom, push);
 }
