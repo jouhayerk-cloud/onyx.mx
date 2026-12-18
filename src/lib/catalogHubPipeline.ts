@@ -1,6 +1,5 @@
 import { processVideoWithGemini } from './videoAI';
 import { replaceBackground, enhanceCleanup, uploadCleanedImage, bgCacheKey, isLightRoomKey, type BgQuality, type BgRoom } from './bgReplace';
-import { supabase } from './supabase';
 import {
     getCleanImageUrl,
     resizeImage,
@@ -11,6 +10,7 @@ import {
     preprocessForMasking,
     applyAlphaMask,
     normalizeInventoryData,
+    handleFileUpload,
 } from './utils';
 import { normalizeContour, type SegmentationResult } from './segmentationStore';
 import { removeBackground } from '@imgly/background-removal';
@@ -398,17 +398,16 @@ export const processSingleItem = async (op: BatchOp, ctx: PipelineContext) => {
                     const uploadedUrls: string[] = [];
                     for (let ci = 0; ci < generatedClips.length; ci++) {
                         if (cancelTokens.current[op.id]) throw new AiCancelledError();
-                        logOp(op.id, `[ WAIT ] Uploading generated clip ${ci + 1}/${generatedClips.length} to Supabase...`);
+                        logOp(op.id, `[ WAIT ] Uploading generated clip ${ci + 1}/${generatedClips.length} to Drive...`);
                         const clipFileName = `gen_${Date.now()}_${op.id}_clip${ci}.mp4`;
-                        const { error } = await supabase.storage.from('inventory-media').upload(
-                            `generated_videos/${clipFileName}`, generatedClips[ci],
-                            { cacheControl: '3600', upsert: false }
-                        );
-                        if (error) {
-                            logOp(op.id, `[ WARN ] Clip ${ci + 1} upload failed: ${error.message}`);
+                        let publicUrl: string;
+                        try {
+                            const up = await handleFileUpload(new File([generatedClips[ci]], clipFileName, { type: 'video/mp4' }), user);
+                            publicUrl = up!.thumbnailUrl;
+                        } catch (upErr) {
+                            logOp(op.id, `[ WARN ] Clip ${ci + 1} upload failed: ${aiErrorMessage(upErr)}`);
                             continue;
                         }
-                        const { data: { publicUrl } } = supabase.storage.from('inventory-media').getPublicUrl(`generated_videos/${clipFileName}`);
                         uploadedUrls.push(publicUrl);
                         processedMap[`videoGen_${ci}`] = publicUrl;
                     }
