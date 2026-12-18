@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { catalogBody, cleanImageUrl, cutoutImages, isHttp, catalogCode, isVideo, num, processedImages, retailFromCost } from "./shape.ts"
+import { fullHexMapFor } from "../_shared/hexMapPreview.ts"
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ""
 // Service role, not anon. This runs server-side only, so the key never reaches a
@@ -253,6 +254,16 @@ serve(async (req) => {
   }
 
   const artifact = item ? publicArtifact(item) : null
+
+  // processed_media_urls keeps a <=30x30 preview of the hex map (egress); the tag page's 3D view
+  // gets the full map, read from spatial_points for this one item. Crate and latest lists keep the preview.
+  if (artifact?.hexMap && item) {
+    try {
+      const { data: sp } = await supabase.from('inventory').select('spatial_points').eq('id', item.id as string).maybeSingle()
+      const full = fullHexMapFor(sp?.spatial_points, artifact.hexMap)
+      if (full) artifact.hexMap = full
+    } catch (_e) { /* keep the preview */ }
+  }
 
   // ── JSON mode: what the in-app tag page calls ──────────────────────────────
   // `artifact` is the curated public record the redesigned tag page renders.

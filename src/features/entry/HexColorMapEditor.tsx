@@ -16,6 +16,7 @@ import { clearAxoIconCache } from '../../lib/axoIconCache';
 import { invalidateItemShades } from '../../lib/itemShades';
 import { supabase } from '../../lib/supabase';
 import { getDatabase, INVENTORY_SYNC_COLUMNS } from '../../lib/database';
+import { hexMapPreview } from '../../lib/hexMapPreview';
 import { uploadCleanedImage } from '../../lib/bgReplace';
 import toast from '../onyxIsland/notify/toast';
 import type { EntryPhoto } from './entryModel';
@@ -248,8 +249,22 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
     const headId = useId();
     const isBowl = useMemo(() => isBowlItem(row), [row]);
 
+    // Synced rows carry only a <=30x30 preview of the map (hexMapPreview.ts): edit the full map,
+    // read from spatial_points by id. undefined = loading, null = the row has none.
+    const needsFullMap = !!row?.id && !row?.spatial_points && !row?.spatialPoints;
+    const [fullSp, setFullSp] = useState<any>(undefined);
+    useEffect(() => {
+        setFullSp(undefined);
+        if (!needsFullMap) return;
+        let cancelled = false;
+        supabase.from('inventory').select('spatial_points').eq('id', String(row.id)).maybeSingle()
+            .then(({ data }) => { if (!cancelled) setFullSp(data?.spatial_points ?? null); });
+        return () => { cancelled = true; };
+    }, [row?.id, needsFullMap]);
+    const fullMapReady = !needsFullMap || fullSp !== undefined;
+
     // Initial hex grid from row
-    const initialGrid = useMemo(() => parseItemHexGrid(row), [row]);
+    const initialGrid = useMemo(() => parseItemHexGrid(fullSp ? { ...row, spatial_points: fullSp } : row), [row, fullSp]);
     const [cols, setCols] = useState<number>(initialGrid.cols || 24);
     const [rows, setRows] = useState<number>(initialGrid.rows || 24);
     const [baseCells, setBaseCells] = useState<string[]>(initialGrid.cells);
@@ -257,15 +272,17 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
 
     // Sync if row id changes
     const prevRowId = useRef(row?.id);
+    const prevFullSp = useRef(fullSp);
     useEffect(() => {
-        if (row?.id !== prevRowId.current || (baseCells.length === 0 && initialGrid.cells.length > 0)) {
+        if (row?.id !== prevRowId.current || fullSp !== prevFullSp.current || (baseCells.length === 0 && initialGrid.cells.length > 0)) {
             prevRowId.current = row?.id;
+            prevFullSp.current = fullSp;
             setCols(initialGrid.cols || 24);
             setRows(initialGrid.rows || 24);
             setBaseCells(initialGrid.cells);
             setWorkingCells(initialGrid.cells);
         }
-    }, [row?.id, initialGrid, baseCells.length]);
+    }, [row?.id, fullSp, initialGrid, baseCells.length]);
 
     // Candidate images for eyedropper (cutout PNGs + entry photos)
     const imageSources = useMemo(() => {
@@ -584,6 +601,11 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
     const [savingHex, setSavingHex] = useState(false);
     const handleSaveEnhanced = async () => {
         const finalCells = previewCells.length ? previewCells : workingCells;
+        // Saving before the full map loads would write the preview over it.
+        if (!fullMapReady) {
+            toast.error(tr('Loading the full hex map, try again in a moment.'));
+            return;
+        }
         if (!finalCells.length) {
             toast.error(tr('No hex map cells to save.'));
             return;
@@ -652,10 +674,12 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
                     pmuObj = { ...rawPmu };
                 }
             }
-            pmuObj._pixel_map_hex = hexString;
+            // Synced copy: a <=30x30 preview. The full map is the spatial_points entry above.
+            const preview = hexMapPreview(hexString, dims);
+            pmuObj._pixel_map_hex = preview.hex;
             // The map lives in spatial_points; no per-angle _pixel_map_hex_N copies (Ramses, 3 Dec 2026).
             for (const k of Object.keys(pmuObj)) if (/^_pixel_map_hex_\d+$/.test(k)) delete pmuObj[k];
-            pmuObj.dimensions = dims;
+            pmuObj.dimensions = preview.dimensions;
             if (bitmapUrl) pmuObj._bitmap_url = bitmapUrl;
             pmuObj._band_shades = finalShades.join(',');
             const nextPmuString = JSON.stringify(pmuObj);
