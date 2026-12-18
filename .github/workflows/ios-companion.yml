@@ -80,6 +80,10 @@ jobs:
           cd ios/OnyxCompanion
           mkdir -p Payload
           cp -R build/OnyxCompanion.xcarchive/Products/Applications/*.app Payload/
+          # iOS kills the app on first camera use if the usage descriptions are missing.
+          for key in NSCameraUsageDescription CFBundleURLTypes; do
+            /usr/libexec/PlistBuddy -c "Print :$key" Payload/OnyxCompanion.app/Info.plist > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
+          done
           zip -r OnyxCompanion.ipa Payload
           ls -la Payload/OnyxCompanion.app/PlugIns Payload/OnyxCompanion.app/Metadata.appintents || true
           echo "=== Unsigned IPA Created ==="
