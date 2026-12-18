@@ -15,14 +15,12 @@ import {
     syncQueueCountAtom,
     lastSyncedAtAtom,
 } from './atoms';
-import { getDatabase, syncSelect, SYNC_PAGE_SIZE } from './database';
+import { getDatabase, syncSelect, SYNC_PAGE_SIZE, LAST_SYNC_KEY, tableSyncKey } from './database';
 import { supabase } from './supabase';
 import toast from '../features/onyxIsland/notify/toast';
 import { tr } from './i18n';
 
-export const LAST_SYNC_KEY = 'onyx_last_synced_at';
-/** Per-table checkpoint, so one timed-out table no longer makes every table re-pull. */
-const tableSyncKey = (table: string) => `${LAST_SYNC_KEY}_${table}`;
+export { LAST_SYNC_KEY };
 // A page that takes longer than this is abandoned (request aborted) so sync can never hang.
 const PULL_TIMEOUT_MS = 30_000;
 
