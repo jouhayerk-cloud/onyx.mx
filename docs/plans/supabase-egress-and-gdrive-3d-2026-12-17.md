@@ -69,7 +69,7 @@ Real call sites (the earlier list named `useArchive.ts` / `useArchiveItems.ts`, 
 
 ### P1 — Wide JSONB columns in sync
 - **`item_segmentation`: done (Wave 1b)** — removed from the `syncEngine` pull. Nothing read the local RxDB copy; `segmentationStore.ts` reads Supabase directly.
-- **Master hex map (`_pixel_map_hex`, ~25 MB)**: kept in the synced copy on purpose (`database.ts:12`); lists, swatches and axonometric icons read it (`utils.tsx:2091`, `axonometric.ts:418`, `run.ts:519`). Moving it out means lazy-loading in those readers or a smaller synced preview (e.g. 30x30) — **design decision for Ramses**.
+- **Master hex map (`_pixel_map_hex`, ~25 MB)**: kept in the synced copy on purpose (`database.ts:12`); lists, swatches and axonometric icons read it (`utils.tsx:2091`, `axonometric.ts:418`, `run.ts:519`). **Decision (Ramses, 18 Dec): small synced preview.** Sync a 30x30 copy for lists and icons; load the full 120x120 map by `id` in the hex editor, 3D and AI paths. Backfilling the preview writes to the database: only with Ramses's OK.
 - Old `_pixel_map_hex_N` duplicates (~1.2 MB): save paths already delete them; a one-off SQL cleanup is a DB write and needs Ramses's OK.
 - Masks/boxes are negligible (207 kB).
 

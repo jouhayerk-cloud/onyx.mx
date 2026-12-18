@@ -3,8 +3,20 @@
  * Adapted from Phomymo (https://github.com/transcriptionstream/phomymo)
  */
 
+/** The iOS companion's CoreBluetooth bridge (WKWebView has no Web Bluetooth). */
+const nativeBle = (): { postMessage: (body: unknown) => Promise<any> } | undefined =>
+    typeof window !== 'undefined' ? (window as any).webkit?.messageHandlers?.onyxBle : undefined;
+
+/** Uint8Array -> base64 without spreading large arrays onto the call stack. */
+const toBase64 = (data: Uint8Array): string => {
+    let bin = '';
+    for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
+    return btoa(bin);
+};
+console.assert(toBase64(new Uint8Array([0x1b, 0x40, 0xff])) === 'G0D/', 'toBase64');
+
 export const isWebBluetoothSupported = (): boolean =>
-    typeof navigator !== 'undefined' && !!(navigator as any).bluetooth;
+    (typeof navigator !== 'undefined' && !!(navigator as any).bluetooth) || !!nativeBle();
 
 export const M110_CONSTANTS = {
     SERVICE_UUID: '0000ff00-0000-1000-8000-00805f9b34fb',
@@ -33,10 +45,32 @@ const M110_CMD = {
 export class M110Driver {
     private device: any = null;
     private characteristic: any = null;
+    /** Set when connected through the companion's native bridge instead of Web Bluetooth. */
+    private native: ReturnType<typeof nativeBle> = undefined;
     /** Called when the printer drops the Bluetooth link (power off, out of range). */
     public onDisconnect?: () => void;
 
     async connect() {
+        const bridge = nativeBle();
+        if (bridge && !(navigator as any).bluetooth) {
+            const res = await bridge.postMessage({
+                op: 'connect',
+                namePrefixes: ['M110', 'M120', 'Q'],
+                service: M110_CONSTANTS.SERVICE_UUID,
+                characteristic: M110_CONSTANTS.WRITE_CHAR_UUID,
+            });
+            if (res?.error) throw new Error(res.error);
+            if (!this.native) {
+                window.addEventListener('onyx:hardware', (e: Event) => {
+                    if ((e as CustomEvent).detail?.type !== 'bleDisconnected' || !this.native) return;
+                    this.native = undefined;
+                    this.onDisconnect?.();
+                });
+            }
+            this.native = bridge;
+            return String(res?.name ?? 'Printer');
+        }
+
         if (!(navigator as any).bluetooth) {
             // Already handled in PackingModule, but good guard
             throw new Error('Web Bluetooth not supported');
@@ -68,7 +102,7 @@ export class M110Driver {
     }
 
     async printCanvas(canvas: HTMLCanvasElement, density: number = 10) {
-        if (!this.characteristic) throw new Error('Not connected');
+        if (!this.characteristic && !this.native) throw new Error('Not connected');
 
         // 1. Prepare Raster Data (384px wide for M110)
         const raster = this.canvasToRaster(canvas);
@@ -100,6 +134,11 @@ export class M110Driver {
     }
 
     private async send(data: Uint8Array) {
+        if (this.native) {
+            const res = await this.native.postMessage({ op: 'write', data: toBase64(data) });
+            if (res?.error) throw new Error(res.error);
+            return;
+        }
         if (!this.characteristic) return;
         try {
             await this.characteristic.writeValueWithoutResponse(data.buffer);
@@ -164,7 +203,7 @@ export class M110Driver {
     }
 
     isConnected() {
-        return !!this.characteristic;
+        return !!this.characteristic || !!this.native;
     }
 }
 
