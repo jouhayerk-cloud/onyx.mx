@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAtom, useAtomValue } from 'jotai/react';
 import { uploadItemDataAtom, userAtom } from '../../lib/atoms';
 import { supabase } from '../../lib/supabase';
+import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 import { Database, RefreshCw, AlertTriangle, Activity, PieChart, Users, ChevronRight, History } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 
@@ -119,7 +120,7 @@ export function DatabaseStatsPanel() {
     const fetchDelRequests = useCallback(async () => {
         const { data: invData, error: invError } = await supabase
             .from('inventory')
-            .select('*')
+            .select(INVENTORY_SYNC_COLUMNS)
             .eq('is_hidden', true);
         
         const { data: prodData, error: prodError } = await supabase

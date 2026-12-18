@@ -7,6 +7,7 @@ import { relativeTime } from '../surfaces/format';
 import { useNow } from '../surfaces/useDeviceFleet';
 import { useDeviceAdmin, AdminDevice, Assignment } from './useDeviceAdmin';
 import { supabase } from '../../../lib/supabase';
+import { INVENTORY_SYNC_COLUMNS } from '../../../lib/database';
 import { userAtom, inventoryAtom } from '../../../lib/atoms';
 import { isCompanionAvailable } from '../../../lib/ai/embeddings';
 import { syncItemEmbeddingsToSupabase, SyncProgressUpdate } from '../../../lib/embeddings/syncToSupabase';
@@ -290,7 +291,7 @@ export const AdminTab: React.FC<AdminTabProps> = ({ devices: _telemetryDevices }
         .filter((x: any) => x.source !== 'production')
         .map((x: any) => x.data ?? x);
       if (itemsToSync.length === 0) {
-        const { data } = await supabase.from('inventory').select('*');
+        const { data } = await supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS);
         if (data) itemsToSync = data;
       }
 

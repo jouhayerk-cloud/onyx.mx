@@ -21,6 +21,8 @@ import toast from '../features/onyxIsland/notify/toast';
 import { tr } from './i18n';
 
 export const LAST_SYNC_KEY = 'onyx_last_synced_at';
+/** Per-table checkpoint, so one timed-out table no longer makes every table re-pull. */
+const tableSyncKey = (table: string) => `${LAST_SYNC_KEY}_${table}`;
 // A page that takes longer than this is abandoned (request aborted) so sync can never hang.
 const PULL_TIMEOUT_MS = 30_000;
 
@@ -127,7 +129,8 @@ export function useSyncEngine() {
                 }
 
                 // Step 2: Delta pull from Supabase
-                const since = localStorage.getItem(LAST_SYNC_KEY);
+                // Older installs only have the shared key: it seeds each table's first checkpoint.
+                const sharedSince = localStorage.getItem(LAST_SYNC_KEY);
                 const startedAt = new Date().toISOString();
                 const db = await getDatabase();
                 const tables = [
@@ -147,13 +150,15 @@ export function useSyncEngine() {
                     const { name, col } = tables[i];
                     if (!col) continue;
                     showSyncProgress(tr("Pulling Updates"), name, i, tables.length);
+                    const since = localStorage.getItem(tableSyncKey(name)) ?? sharedSince;
                     const { count, ok } = await deltaPull(name, col, since);
                     totalPulled += count;
-                    if (!ok) failedTables.push(name);
+                    if (ok) localStorage.setItem(tableSyncKey(name), startedAt);
+                    else failedTables.push(name);
                 }
 
-                // Only advance the checkpoint when every table came down, so a timed-out table is
-                // pulled again next time. The start time is used so rows changed mid-sync are re-pulled.
+                // Each table advances its own checkpoint above; the shared one (read by the manual poll and
+                // shown as last synced) only advances when every table came down. The start time is used so rows changed mid-sync are re-pulled.
                 if (failedTables.length === 0) {
                     localStorage.setItem(LAST_SYNC_KEY, startedAt);
                     setLastSynced(startedAt);

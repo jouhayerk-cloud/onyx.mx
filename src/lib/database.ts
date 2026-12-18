@@ -24,7 +24,10 @@ const INVENTORY_SYNC_COLUMN_LIST = [
     'short_description', 'spatial_boxes_2d', 'spatial_boxes_3d', 'spatial_masks', 'status', 'timestamp',
     'translation_status', 'updated_at', 'vendor_id', 'vendor_notes', 'weight_kg', 'width_cm', 'workbook',
 ] as const satisfies readonly (keyof Database['public']['Tables']['inventory']['Row'])[];
-export const INVENTORY_SYNC_COLUMNS = INVENTORY_SYNC_COLUMN_LIST.join(',');
+// Typed as the literal joined string so supabase-js infers the row type (a plain string gives GenericStringError).
+type JoinColumns<T, Acc extends string = ''> = T extends readonly [infer H extends string, ...infer R]
+    ? JoinColumns<R, Acc extends '' ? H : `${Acc},${H}`> : Acc;
+export const INVENTORY_SYNC_COLUMNS = INVENTORY_SYNC_COLUMN_LIST.join(',') as JoinColumns<typeof INVENTORY_SYNC_COLUMN_LIST>;
 /** Columns to pull for a synced table. */
 export const syncSelect = (table: string) => (table === 'inventory' ? INVENTORY_SYNC_COLUMNS : '*');
 /** Rows per sync request: small enough that one page of wide inventory rows stays well under the statement timeout. */
