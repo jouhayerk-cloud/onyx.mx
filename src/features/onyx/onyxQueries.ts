@@ -1,5 +1,6 @@
 
 import { supabase } from '../../lib/supabase';
+import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 import type { Database } from '../../lib/database.types';
 import { vendors } from '../../lib/consts';
 
@@ -351,7 +352,7 @@ export const onyxQueries = {
 
     getItemByAnyId: async (id: string): Promise<OnyxSearchRow | null> => {
         const [invRes, prodRes] = await Promise.all([
-            supabase.from('inventory').select('*').or(`id.eq.${id},item_id.eq.${id},book_barcode.eq.${id}`).maybeSingle(),
+            supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS).or(`id.eq.${id},item_id.eq.${id},book_barcode.eq.${id}`).maybeSingle(),
             // production has neither item_id nor book_barcode -- filtering on
             // them made PostgREST reject the request outright, so a production
             // item could never be found by this lookup at all. It carries id and

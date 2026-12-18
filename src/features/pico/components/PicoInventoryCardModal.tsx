@@ -5,6 +5,7 @@ import { activeViewAtom, inventoryVendorFilterAtom } from '../../../lib/atoms';
 import { VENDOR_COLORS, useDeviceControl } from '../useDeviceControl';
 import { X, CheckCircle2, Package, Bot, Volume2, ArrowRight, Radio, DollarSign, Box } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { INVENTORY_SYNC_COLUMNS } from '../../../lib/database';
 import { tr } from '../../../lib/i18n';
 
 interface PicoInventoryCardModalProps {
@@ -37,7 +38,7 @@ export const PicoInventoryCardModal: React.FC<PicoInventoryCardModalProps> = ({
     const fetchItem = async () => {
       setLoading(true);
       try {
-        let query = supabase.from('inventory').select('*');
+        let query = supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS);
         // If it starts with INV-, maybe it's a UUID prefix or direct barcode
         if (tagUpper.startsWith('INV-')) {
           const rawTag = tagUpper.replace('INV-', '');
