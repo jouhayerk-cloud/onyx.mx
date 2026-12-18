@@ -34,6 +34,25 @@ MIRROR_ITEM_IDS = {
 }
 ROUND_MIRROR_IDS = {'EM-017', 'EM-018', 'EM-019', 'EM-020', 'EM-021', 'EM-022'}
 
+def hex_map_preview(hex_str, dims, max_side=30):
+    """Nearest-sample down to <= max_side per side; mirrors src/lib/hexMapPreview.ts (keep in step)."""
+    m = re.match(r'^(\d+)x(\d+)$', dims or '')
+    cells = hex_str.split(',')
+    if not m:
+        return hex_str, dims
+    cols, rows = int(m.group(1)), int(m.group(2))
+    if len(cells) != cols * rows or max(cols, rows) <= max_side:
+        return hex_str, dims
+    scale = max(cols, rows) / max_side
+    # JS Math.round: halves round up
+    nc, nr = max(1, int(cols / scale + 0.5)), max(1, int(rows / scale + 0.5))
+    out = [cells[((2 * y + 1) * rows // (2 * nr)) * cols + (2 * x + 1) * cols // (2 * nc)] for y in range(nr) for x in range(nc)]
+    return ','.join(out), f'{nc}x{nr}'
+
+
+assert hex_map_preview(','.join(f'#{i:06d}' for i in range(16)), '4x4', 2) == ('#000005,#000007,#000013,#000015', '2x2')
+
+
 def run_supabase_sql(sql_query=None, sql_file=None):
     cmd = ['supabase', 'db', 'query', '--linked']
     if sql_file:
@@ -250,8 +269,8 @@ def process_item(item):
     # the public tag page and the artifact edge function read only that key.
     for k in [k for k in pmu if re.match(r'^_pixel_map_hex_\d+$', k)] + ['_bitmap_url']:
         pmu.pop(k, None)
-    pmu["_pixel_map_hex"] = angle_hex_strings[best_idx]
-    pmu["dimensions"] = DIMS
+    # Synced copy is a <=30x30 preview (egress); the full grid stays in spatial_points.
+    pmu["_pixel_map_hex"], pmu["dimensions"] = hex_map_preview(angle_hex_strings[best_idx], DIMS)
     spatial_points += other_points
 
     return {
