@@ -70,7 +70,7 @@ struct OnyxLiquidGlassDock: View {
             Divider()
                 .frame(height: 12)
 
-            if WidgetSnapshot.folder != nil {
+            if hasAppGroup {
                 statusSegment(color: .green, text: "AppGroup: OK")
             } else {
                 statusSegment(color: .red, text: "Widget: no App Group")
