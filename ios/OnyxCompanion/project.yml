@@ -19,8 +19,8 @@ targets:
       - Sources
       - Resources
       - Shared
-    info:
-      path: Resources/Info.plist
+    # INFOPLIST_FILE (below), not `info:`: XcodeGen's `info:` regenerates the file and dropped every
+    # usage description and URL type, so iOS killed the app on the first camera access.
     entitlements:
       path: Resources/OnyxCompanion.entitlements
       properties:
@@ -32,6 +32,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.onyx.companion
+        INFOPLIST_FILE: Resources/Info.plist
         PRODUCT_NAME: OnyxCompanion
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.9"
