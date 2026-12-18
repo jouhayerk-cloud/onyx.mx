@@ -86,8 +86,8 @@ struct OnyxLiquidGlassDock: View {
                 statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
                 statusDot(color: statusIndicatorColor(for: modelStore.chatState), label: chatStatusText)
                 statusDot(
-                    color: WidgetSnapshot.folder != nil ? .green : .red,
-                    label: WidgetSnapshot.folder != nil ? "AppGroup: OK" : "Widget: no App Group"
+                    color: hasAppGroup ? .green : .red,
+                    label: hasAppGroup ? "AppGroup: OK" : "Widget: no App Group"
                 )
             }
 
@@ -163,6 +163,11 @@ struct OnyxLiquidGlassDock: View {
         case .missing:
             return .red
         }
+    }
+
+    /// The real App Group container, not WidgetSnapshot.folder (that falls back to Application Support).
+    private var hasAppGroup: Bool {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroup) != nil
     }
 
     private var embeddingStatusText: String {
