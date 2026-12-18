@@ -20,6 +20,7 @@ import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
 import { pushLatestToWidget } from '../lib/companionWidget';
 import { installCurrentItemSync, installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
+import { installHardwareBridge } from '../lib/companionHardware';
 
 /** Every finance row, paged. null when the first page fails, so a bad fetch never blanks the list. */
 const fetchAllFinance = async (): Promise<any[] | null> => {
@@ -258,7 +259,12 @@ export const DataSyncProvider: React.FC = () => {
 
     useEffect(() => {
         installNavigateHandler();
-        return installCurrentItemSync();
+        const stopItemSync = installCurrentItemSync();
+        const stopHardwareBridge = installHardwareBridge();
+        return () => {
+            stopItemSync();
+            stopHardwareBridge();
+        };
     }, []);
 
     // 7. Global User & Device Fleet Telemetry Heartbeat
