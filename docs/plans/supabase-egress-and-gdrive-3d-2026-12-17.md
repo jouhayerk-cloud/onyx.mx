@@ -1,6 +1,24 @@
-# Supabase Egress Assault & Google Drive 3D/AR Asset Plan (17 Dec 2026)
+# Supabase Egress Assault & Google Drive 3D/AR Asset Plan (17 Dec 2026, revised 17 Dec)
 
 Goal: eliminate Supabase excess-usage lockouts by moving heavy media (videos, 3D `.glb`/`.usdz`, geometry maps) to Google Drive and cutting Postgres egress/query bloat across sync and feature views.
+
+## Decisions (Ramses, 17 Dec)
+- **Start with Wave 1** (query/sync fixes, nothing deleted).
+- **`inventory-media` bucket: stop new uploads only.** Existing files stay. Migrating and purging old files is a separate step that needs Ramses's explicit OK.
+- **Sticker/QR URL**: new NFC and QR stickers carry `https://jouhayerk-cloud.github.io/onyx.mx/?tagid=<barcode>`. Already-printed Supabase `artifact?tagid=` labels keep working. Note: the public tag page (`TagPublicView` → `fetchPublicArtifactRecord`) still calls the `artifact` edge function for JSON, so a scan is still one edge call; the gain is one URL everywhere, ready for Universal Links.
+
+## Measured sizes (17 Dec, read-only SQL)
+| Data | Rows | Size |
+|---|---|---|
+| `inventory` (all columns) | 787 | 26 MB |
+| `inventory.spatial_points` (not synced) | 676 | 17 MB |
+| `inventory.processed_media_urls` (synced) | | 7.5 MB |
+| `item_segmentation` (synced, `select('*')`) | 754 | 5.2 MB |
+| `inventory.spatial_masks` / `spatial_boxes_2d` / `_3d` | | 207 kB / none / none |
+| `finance` | 201 | 76 kB |
+| `shipments` | 1 | 210 kB |
+
+So: every `select('*')` on inventory costs ~3x the synced columns; `processed_media_urls` and `item_segmentation` are the next real targets; finance, shipments and masks/boxes are too small to be worth changing.
 
 ---
 
@@ -12,51 +30,58 @@ Current state: `public/models/3d/models_3d_manifest.json` already carries `drive
 1. **iOS Companion AR (`onyxAR` + `OnyxLocalMediaStore`)**:
    - Native `URLSession` downloads directly from `https://drive.usercontent.google.com/download?id=<FILE_ID>&export=download&confirm=t` (zero browser CORS, zero Supabase egress).
    - Cache on disk in `Library/Caches/Onyx3D/<fileId>.{usdz,glb}` so each asset downloads once.
-   - Feed the local `.usdz` file URL directly into `.quickLookPreview($url)` / `RealityView`.
+   - Open the local `.usdz` with `QLPreviewController` + `ARQuickLookPreviewItem` (needed for `canonicalWebPageURL`); `RealityView` for Tier 2.
    - Serve cached `.glb` bytes to `WKWebView` Three.js via `onyx-local://media/<uuid>.glb` (`Access-Control-Allow-Origin: *`).
 2. **External Web Browsers (outside iOS Companion)**:
    - Direct `drive.google.com/uc` downloads fail browser CORS.
-   - Use Google Drive API v3 `https://www.googleapis.com/drive/v3/files/<FILE_ID>?alt=media&key=<RESTRICTED_DRIVE_API_KEY>` (returns `Access-Control-Allow-Origin: *` for public files; restrict key to HTTP referrer `jouhayerk-cloud.github.io/*` + read-only Drive API; cache in browser `CacheStorage` / IndexedDB).
-   - Optional high-traffic CDN tier later: Cloudflare R2 (10 GB free, \$0 egress, native `model/vnd.usdz+zip` + CORS).
+   - Use Google Drive API v3 `https://www.googleapis.com/drive/v3/files/<FILE_ID>?alt=media&key=<RESTRICTED_DRIVE_API_KEY>` (public files; key restricted to HTTP referrer `jouhayerk-cloud.github.io/*` + Drive API only; cache in `CacheStorage` / IndexedDB).
+   - Risk: Drive throttles popular public files ("too many users have downloaded this file"). Keep **Cloudflare R2** (10 GB free, $0 egress) as the named fallback, not "later".
 
 ### Upload Path
-- **Files ≤25 MB** (photos, most `.glb`/`.usdz`, short clips): upload via existing Apps Script `SCRIPT_URL` (`action: 'uploadMedia'`).
-- **Files >25 MB** (4K/1080p videos, raw LiDAR scans): Apps Script mints a **Google Drive Resumable Upload session URI** (`uploadType=resumable`), and the client `PUT`s chunks directly to Google Drive — bypassing both Supabase Storage and Apps Script's ~50 MB `doPost` limit.
-- **Postgres footprint**: store only `{ drive_file_id, mime, size }` (~60 bytes) in Supabase Postgres instead of hosted storage files or large inline blobs.
+- **Files ≤25 MB**: existing Apps Script `SCRIPT_URL` (`action: 'uploadMedia'`).
+- **Files >25 MB**: Apps Script mints a Drive Resumable Upload session URI and the client `PUT`s chunks directly to Drive.
+  - **Spike first**: the browser `PUT` only passes CORS if the session was created with the page's `Origin` header. Verify Apps Script `UrlFetchApp` can send it before building Wave 2.
+- **Postgres footprint**: store `{ drive_file_id, mime, size }` (~60 bytes). TODO before Wave 2: name the column (likely an entry in `media_urls`) and list every reader that builds a public URL from it.
 
 ---
 
-## 2. Supabase Excess-Usage Assault Audit (Ranked by Impact)
+## 2. Supabase Excess-Usage Audit (Ranked by Impact, verified against code 17 Dec)
 
-### P0 — Move Videos off Supabase Storage (`inventory-media` bucket)
-- `src/lib/utils.tsx:156`: `handleFileUpload` uploads `videos/*` to `supabase.storage.from('inventory-media')`.
-- `src/lib/catalogHubPipeline.ts:403`: uploads AI clips `generated_videos/*` to `supabase.storage.from('inventory-media')`.
-- **Action**: Route both video uploaders to Google Drive (Apps Script / resumable upload), backfill existing `inventory-media` URLs to Drive file IDs, and empty the `inventory-media` bucket.
+### P0 — `inventory.select('*')` pulling `spatial_points` (~0.5 MB/row)
+Real call sites (the earlier list named `useArchive.ts` / `useArchiveItems.ts`, which read `archive_books` / `archive_items` / `archive_finance`, not `inventory`; those are P2):
+- `src/features/pico/devices/AdminTab.tsx:293` — **whole table, all columns**. Worst offender.
+- `src/features/core/MainHeader.tsx:2459` — list read by barcode/item_id.
+- `src/features/control/DatabaseStatsPanel.tsx:122, 127` — hidden rows of `inventory` and `production`.
+- `src/features/pico/components/PicoInventoryCardModal.tsx:40`, `src/features/onyx/onyxTools.ts:228`, `src/features/onyx/onyxQueries.ts:354`, `src/lib/artifactUtils.ts:203`, `src/features/inventory/InventoryArtifact.tsx:311`.
+- Single-row reads for editing (`ImageCanvasView.tsx:120`, `ProcessView.tsx:387`, `BatchActionsModal.tsx:249`, `ai/run.ts:1992`, `inventoryCreate.ts:562`): change only where the code does not need `spatial_points`.
+- **Action**: use `INVENTORY_SYNC_COLUMNS` (or explicit columns); counts use `select('id', { count: 'exact', head: true })`.
 
-### P0 — Kill Remaining `inventory.select('*')` Pulling `spatial_points` (~0.5 MB/row)
-- `src/features/archive/useArchive.ts:44, 120, 147`
-- `src/features/archived/useArchiveItems.ts:66, 253`
-- `src/features/control/DatabaseStatsPanel.tsx:122, 127`
-- `src/features/core/MainHeader.tsx:2459`
-- `src/features/catalog/BatchActionsModal.tsx:249`
-- **Action**: Replace every `.select('*')` on `inventory` with `INVENTORY_SYNC_COLUMNS` (or explicit minimal columns), and switch `DatabaseStatsPanel.tsx` counts to `select('id', { count: 'exact', head: true })`.
+### P0 — Stop new video uploads to Supabase Storage
+- `src/lib/utils.tsx:156` (`videos/*`) and `src/lib/catalogHubPipeline.ts:403` (`generated_videos/*`).
+- **Action**: route new uploads to Drive. Existing bucket files untouched (see Decisions).
 
-### P1 — Fix Sync Egress Amplification (`syncEngine.ts`, `DataSyncProvider.tsx`, `MainHeader.tsx`)
-- `src/lib/syncEngine.ts:130-160`: single shared `LAST_SYNC_KEY` never advances if ANY table times out, forcing repeated full-table re-pulls across all 5 tables. Switch to **per-table checkpoints** (`onyx_last_synced_at_<table>`).
-- `src/components/DataSyncProvider.tsx:30`: `fetchAllFinance()` re-pulls the entire `finance` table (`select('*')`) on every initial load and every finance Realtime event. Switch to RxDB delta pull + explicit column projection.
-- `src/features/core/MainHeader.tsx:1519, 1827, 2881`: repeated full `shipments.select('*')` fetches. Read from RxDB `shipments` or delta-pull.
+### P1 — Sync egress amplification
+- `src/lib/syncEngine.ts:130-160`: one shared `LAST_SYNC_KEY`. It already holds back when a table fails (on purpose, so the failed table is re-pulled), but then **all five tables** re-pull from the old checkpoint. Switch to per-table checkpoints (`onyx_last_synced_at_<table>`), keeping the same "advance only on success" rule per table.
+- ~~`fetchAllFinance()` to RxDB~~ and ~~`shipments` delta~~: **dropped** — `finance` is 76 kB and `shipments` 210 kB in total (measured), and the finance path is money code. Not worth the risk.
+- **Printed QR labels** (`PackingModule.tsx:152, 189`, `UnifiedInventoryView.tsx:983`) encode the Supabase `artifact?tagid=` edge URL, so every scan is an edge call. Switch new labels to the GitHub Pages `?tagid=` URL (`App.tsx:100` / `MainAppView.tsx:154` already resolve it).
 
-### P1 — Shrink Wide JSONB Columns in Sync & Postgres
-- `src/lib/database.ts:24`: `spatial_masks`, `spatial_boxes_2d`, `spatial_boxes_3d`, and `_pixel_map_hex` inside `processed_media_urls` still ride in `INVENTORY_SYNC_COLUMNS`, and `item_segmentation` syncs with `select('*')`.
-- **Action**: Strip heavy geometry/mask fields from default list sync (lazy-load by `id` only when editing masks/3D) and offload new heavy hex maps / segmentation masks as JSON files on Google Drive with only `drive_file_id` in Postgres.
+### P1 — Wide JSONB columns in sync
+- `processed_media_urls` (7.5 MB, likely the `_pixel_map_hex` entries) rides in `INVENTORY_SYNC_COLUMNS`; `item_segmentation` (5.2 MB) syncs `select('*')`. Masks/boxes are negligible (207 kB).
+- **Action**: keep hex maps out of the synced copy (lazy-load by `id` in the hex editor) and project `item_segmentation` columns; offload new heavy maps to Drive JSON.
 
-### P2 — Edge Functions & MCP (`supabase/functions/`)
-- Audit `supabase/functions/_shared/onyxDataHandlers.ts` (29 queries) and `supabase/functions/artifact/index.ts`.
-- Add `Cache-Control: public, max-age=300, s-maxage=600` on public catalog/artifact responses, enforce explicit column lists, and never return `spatial_points` or `spatial_masks`.
+### P2 — Archive views, Edge Functions & MCP
+- `useArchive.ts:44, 120, 147`, `useArchiveItems.ts:66, 253`: `select('*')` on archive tables; project columns once their row shape is checked.
+- `supabase/functions/_shared/onyxDataHandlers.ts`, `supabase/functions/artifact/index.ts`: `Cache-Control: public, max-age=300, s-maxage=600` on public responses, explicit column lists, never `spatial_points` / `spatial_masks`.
 
 ---
 
-## 3. Suggested Execution Order
-1. **Wave 1 (Immediate Egress Cut)**: Switch `useArchive`, `useArchiveItems`, `DatabaseStatsPanel`, `MainHeader`, `BatchActionsModal` off `inventory.select('*')`; move `syncEngine.ts` to per-table checkpoints; replace `fetchAllFinance` full re-pulls with delta sync.
-2. **Wave 2 (Storage Zero-Out)**: Route `handleFileUpload` (`utils.tsx`) and `catalogHubPipeline.ts` video uploads to Google Drive + resumable upload; migrate & purge `inventory-media` bucket.
-3. **Wave 3 (3D/AR Drive Cache + Thin Sync)**: Add `Library/Caches/Onyx3D` Drive fetcher to `OnyxCompanion`, browser Drive API v3 loader with `CacheStorage` for Three.js, and strip heavy mask/geometry JSONB from `INVENTORY_SYNC_COLUMNS`.
+## 3. Execution Order
+1. **Wave 1 (done locally, uncommitted, worktree `C:\Jouhayerk\git\app-wt\EGRESS1`, branch `perf/supabase-egress-wave1` from `origin/main`)**:
+   - 8 list/lookup reads moved from `select('*')` to `INVENTORY_SYNC_COLUMNS` (AdminTab, MainHeader, DatabaseStatsPanel, PicoInventoryCardModal, onyxTools, onyxQueries, artifactUtils, InventoryArtifact).
+   - `INVENTORY_SYNC_COLUMNS` now typed as its literal string so supabase-js keeps row types.
+   - Per-table sync checkpoints in `syncEngine.ts` (shared key still seeds old installs and drives the manual poll).
+   - QR links in `PackingModule.tsx` (3) and `UnifiedInventoryView.tsx` (1) moved to the GitHub Pages `?tagid=` URL.
+   - Left as is: single-row edit reads (`ImageCanvasView`, `ProcessView`, `BatchActionsModal`, `ai/run.ts`, `inventoryCreate`); `ai/run.ts` uses `spatial_points`.
+   - `tsc --noEmit`: no new errors (4 pre-existing in untouched files).
+2. **Wave 2**: resumable-upload Origin spike, then route new video uploads to Drive. Bucket migration/purge only on Ramses's OK.
+3. **Wave 3**: hex maps out of synced `processed_media_urls`, projected `item_segmentation`, 3D/AR Drive cache in `OnyxCompanion`, browser Drive API v3 loader.
