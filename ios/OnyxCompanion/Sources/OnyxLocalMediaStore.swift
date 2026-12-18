@@ -105,6 +105,14 @@ final class OnyxLocalMediaStore: NSObject, WKURLSchemeHandler, @unchecked Sendab
         }
     }
 
+    /// Deletes every stored media file (sign-out): nothing captured stays on the phone for the next user.
+    func releaseAll() {
+        lock.lock()
+        entries.removeAll()
+        lock.unlock()
+        try? FileManager.default.removeItem(at: baseDirectory)
+    }
+
     // MARK: - WKURLSchemeHandler
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {

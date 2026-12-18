@@ -20,7 +20,7 @@ import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
 import { pushLatestToWidget } from '../lib/companionWidget';
 import { clearSiriIndex, installCurrentItemSync, installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
-import { installHardwareBridge } from '../lib/companionHardware';
+import { installHardwareBridge, releaseAllNativeMedia } from '../lib/companionHardware';
 
 /** Every finance row, paged. null when the first page fails, so a bad fetch never blanks the list. */
 const fetchAllFinance = async (): Promise<any[] | null> => {
@@ -278,11 +278,14 @@ export const DataSyncProvider: React.FC = () => {
     const userRole = user?.role;
     const signedIn = !!userId;
 
-    // On sign-out the companion must not keep inventory snapshots or Spotlight entries. The ref skips the
+    // On sign-out the companion must not keep inventory snapshots, Spotlight entries or captured media. The ref skips the
     // logged-out state at launch, before the session is restored.
     const wasSignedIn = useRef(false);
     useEffect(() => {
-        if (wasSignedIn.current && !signedIn) clearSiriIndex();
+        if (wasSignedIn.current && !signedIn) {
+            clearSiriIndex();
+            releaseAllNativeMedia();
+        }
         wasSignedIn.current = signedIn;
     }, [signedIn]);
 

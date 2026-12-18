@@ -55,6 +55,12 @@ final class OnyxCameraBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
 
+        if op == "releaseAll" {
+            OnyxLocalMediaStore.shared.releaseAll()
+            reply.send(["released": true])
+            return
+        }
+
         let sourceRaw = (dict["source"] as? String ?? "camera").lowercased()
         guard let source = OnyxHardwareHub.CameraSource(rawValue: sourceRaw) else {
             reply.send(["error": "Unsupported media source '\(sourceRaw)'"])

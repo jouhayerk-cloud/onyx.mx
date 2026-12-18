@@ -352,6 +352,12 @@ export async function releaseNativeMedia(localUrl: string): Promise<void> {
     }
 }
 
+/** Deletes every native `onyx-local://` media file (sign-out). No-op outside the companion app. */
+export function releaseAllNativeMedia(): void {
+    const handler = getMessageHandlers()?.onyxCamera;
+    if (handler) void Promise.resolve(handler.postMessage({ op: 'releaseAll' })).catch(() => {});
+}
+
 /** Shows or hides the native Liquid Glass floating hardware dock. No-op outside the companion app. */
 export function setNativeDockVisible(visible: boolean): void {
     const handler = getMessageHandlers()?.onyxChrome;
