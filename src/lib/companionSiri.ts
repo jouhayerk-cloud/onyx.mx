@@ -85,9 +85,17 @@ export function installNavigateHandler(): void {
 
         if (route.type === 'item') {
             store.set(activeViewAtom, 'inventory');
+            const compact = (s: unknown) => String(s || '').toLowerCase().replace(/[\s-]+/g, '');
+            const compactId = compact(id);
             // WIP items live in inventoryAtom, store-status items in storeInventoryAtom.
             const item = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)]
-                .find((r: any) => String(r?.row ?? r?.id) === id);
+                .find((r: any) => {
+                    if (String(r?.row ?? r?.id) === id) return true;
+                    const barcode =
+                        r?.data?.book_barcode ||
+                        calculateCodesAndPrices(r?.data ?? {}, DEFAULT_EXCHANGE_RATE, '326').bookBarcode;
+                    return compactId !== '' && compact(barcode) === compactId;
+                });
             if (!item) return false;
             store.set(SelectedItemRowAtom, (item as any).row ?? (item as any).id ?? id);
             store.set(SelectedItemDataAtom, (item as any).data ?? null);
