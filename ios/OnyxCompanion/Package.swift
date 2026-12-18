@@ -23,6 +23,9 @@ let package = Package(
             ],
             path: ".",
             // Exclude OnyxWidget/ and Resources/ so xtool builds only the main app target.
+            // SwiftPM still picks up string catalogs under path "." as resources, and xtool has no
+            // working xcstringstool, so they are excluded here; the Xcode CI build (project.yml) keeps them.
+            exclude: ["Resources/AppShortcuts.xcstrings", "Resources/Localizable.xcstrings"],
             sources: ["Sources", "Shared"]
         ),
     ],
