@@ -80,6 +80,8 @@ Real call sites (the earlier list named `useArchive.ts` / `useArchiveItems.ts`, 
 ---
 
 ## 3. Execution Order
+0. **Wave 0 — startup full pull (18 Dec, root cause of the Supabase lockout)**: `database.ts` `pullReplication` re-downloaded all five synced tables in full on every page load (~25 MB of hex JSON each time). Now a delta pull (`updated_at >= checkpoint - 5 min`) plus an ids-only list for the prune once a local copy and checkpoint exist. Committed locally on `perf/supabase-egress-wave1`.
+   - **Needs Ramses's OK to apply**: `supabase/migrations/20261218000000_synced_tables_updated_at_triggers.sql`. The five synced tables have no `updated_at` trigger (checked 18 Dec), so writes that don't set `updated_at` are invisible to delta sync.
 1. **Wave 1 (done locally, uncommitted, worktree `C:\Jouhayerk\git\app-wt\EGRESS1`, branch `perf/supabase-egress-wave1` from `origin/main`)**:
    - 8 list/lookup reads moved from `select('*')` to `INVENTORY_SYNC_COLUMNS` (AdminTab, MainHeader, DatabaseStatsPanel, PicoInventoryCardModal, onyxTools, onyxQueries, artifactUtils, InventoryArtifact).
    - `INVENTORY_SYNC_COLUMNS` now typed as its literal string so supabase-js keeps row types.
