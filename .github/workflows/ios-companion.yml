@@ -16,8 +16,9 @@ jobs:
         include:
           - flavor: standard
             artifact_name: OnyxCompanion-unsigned-ipa
-          - flavor: siri-tools
-            artifact_name: OnyxCompanion-siri-tools-unsigned-ipa
+          # siri-tools (iOS 27.3 Siri tool intents spike) is off while we use a free Apple ID.
+          # - flavor: siri-tools
+          #   artifact_name: OnyxCompanion-siri-tools-unsigned-ipa
 
     steps:
       - name: Checkout repository

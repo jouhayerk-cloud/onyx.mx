@@ -21,14 +21,15 @@ targets:
       - Shared
     # INFOPLIST_FILE (below), not `info:`: XcodeGen's `info:` regenerates the file and dropped every
     # usage description and URL type, so iOS killed the app on the first camera access.
-    entitlements:
-      path: Resources/OnyxCompanion.entitlements
-      properties:
-        com.apple.security.application-groups: [group.com.onyx.companion]
+    # Paid Apple Developer features are off while we sideload with a free Apple ID: no App Group
+    # entitlement and no Home Screen widget extension (it needs the App Group for its data, and each
+    # extension uses one of the free account's App IDs). To turn them back on, restore:
+    #   entitlements: { path: Resources/OnyxCompanion.entitlements,
+    #                   properties: { com.apple.security.application-groups: [group.com.onyx.companion] } }
+    #   dependencies: - target: OnyxWidget
     dependencies:
       - package: LiteRTLM
         product: LiteRTLM
-      - target: OnyxWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.onyx.companion
