@@ -48,6 +48,8 @@ const ActiveGalleryMediaAtom = atom<string[]>([]);
 
 const isVideoFile = (url: string) => {
     const u = url.toLowerCase();
+    // Drive videos have no extension; uploads mark them with &video=1 (utils.handleFileUpload).
+    if (/[?&]video=1(&|$)/.test(u)) return true;
     return u.endsWith('.mp4') || u.endsWith('.mov') || u.endsWith('.webm');
 };
 
