@@ -2,6 +2,10 @@
 
 Sources: research workflow wf_c7ae5217-8d9 (4 agents; findings checked against Apple docs, the 27.3 release notes and the code). This plan builds on round 1 (PR #3, branch feat/companion-siri-widget).
 
+> **Read the Addendum (end of file) first: where it differs from the body, the Addendum wins.**
+>
+> **Status (17 Dec)**: Pre-Phase done (`ae3e144b`, `483009b3`: xcode-27 CI, EN/ES catalogs, Phase 0 spike intent). Phase 0 device test not run yet. No paid Apple account for now: Phase 3 runs only if Phase 0 shows the free-ID build gets tool intents; otherwise it waits for a paid account or spring 2027. Next work is the Supabase egress Wave 1 (`supabase-egress-and-gdrive-3d-2026-12-17.md`), then Siri Phase 1.
+
 ## What changed in iOS 27.x
 
 | Feature | Since | Works in a sideloaded build? |
@@ -66,7 +70,7 @@ Intents run with no web view. They answer from snapshots on disk: `siri-items.js
 
 ### Phase 4: finance answers (last; FINANCE_ROLES only)
 - **Session op**: the page pushes `{role, userId}` and clears it on logout or role change. Native refuses money intents unless the role is Developer, Admin, ClientBoss or ClientAccounting (`isFinanceRole`, `miscViewTools.tsx:15`).
-- **Summary op**: a `finance` op pushes only per-vendor-code totals owed and paid, computed in the page from `fetchAllFinance`. No per-item cost and no cost fields.
+- **Summary op**: a `finance` op pushes only per-vendor-code totals owed and paid, computed in the page from the RxDB `finance` collection (`fetchAllFinance` is being removed in egress Wave 1). No per-item cost and no cost fields.
 - **Protection**: `authenticationPolicy = .requiresLocalDeviceAuthentication` on the intent and the entity. Never indexed. Not a tool intent: no money actions, read only.
 - This is a UX gate, not security: say so in the code.
 
@@ -110,7 +114,7 @@ Phase 0 (1 d) → Phase 1 (3–4 d) → Phase 2 (3 d) → Phase 3 (3 d, gated) �
 - **Xcode 27.3 tooling**:
   - **Siri Integration Advisor** (real-time Xcode optimization hints) and **Siri Evaluations Framework** (scripted accuracy/regression testing).
 - **Languages & rollout**:
-  - Spanish (`es-MX` / Mexico, Spain, LatAm) is supported in Siri AI.
+  - Spanish is supported in Siri AI since 27.2. Whether Mexico / `es-MX` is included is **unconfirmed** (open question 2; test on the device).
   - Custom developer tool intents and generable entities remain limited to local Xcode dev builds and internal TestFlight during Developer Preview; App Store submissions open in **spring 2027**.
 
 ### Gaps & Code Mismatches Found Against Round 1
