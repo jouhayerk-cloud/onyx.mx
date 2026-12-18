@@ -15,6 +15,7 @@ import { InventoryItem, InventoryItemData, Crate, CameraView } from '../../lib/T
 import { MarketInventoryView } from '../catalog/MarketInventoryView';
 import { fetchImageBatch, imageCache } from '../../lib/utils';
 import { tr } from '../../lib/i18n';
+import { arPreview, isCompanionHardwareAvailable } from '../../lib/companionHardware';
 import { buildMeshForItem, createPlaceholderMesh, disposeObject, onyxSurfacesOf } from './meshGenerators';
 import { applyTexture, createGradientTexture } from './onyxMaterial';
 import { resolveGeometryStrategy, strategyLabel } from './geometryStrategy';
@@ -607,7 +608,17 @@ const ArGlyph = ({ className }: { className?: string }) => (
 const ArEntry = ({ itemData }: { itemData: InventoryItemData | null }) => {
     if (itemData?.usdzUrl) {
         return (
-            <a rel="ar" href={itemData.usdzUrl} className="threed-ar">
+            <a
+                rel="ar"
+                href={itemData.usdzUrl}
+                className="threed-ar"
+                onClick={(e) => {
+                    // In the companion, WKWebView has no AR Quick Look for links: use the native bridge.
+                    if (!isCompanionHardwareAvailable()) return;
+                    e.preventDefault();
+                    void arPreview(itemData.usdzUrl!, itemData.name);
+                }}
+            >
                 <ArGlyph className="threed-ar-icon" />
                 <span className="threed-ar-head">{tr("View in Room (AR)")}</span>
             </a>

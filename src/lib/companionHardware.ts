@@ -359,6 +359,18 @@ export function setNativeDockVisible(visible: boolean): void {
     handler.postMessage({ op: 'setDockVisible', visible: Boolean(visible) });
 }
 
+/** Opens a .usdz in native AR Quick Look (Drive links allowed). Returns false outside the companion or on failure. */
+export async function arPreview(url: string, title?: string, canonicalUrl?: string): Promise<boolean> {
+    const handler = getMessageHandlers()?.onyxAR;
+    if (!handler) return false;
+    try {
+        const res = await handler.postMessage({ op: 'preview', url, title, canonicalUrl });
+        return !res?.error;
+    } catch {
+        return false;
+    }
+}
+
 /** Builds zero-entitlement NFC NDEF HTTPS + Companion app handoff URLs for an item barcode or crate ID. */
 export function buildNfcTagLinks(target: NfcTagTarget): NfcTagLinks {
     if (target.type === 'item') {
