@@ -85,6 +85,12 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw BridgeError.engineFailed("AR model download failed")
         }
+        // A USDZ is a zip ("PK"); Drive answers 200 with an HTML page for unshared or scan-gated files.
+        let head = try FileHandle(forReadingFrom: tmp).read(upToCount: 2) ?? Data()
+        guard head == Data([0x50, 0x4B]) else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw BridgeError.engineFailed("AR model is not a USDZ file (check the Drive sharing)")
+        }
         try FileManager.default.moveItem(at: tmp, to: target)
         return target
     }
