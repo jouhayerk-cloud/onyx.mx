@@ -17,9 +17,16 @@ enum WidgetSnapshot {
     static let appGroup = "group.com.onyx.companion"
     static let widgetKind = "OnyxLatestItems"
 
+    /// The App Group container, or Application Support when a free-ID sideload stripped the group.
     static var folder: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
-            .appendingPathComponent("LatestItems", isDirectory: true)
+        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        return base?.appendingPathComponent("LatestItems", isDirectory: true)
+    }
+
+    /// Sign-out: delete the cards and thumbnails.
+    static func clear() {
+        if let folder { try? FileManager.default.removeItem(at: folder) }
     }
 
     static var cardsFile: URL? { folder?.appendingPathComponent("cards.json") }

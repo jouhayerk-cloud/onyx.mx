@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Count items in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Count items in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta los artículos en ${applicationName}"
+          }
+        }
+      }
+    },
     "Find ${target} in ${applicationName}" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48,6 +65,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ir a ${view} en ${applicationName}"
+          }
+        }
+      }
+    },
+    "How many items in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How many items in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuántos artículos hay en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Latest items in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest items in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Últimos artículos en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Look up ${item} in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look up ${item} in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busca los datos de ${item} en ${applicationName}"
           }
         }
       }
@@ -133,6 +201,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muestra ${view} en ${applicationName}"
+          }
+        }
+      }
+    },
+    "Status of ${item} in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status of ${item} in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado de ${item} en ${applicationName}"
+          }
+        }
+      }
+    },
+    "What is ${item} in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is ${item} in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué es ${item} en ${applicationName}"
+          }
+        }
+      }
+    },
+    "What is new in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is new in ${applicationName}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué hay de nuevo en ${applicationName}"
           }
         }
       }
