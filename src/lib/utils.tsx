@@ -147,30 +147,17 @@ export async function fetchScriptWithTimeout(init: RequestInit, payloadChars: nu
   }
 }
 
+/** Largest video the Apps Script uploadMedia path takes. */
+export const MAX_SCRIPT_VIDEO_BYTES = 25 * 1024 * 1024;
+
 export async function handleFileUpload(file: File, user: any): Promise<{ fileId: string; thumbnailUrl: string; originalFile: File } | null> {
-  if (file.type.startsWith('video/')) {
-    try {
-      console.log(`[Supabase] Uploading video ${file.name} (${Math.round(file.size / 1024 / 1024)}MB)...`);
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
-      const { data, error } = await supabase.storage.from('inventory-media').upload(`videos/${fileName}`, file, {
-        cacheControl: '3600',
-        upsert: false
-      });
-      if (error) throw error;
-      
-      const { data: { publicUrl } } = supabase.storage.from('inventory-media').getPublicUrl(`videos/${fileName}`);
-      
-      console.log(`[Supabase] Successfully uploaded video: ${publicUrl}`);
-      return {
-        fileId: fileName,
-        thumbnailUrl: publicUrl,
-        originalFile: file
-      };
-    } catch (error) {
-      console.error('Supabase video upload error:', error);
-      throw error;
-    }
+  const isVideo = file.type.startsWith('video/');
+  // shortcut: videos go through the Apps Script base64 path, so they stop at 25 MB
+  // (the web app caps a request near 50 MB and base64 adds a third). Never fall back to
+  // the Supabase bucket (egress). Upgrade: resumable Drive upload, after the Origin-header
+  // spike in docs/plans/supabase-egress-and-gdrive-3d-2026-12-17.md.
+  if (isVideo && file.size > MAX_SCRIPT_VIDEO_BYTES) {
+    throw new Error(`Video too large (${Math.round(file.size / 1024 / 1024)} MB). The limit is ${MAX_SCRIPT_VIDEO_BYTES / 1024 / 1024} MB: trim or compress it and try again.`);
   }
 
   return new Promise((resolve, reject) => {
@@ -200,9 +187,11 @@ export async function handleFileUpload(file: File, user: any): Promise<{ fileId:
         const result = await response.json();
         if (result.status === 'success') {
           console.log(`[Drive] Successfully uploaded: ${result.fileId}`);
+          // A Drive link has no extension, so mark videos for isVideoFile.
+          const driveUrl = result.url || `https://drive.google.com/uc?export=view&id=${result.fileId}`;
           resolve({
             fileId: result.fileId,
-            thumbnailUrl: result.url || `https://drive.google.com/uc?export=view&id=${result.fileId}`,
+            thumbnailUrl: isVideo ? `${driveUrl}&video=1` : driveUrl,
             originalFile: file
           });
         } else {
@@ -499,6 +488,8 @@ export const isVideoFile = (fileName: string) => {
   // Cutting at '&' is safe for real query strings because '?' is cut anyway,
   // and Drive URLs ("uc?export=view&id=...") have no extension to find either
   // way.
+  // Drive videos carry no extension; handleFileUpload marks them with &video=1.
+  if (/[?&]video=1(&|$)/.test(fileName)) return true;
   const cleanUrl = fileName.split(/[?#&]/)[0];
   const ext = cleanUrl.split('.').pop()?.toLowerCase();
   return ['mov', 'mp4', 'webm', 'ogg', 'm4v', 'avi', 'mkv'].includes(ext || '');
