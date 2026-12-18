@@ -1,0 +1,140 @@
+import Combine
+import Foundation
+import SwiftUI
+import WebKit
+
+/// Central coordinator for hardware sheets, floating dock visibility, and JS hardware event dispatch.
+@MainActor
+final class OnyxHardwareHub: ObservableObject {
+    static let shared = OnyxHardwareHub()
+
+    enum CameraMode: String {
+        case photo
+        case video
+    }
+
+    enum CameraSource: String {
+        case camera
+        case library
+    }
+
+    struct ScannerRequest: Identifiable {
+        let id = UUID()
+        let batch: Bool
+        let symbologies: [String]
+        let onScan: (String, String) -> Void
+        let onFinish: ([[String: String]], Bool) -> Void
+    }
+
+    struct CameraRequest: Identifiable {
+        let id = UUID()
+        let mode: CameraMode
+        let source: CameraSource
+        let maxDimension: CGFloat?
+        let quality: CGFloat
+        let maxDurationSec: TimeInterval?
+        let onFinish: ([String: Any]) -> Void
+    }
+
+    enum ActiveSheet: Identifiable {
+        case scanner(ScannerRequest)
+        case camera(CameraRequest)
+
+        var id: UUID {
+            switch self {
+            case .scanner(let request):
+                return request.id
+            case .camera(let request):
+                return request.id
+            }
+        }
+    }
+
+    @Published var activeSheet: ActiveSheet?
+    @Published var isDockVisible: Bool = true
+
+    private weak var webView: WKWebView?
+
+    private init() {}
+
+    func attach(webView: WKWebView) {
+        self.webView = webView
+    }
+
+    func emitEvent(_ payload: [String: Any]) {
+        guard let webView,
+              JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        let js = "window.__onyxHardwareEvent && window.__onyxHardwareEvent(\(json));"
+        webView.evaluateJavaScript(js) { _, error in
+            if let error = error {
+                print("[OnyxHardwareHub] JS eval error: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func openQuickScan() {
+        guard activeSheet == nil else { return }
+        let once = OnceFlag()
+        let request = ScannerRequest(
+            batch: false,
+            symbologies: [],
+            onScan: { [weak self] payload, symbology in
+                guard once.claim() else { return }
+                self?.emitEvent([
+                    "type": "dockScan",
+                    "payload": payload,
+                    "symbology": symbology,
+                ])
+            },
+            onFinish: { [weak self] items, cancelled in
+                guard !cancelled,
+                      let first = items.first,
+                      let payload = first["payload"],
+                      once.claim() else {
+                    return
+                }
+                self?.emitEvent([
+                    "type": "dockScan",
+                    "payload": payload,
+                    "symbology": first["symbology"] ?? "",
+                ])
+            }
+        )
+        activeSheet = .scanner(request)
+    }
+
+    func openQuickCamera() {
+        guard activeSheet == nil else { return }
+        let request = CameraRequest(
+            mode: .photo,
+            source: .camera,
+            maxDimension: 2048,
+            quality: 0.85,
+            maxDurationSec: nil,
+            onFinish: { [weak self] result in
+                self?.emitEvent([
+                    "type": "dockCapture",
+                    "result": result,
+                ])
+            }
+        )
+        activeSheet = .camera(request)
+    }
+}
+
+private final class OnceFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !claimed else { return false }
+        claimed = true
+        return true
+    }
+}

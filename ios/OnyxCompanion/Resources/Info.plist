@@ -4,6 +4,11 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>es</string>
+    </array>
     <key>CFBundleDisplayName</key>
     <string>Onyx Companion</string>
     <key>CFBundleExecutable</key>
@@ -50,5 +55,13 @@
             </array>
         </dict>
     </array>
+    <key>NSCameraUsageDescription</key>
+    <string>Onyx Companion uses the camera to capture item photos/videos, scan barcodes and QR codes, and preview pieces in AR.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Onyx Companion uses the microphone when recording item videos.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Onyx Companion accesses your photo library to attach existing photos and videos to inventory items.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Onyx Companion uses Bluetooth to pair with and print labels on thermal printers.</string>
 </dict>
 </plist>
