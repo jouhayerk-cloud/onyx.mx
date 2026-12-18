@@ -68,6 +68,12 @@ public struct WebContainer: UIViewRepresentable {
             name: OnyxBleBridge.handlerName
         )
 
+        configuration.userContentController.addScriptMessageHandler(
+            context.coordinator.arBridge,
+            contentWorld: .page,
+            name: OnyxARBridge.handlerName
+        )
+
         configuration.userContentController.add(
             context.coordinator.chromeBridge,
             contentWorld: .page,
@@ -103,6 +109,7 @@ public struct WebContainer: UIViewRepresentable {
         let scannerBridge = OnyxScannerBridge()
         let cameraBridge = OnyxCameraBridge()
         let bleBridge = OnyxBleBridge()
+        let arBridge = OnyxARBridge()
         let chromeBridge = OnyxChromeBridge()
         @MainActor private weak var webView: WKWebView?
         @MainActor private var isPageLoaded = false
