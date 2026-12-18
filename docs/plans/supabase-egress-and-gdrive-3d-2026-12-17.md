@@ -13,7 +13,9 @@ Goal: eliminate Supabase excess-usage lockouts by moving heavy media (videos, 3D
 | `inventory` (all columns) | 787 | 26 MB |
 | `inventory.spatial_points` (not synced) | 676 | 17 MB |
 | `inventory.processed_media_urls` (synced) | | 7.5 MB |
-| `item_segmentation` (synced, `select('*')`) | 754 | 5.2 MB |
+| `item_segmentation` (synced, `select('*')`) | 754 | 5.2 MB on disk; ~16 MB as JSON (`contour_points` 11 MB, `svg_data` 5.2 MB) |
+| `processed_media_urls._pixel_map_hex` (master map, synced) | 676 | ~25 MB as JSON (~37 KB/item) |
+| `processed_media_urls._pixel_map_hex_N` (old per-angle duplicates) | ~55 | ~1.2 MB |
 | `inventory.spatial_masks` / `spatial_boxes_2d` / `_3d` | | 207 kB / none / none |
 | `finance` | 201 | 76 kB |
 | `shipments` | 1 | 210 kB |
@@ -66,8 +68,10 @@ Real call sites (the earlier list named `useArchive.ts` / `useArchiveItems.ts`, 
 - **Printed QR labels** (`PackingModule.tsx:152, 189`, `UnifiedInventoryView.tsx:983`) encode the Supabase `artifact?tagid=` edge URL, so every scan is an edge call. Switch new labels to the GitHub Pages `?tagid=` URL (`App.tsx:100` / `MainAppView.tsx:154` already resolve it).
 
 ### P1 — Wide JSONB columns in sync
-- `processed_media_urls` (7.5 MB, likely the `_pixel_map_hex` entries) rides in `INVENTORY_SYNC_COLUMNS`; `item_segmentation` (5.2 MB) syncs `select('*')`. Masks/boxes are negligible (207 kB).
-- **Action**: keep hex maps out of the synced copy (lazy-load by `id` in the hex editor) and project `item_segmentation` columns; offload new heavy maps to Drive JSON.
+- **`item_segmentation`: done (Wave 1b)** — removed from the `syncEngine` pull. Nothing read the local RxDB copy; `segmentationStore.ts` reads Supabase directly.
+- **Master hex map (`_pixel_map_hex`, ~25 MB)**: kept in the synced copy on purpose (`database.ts:12`); lists, swatches and axonometric icons read it (`utils.tsx:2091`, `axonometric.ts:418`, `run.ts:519`). Moving it out means lazy-loading in those readers or a smaller synced preview (e.g. 30x30) — **design decision for Ramses**.
+- Old `_pixel_map_hex_N` duplicates (~1.2 MB): save paths already delete them; a one-off SQL cleanup is a DB write and needs Ramses's OK.
+- Masks/boxes are negligible (207 kB).
 
 ### P2 — Archive views, Edge Functions & MCP
 - `useArchive.ts:44, 120, 147`, `useArchiveItems.ts:66, 253`: `select('*')` on archive tables; project columns once their row shape is checked.
@@ -83,5 +87,6 @@ Real call sites (the earlier list named `useArchive.ts` / `useArchiveItems.ts`, 
    - QR links in `PackingModule.tsx` (3) and `UnifiedInventoryView.tsx` (1) moved to the GitHub Pages `?tagid=` URL.
    - Left as is: single-row edit reads (`ImageCanvasView`, `ProcessView`, `BatchActionsModal`, `ai/run.ts`, `inventoryCreate`); `ai/run.ts` uses `spatial_points`.
    - `tsc --noEmit`: no new errors (4 pre-existing in untouched files).
+   - Committed locally: `c7dc43a4`; Wave 1b (`item_segmentation` pull removed) committed on top. Not pushed (Ramses: continue locally).
 2. **Wave 2**: resumable-upload Origin spike, then route new video uploads to Drive. Bucket migration/purge only on Ramses's OK.
-3. **Wave 3**: hex maps out of synced `processed_media_urls`, projected `item_segmentation`, 3D/AR Drive cache in `OnyxCompanion`, browser Drive API v3 loader.
+3. **Wave 3**: hex-map decision (above), 3D/AR Drive cache in `OnyxCompanion`, browser Drive API v3 loader.
