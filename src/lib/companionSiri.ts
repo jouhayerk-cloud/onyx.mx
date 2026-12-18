@@ -164,7 +164,8 @@ export function installCurrentItemSync(): () => void {
 
     const push = () => {
         const row = store.get(SelectedItemRowAtom);
-        const itemId = row != null && row !== '' ? String(row) : null;
+        // Same id form as the Siri index entities (inventory:<id>), so the on-screen item resolves.
+        const itemId = row != null && row !== '' ? `inventory:${row}` : null;
         if (itemId === lastItemId) return;
         lastItemId = itemId;
         handler.postMessage({ op: 'current', itemId });
