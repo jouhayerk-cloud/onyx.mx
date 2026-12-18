@@ -1,6 +1,7 @@
 
 import { onyxQueries } from './onyxQueries';
 import { supabase } from '../../lib/supabase';
+import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 
 export const onyxToolDefinitions = [
     {
@@ -225,7 +226,7 @@ export const onyxToolHandlers = {
     },
     get_item_samples: async ({ limit }: any) => {
         try {
-            const { data, error } = await supabase.from('inventory').select('*').limit(limit || 5);
+            const { data, error } = await supabase.from('inventory').select(INVENTORY_SYNC_COLUMNS).limit(limit || 5);
             if (error) return { error: error.message };
             return data;
         } catch (err: any) {

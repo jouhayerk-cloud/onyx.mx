@@ -15,12 +15,12 @@ import {
     syncQueueCountAtom,
     lastSyncedAtAtom,
 } from './atoms';
-import { getDatabase, syncSelect, SYNC_PAGE_SIZE } from './database';
+import { getDatabase, syncSelect, SYNC_PAGE_SIZE, LAST_SYNC_KEY, tableSyncKey } from './database';
 import { supabase } from './supabase';
 import toast from '../features/onyxIsland/notify/toast';
 import { tr } from './i18n';
 
-export const LAST_SYNC_KEY = 'onyx_last_synced_at';
+export { LAST_SYNC_KEY };
 // A page that takes longer than this is abandoned (request aborted) so sync can never hang.
 const PULL_TIMEOUT_MS = 30_000;
 
@@ -127,7 +127,8 @@ export function useSyncEngine() {
                 }
 
                 // Step 2: Delta pull from Supabase
-                const since = localStorage.getItem(LAST_SYNC_KEY);
+                // Older installs only have the shared key: it seeds each table's first checkpoint.
+                const sharedSince = localStorage.getItem(LAST_SYNC_KEY);
                 const startedAt = new Date().toISOString();
                 const db = await getDatabase();
                 const tables = [
@@ -135,10 +136,8 @@ export function useSyncEngine() {
                     { name: 'logistics' as const, col: db.logistics },
                     { name: 'finance' as const, col: db.finance },
                     { name: 'production' as const, col: db.production },
-                    // Pulled like any other table. Rows are written directly to
-                    // Supabase by the wizard rather than queued locally, so this
-                    // only ever needs to come down.
-                    { name: 'item_segmentation' as const, col: db.item_segmentation },
+                    // item_segmentation is not pulled: nothing reads the local copy (segmentationStore.ts
+                    // reads Supabase directly), and its contours + SVG are ~16 MB of egress per device.
                 ];
 
                 let totalPulled = 0;
@@ -147,13 +146,15 @@ export function useSyncEngine() {
                     const { name, col } = tables[i];
                     if (!col) continue;
                     showSyncProgress(tr("Pulling Updates"), name, i, tables.length);
+                    const since = localStorage.getItem(tableSyncKey(name)) ?? sharedSince;
                     const { count, ok } = await deltaPull(name, col, since);
                     totalPulled += count;
-                    if (!ok) failedTables.push(name);
+                    if (ok) localStorage.setItem(tableSyncKey(name), startedAt);
+                    else failedTables.push(name);
                 }
 
-                // Only advance the checkpoint when every table came down, so a timed-out table is
-                // pulled again next time. The start time is used so rows changed mid-sync are re-pulled.
+                // Each table advances its own checkpoint above; the shared one (read by the manual poll and
+                // shown as last synced) only advances when every table came down. The start time is used so rows changed mid-sync are re-pulled.
                 if (failedTables.length === 0) {
                     localStorage.setItem(LAST_SYNC_KEY, startedAt);
                     setLastSynced(startedAt);
