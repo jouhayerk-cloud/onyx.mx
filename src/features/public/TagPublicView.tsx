@@ -25,6 +25,7 @@ import {
     Loader2
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
+import { decodeHexPngFromUrl } from '../../lib/hexMapStorage';
 import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
 import '../logistics/TagView.css';
 import './TagPublicView.css';
@@ -401,15 +402,37 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
         return getItemExtractedColors(norm, rawItem || norm);
     }, [record, rawItem]);
 
+    const [hexDecodedTick, setHexDecodedTick] = useState(0);
+
+    useEffect(() => {
+        const url = record?.hexPngUrl;
+        if (!url) return;
+        let alive = true;
+        void decodeHexPngFromUrl(url).then(decoded => {
+            if (alive && decoded) setHexDecodedTick(t => t + 1);
+        });
+        return () => { alive = false; };
+    }, [record?.hexPngUrl]);
+
+    const buildPublicHexPmu = useCallback((rec: PublicArtifactRecord): Record<string, string> | undefined => {
+        const out: Record<string, string> = {};
+        if (rec.hexMap) out._pixel_map_hex = rec.hexMap;
+        if (rec.hexPngUrl) out._hex_png_url = rec.hexPngUrl;
+        if (rec.hexPngDims) out._hex_png_dims = rec.hexPngDims;
+        if (rec.bandShades) out._band_shades = rec.bandShades;
+        return Object.keys(out).length ? out : undefined;
+    }, []);
+
     const bandShades = useMemo(() => {
         if (!record) return [];
-        const itemData = { ...rawItem, processed_media_urls: record.hexMap ? { _pixel_map_hex: record.hexMap } : undefined };
+        const pmu = buildPublicHexPmu(record);
+        const itemData = { ...rawItem, processed_media_urls: pmu };
         try {
             return getItemBandShades(normalizeInventoryData(itemData), itemData);
         } catch (e) {
             return [];
         }
-    }, [record, rawItem]);
+    }, [record, rawItem, buildPublicHexPmu, hexDecodedTick]);
 
     // ── 3D Axonometric ──────────────────────────────────────────────────────
     useEffect(() => {
@@ -423,17 +446,17 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
             shortDescription: rawItem.short_description || record.name || '',
             color: rawItem.color || record.colors[0] || record.stone || ''
         };
+        const pmu = buildPublicHexPmu(record);
         const itemData = {
-            hexString: record.hexMap,
-            hex_string: record.hexMap,
-            processed_media_urls: record.hexMap ? { _pixel_map_hex: record.hexMap } : undefined,
+            ...(record.hexPngUrl ? {} : { hexString: record.hexMap, hex_string: record.hexMap }),
+            processed_media_urls: pmu,
             ...rawItem
         };
         getAdvancedAxoDataUrl(norm, itemData, { hairlineColor: theme === 'light' ? '#64748b' : '#a3a3a3' })
             .then(url => { if (alive) setAxoDataUrl(url); })
             .catch(() => { if (alive) setAxoDataUrl(record.icon); });
         return () => { alive = false; };
-    }, [record, rawItem, theme]);
+    }, [record, rawItem, theme, buildPublicHexPmu]);
 
     const dimsStr = useMemo(() => {
         const dims = record ? [record.specs.lengthCm, record.specs.widthCm, record.specs.heightCm].filter(Boolean) : [];
@@ -451,7 +474,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                 ...rawItem,
                 // The PDF reads clean room photos from processed_media_urls values (record.images is processed-only).
                 processed_media_urls: {
-                    ...(record.hexMap ? { _pixel_map_hex: record.hexMap } : {}),
+                    ...(buildPublicHexPmu(record) || {}),
                     ...Object.fromEntries(record.images.map(u => [u, u])),
                 },
                 // The cutouts arrive as a list; the PDF reads them from spatial_masks angle entries.

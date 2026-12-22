@@ -3354,9 +3354,9 @@ export const esCatalog: Record<string, string> = {
   'Could not copy the tag': 'No se pudo copiar el tag',
   'Sync fields': 'Sincronizar campos',
   'Sync calculated fields?': '¿Sincronizar campos calculados?',
-  'This writes the calculated fields of every item to the database.': 'Esto escribe los campos calculados de todos los artículos en la base de datos.',
+  'The database recomputes USD and codes for every Book 826 item. Tagids are kept.': 'La base de datos recalcula USD y códigos de todos los artículos del Libro 826. Los tagids no cambian.',
   'Sync now': 'Sincronizar ahora',
-  'Write the calculated fields of every item to the database': 'Escribe los campos calculados de todos los artículos en la base de datos',
+  'Recompute USD and codes for every Book 826 item': 'Recalcula USD y códigos de todos los artículos del Libro 826',
   'Inventory figures': 'Cifras del inventario',
   'Shape and type': 'Forma y tipo',
   'Pick a pair, or type below. Both stay in step.': 'Elige un par o escribe abajo. Ambos se mantienen sincronizados.',
@@ -4262,4 +4262,5 @@ export const esCatalog: Record<string, string> = {
   'Signing in…': 'Iniciando sesión…',
   'Connection timed out. Check your internet or configuration.': 'Se agotó el tiempo de conexión. Revisa tu internet o la configuración.',
   'Failed to connect to authentication server': 'No se pudo conectar con el servidor de autenticación',
+  // Cloud Vision & Batch
 };

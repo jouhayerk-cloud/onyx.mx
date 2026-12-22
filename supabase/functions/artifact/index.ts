@@ -61,6 +61,26 @@ function publicArtifact(item: Record<string, unknown>) {
   const s = (v: unknown) => String(v ?? '').trim()
   const tag = s(item.book_barcode)
   const images = processedImages(item)
+  let pmuObj: Record<string, unknown> = {}
+  const rawPmu = item.processed_media_urls
+  if (rawPmu && typeof rawPmu === 'object') {
+    pmuObj = rawPmu as Record<string, unknown>
+  } else if (typeof rawPmu === 'string' && rawPmu.trim().startsWith('{')) {
+    try { pmuObj = JSON.parse(rawPmu) || {} } catch (_e) { pmuObj = {} }
+  }
+  const rawHex = typeof pmuObj['_pixel_map_hex'] === 'string' ? pmuObj['_pixel_map_hex'].trim() : ''
+  const dims = typeof pmuObj['dimensions'] === 'string' ? pmuObj['dimensions'].trim() : ''
+  const hexMap = rawHex
+    ? (/^\d+x\d+:/.test(rawHex) ? rawHex : (dims ? `${dims}:${rawHex}` : rawHex))
+    : null
+  const hexPngUrl = isHttp(pmuObj['_hex_png_url']) ? cleanImageUrl(String(pmuObj['_hex_png_url'])) : null
+  const hexPngDims = typeof pmuObj['_hex_png_dims'] === 'string' && pmuObj['_hex_png_dims'].trim()
+    ? pmuObj['_hex_png_dims'].trim()
+    : null
+  const bandShades = typeof pmuObj['_band_shades'] === 'string' && pmuObj['_band_shades'].trim()
+    ? pmuObj['_band_shades'].trim()
+    : null
+
   return {
     tag,
     vendor: tag.slice(0, 2).toUpperCase(),
@@ -87,16 +107,10 @@ function publicArtifact(item: Record<string, unknown>) {
     // Processed only: this used to serve the first raw upload from media_urls.
     cleanPhotoUrl: images[0] || null,
     svgUrl: isHttp(item.generated_svg_url) ? cleanImageUrl(item.generated_svg_url) : null,
-    hexMap: (() => {
-      let raw = item.processed_media_urls
-      if (raw && typeof raw === 'string' && raw.trim().startsWith('{')) {
-        try { raw = JSON.parse(raw) } catch (_e) { raw = {} }
-      }
-      if (raw && typeof raw === 'object' && (raw as Record<string, unknown>)['_pixel_map_hex']) {
-        return String((raw as Record<string, unknown>)['_pixel_map_hex'])
-      }
-      return null
-    })(),
+    hexMap,
+    hexPngUrl,
+    hexPngDims,
+    bandShades,
   }
 }
 

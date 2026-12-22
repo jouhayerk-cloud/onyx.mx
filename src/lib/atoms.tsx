@@ -329,7 +329,7 @@ export const batchActionItemsDataAtom = atom<InventoryItem[]>([]);
 export const isMarketMultiSelectModeAtom = atom(false);
 export const marketMultiSelectItemsAtom = atom<InventoryItem[]>([]);
 
-export const activeViewAtom = atomWithStorage<'create' | 'inventory' | 'logistics' | 'warehouse' | 'trucking' | 'packing' | 'finance' | 'upload' | 'control' | 'dashboard' | 'overview' | 'workbook' | 'typeboard' | 'store' | 'process' | 'viewer' | 'welcome' | 'onyx' | 'pico-bridge' | 'onyx-reg' | 'devices' | 'threed' | 'image-canvas'>('activeView', 'welcome', sessionJSONStorage);
+export const activeViewAtom = atomWithStorage<'create' | 'inventory' | 'logistics' | 'warehouse' | 'trucking' | 'packing' | 'finance' | 'upload' | 'control' | 'dashboard' | 'overview' | 'workbook' | 'typeboard' | 'store' | 'process' | 'viewer' | 'welcome' | 'onyx' | 'pico-bridge' | 'onyx-reg' | 'devices' | 'threed' | 'image-canvas' | 'gallery'>('activeView', 'welcome', sessionJSONStorage);
 
 /** The inventory row, its 0-based still photo and tool that the ImageCanvas view opens on. */
 export interface ImageCanvasTarget {
@@ -341,6 +341,8 @@ export interface ImageCanvasTarget {
 export const imageCanvasTargetAtom = atom(null as ImageCanvasTarget | null);
 /** The item ids sent to ImageCanvas from the inventory selection dock; the view lists them to switch between. */
 export const imageCanvasItemIdsAtom = atom<string[]>([]);
+/** The item ids sent to the Gallery view from the inventory selection dock. */
+export const galleryItemIdsAtom = atom<string[]>([]);
 export const onyxMessagesAtom = atom<any[]>([]);
 export const onyxIsListeningAtom = atom<boolean>(false);
 export const onyxIsTypingAtom = atom<boolean>(false);

@@ -65,6 +65,7 @@ import { islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import { SyncStatusBadge } from '../../components/SyncStatusBadge';
 import { ViewSkeleton } from '../../components/ui/ViewSkeleton';
 import { useRemoteControl } from '../pico/useRemoteControl';
+import { useWebMcpTools } from '../webmcp/useWebMcpTools';
 import { tr } from '../../lib/i18n';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 
@@ -104,6 +105,7 @@ const ItemsPayWizard     = React.lazy(() => import('../finance/ItemsPayWizard').
 const DevicesView        = React.lazy(() => import('../pico/devices/DevicesView').then(m => ({ default: m.DevicesView })));
 const PackagingStudio    = React.lazy(() => import('../packaging/PackagingStudio').then(m => ({ default: m.PackagingStudio })));
 const ImageCanvasView    = React.lazy(() => import('../imageCanvas/ImageCanvasView').then(m => ({ default: m.ImageCanvasView })));
+const GalleryView        = React.lazy(() => import('../gallery/GalleryView').then(m => ({ default: m.GalleryView })));
 // ──────────────────────────────────────────────────────────────────────────────
 
 export function MainAppView() {
@@ -143,6 +145,7 @@ export function MainAppView() {
 
     // OnyxChan Remote State Control — listens for Supabase Realtime broadcasts
     useRemoteControl();
+    useWebMcpTools();
 
     // Deep Link Effect
     useEffect(() => {
@@ -307,6 +310,7 @@ export function MainAppView() {
             case 'pico-bridge': return <DevicesView />;
             case 'devices': return <DevicesView />;
             case 'image-canvas': return (user?.role === 'Developer' || user?.role === 'Admin') ? <ImageCanvasView /> : <InventoryView />;
+            case 'gallery': return (user?.role === 'Developer' || user?.role === 'Admin') ? <GalleryView /> : <InventoryView />;
 
             default:
                 return <InventoryView />;

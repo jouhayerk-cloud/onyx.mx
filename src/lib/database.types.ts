@@ -279,6 +279,7 @@ export type Database = {
           axo_icon_url: string | null
           top_type: string | null
           character_ai: string | null
+          gallery_drive: Json | null
           invoice_title: string | null
           shopify_title: string | null
           canonical_type: string | null
@@ -362,6 +363,7 @@ export type Database = {
           axo_icon_url?: string | null
           top_type?: string | null
           character_ai?: string | null
+          gallery_drive?: Json | null
           invoice_title?: string | null
           shopify_title?: string | null
           canonical_type?: string | null
@@ -445,6 +447,7 @@ export type Database = {
           axo_icon_url?: string | null
           top_type?: string | null
           character_ai?: string | null
+          gallery_drive?: Json | null
           invoice_title?: string | null
           shopify_title?: string | null
           canonical_type?: string | null

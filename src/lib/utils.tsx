@@ -1,6 +1,6 @@
 
 
-import { segmentationColors, SCRIPT_URL, vendors , DEFAULT_EXCHANGE_RATE} from './consts';
+import { segmentationColors, SCRIPT_URL, vendors } from './consts';
 import { isHeic, convertHeicBlobToJpegBlob, convertHeicFileToJpegFile, getRenderableHeicUrl } from './heic';
 export { isHeic, convertHeicBlobToJpegBlob, convertHeicFileToJpegFile, getRenderableHeicUrl } from './heic';
 import type { BoundingBoxMaskType } from './Types';
@@ -9,6 +9,7 @@ import { supabase } from './supabase';
 import heic2any from 'heic2any';
 import { findContourPixels, simplifyContourPoints, trimRectPixels } from './workers/imagePixels';
 import { runPixelOp, canvasToDataUrl } from './workers/imageWorkerClient';
+import { peekItemFullHexMap } from './hexPngCache';
 export { reconstructRgbPixelMap, type RgbPixel, type ReconstructedPixelMap } from './colorExtractor';
 
 export function resolveUserRole(email: string): UserRole {
@@ -2056,6 +2057,9 @@ export function extractRawItemHexString(itemData: any): string | undefined {
     if (!itemData) return undefined;
     if (itemData.hexString) return itemData.hexString;
     if (itemData.hex_string) return itemData.hex_string;
+
+    const cachedFull = peekItemFullHexMap(itemData);
+    if (cachedFull) return cachedFull;
     
     if (itemData.spatial_points || itemData.spatialPoints) {
         let sp = itemData.spatial_points || itemData.spatialPoints;
@@ -2080,79 +2084,59 @@ export function extractRawItemHexString(itemData: any): string | undefined {
             try { pmu = JSON.parse(pmu); } catch(e){}
         }
         if (typeof pmu === 'object' && pmu && pmu['_pixel_map_hex']) {
-            return pmu['_pixel_map_hex'];
+            const rawHex = String(pmu['_pixel_map_hex']);
+            if (/^\s*\d+x\d+:/.test(rawHex)) return rawHex;
+            return pmu.dimensions ? `${pmu.dimensions}:${rawHex}` : rawHex;
         }
     }
     return undefined;
 }
 
+/**
+ * Has the database recompute the USD and AQ/LD codes of every Book 826 item
+ * (trigger trg_inventory_book_fields, at the database rate) and fill a missing
+ * tagid; an existing tagid is never changed. It re-saves each row's own price,
+ * read from the database so a stale local copy cannot overwrite a newer one.
+ * Books 825 and 326 are read-only and are not touched.
+ */
 export async function syncAllCalculatedFieldsToDB(
-    items: any[],
-    exchangeRate: number,
     db?: any,
     onProgress?: (pct: number, current: number, total: number) => void
-): Promise<number> {
-    if (!items || items.length === 0) return 0;
+): Promise<{ updated: number; failed: number; total: number }> {
+    const { data: rows, error } = await supabase
+        .from('inventory')
+        .select('id, price_mxn')
+        .eq('workbook', 'v826')
+        .gt('price_mxn', 0);
+    if (error) throw error;
 
-    let updatedCount = 0;
+    const list = rows ?? [];
+    const total = list.length;
+    let updated = 0;
+    let failed = 0;
     const chunkSize = 20;
-    const total = items.length;
 
     for (let i = 0; i < total; i += chunkSize) {
-        const chunk = items.slice(i, i + chunkSize);
-        await Promise.all(chunk.map(async (item) => {
-            const id = item.data?.id || item.row || item.id;
-            if (!id) return;
-
-            const norm = normalizeInventoryData(item.data || item);
-            const calculated = calculateCodesAndPrices(norm, exchangeRate || DEFAULT_EXCHANGE_RATE, norm.workbook || 'v326');
-
-            const costMxn = parseFloat(norm.price || norm.price_mxn) || 0;
-            const costUsd = costMxn / (exchangeRate || DEFAULT_EXCHANGE_RATE);
-
-            const parseNumOrNull = (val: any) => {
-                if (val === '-' || val === null || val === undefined || val === '') return null;
-                const n = Number(val);
-                return isNaN(n) ? null : n;
-            };
-
-            const updatePayload: any = {
-                book_barcode: calculated.bookBarcode && calculated.bookBarcode !== '-' ? calculated.bookBarcode : null,
-                book_aq_code: calculated.bookAqCode && calculated.bookAqCode !== '-' ? calculated.bookAqCode : null,
-                book_land_code: calculated.bookLandCode && calculated.bookLandCode !== '-' ? calculated.bookLandCode : null,
-                box_land_code: calculated.bookLandCode && calculated.bookLandCode !== '-' ? calculated.bookLandCode : null,
-                book_retail: parseNumOrNull(calculated.bookRetail),
-                book_landed: parseNumOrNull(calculated.bookLanded),
-                book_acquisition: parseNumOrNull(calculated.bookAcquisition),
-                price_mxn: parseNumOrNull(norm.price || norm.price_mxn),
-                price_usd: !isNaN(costUsd) && costUsd > 0 ? Math.round(costUsd * 100) / 100 : null,
-                updated_at: new Date().toISOString()
-            };
-
-            const { error } = await supabase.from('inventory').update(updatePayload).eq('id', id);
-            if (!error) {
-                updatedCount++;
-                if (db) {
-                    try {
-                        const existing = await db.inventory.findOne(String(id)).exec();
-                        if (existing) {
-                            await existing.patch({
-                                book_barcode: updatePayload.book_barcode,
-                                book_aq_code: updatePayload.book_aq_code,
-                                box_land_code: updatePayload.box_land_code,
-                                book_retail: updatePayload.book_retail,
-                                book_landed: updatePayload.book_landed,
-                                price_mxn: updatePayload.price_mxn,
-                                price_usd: updatePayload.price_usd,
-                                updated_at: updatePayload.updated_at
-                            });
-                        }
-                    } catch (rxErr) {
-                        // ignore schema mismatch
-                    }
-                }
-            } else {
-                console.warn(`[Sync DB] Failed to update item ${id}:`, error);
+        await Promise.all(list.slice(i, i + chunkSize).map(async ({ id, price_mxn }) => {
+            // Naming price_mxn fires the trigger; the price filter skips a row whose price changed since the read.
+            const { data, error } = await supabase
+                .from('inventory')
+                .update({ price_mxn, updated_at: new Date().toISOString() })
+                .eq('id', id)
+                .eq('workbook', 'v826')
+                .eq('price_mxn', price_mxn as number)
+                .select('book_acquisition, book_landed, book_retail, book_aq_code, book_land_code, book_barcode, updated_at');
+            if (error || !data?.length) {
+                failed++;
+                console.warn(`[Sync DB] Item ${id} not updated:`, error ?? 'no row matched (no permission, or the price changed)');
+                return;
+            }
+            updated++;
+            try {
+                const doc = await db?.inventory.findOne(String(id)).exec();
+                await doc?.patch(data[0]);
+            } catch {
+                // The local copy catches up on the next pull.
             }
         }));
 
@@ -2162,7 +2146,7 @@ export async function syncAllCalculatedFieldsToDB(
         }
     }
 
-    return updatedCount;
+    return { updated, failed, total };
 }
 
 /**

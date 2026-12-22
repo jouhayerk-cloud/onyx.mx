@@ -42,6 +42,12 @@
     "drive_file_id": "1_E-BDxMz4NJssLriNb-QKLkIZf3a1hIi"
   },
   {
+    "barcode": "EM826104OHFM",
+    "archetype": "mirror",
+    "artifact_url": "/models/3d/EM826104OHFM.html",
+    "drive_file_id": "1n0FX2QuneaohPNush-ka3V-tIuH4Nglo"
+  },
+  {
     "barcode": "EM826105HLA",
     "archetype": "wall_panel",
     "artifact_url": "/models/3d/EM826105HLA.html",
@@ -474,6 +480,24 @@
     "drive_file_id": "1POEND65_FmIOVhX98_-YVJgkos8JJRnX"
   },
   {
+    "barcode": "EM82670LO",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/EM82670LO.html",
+    "drive_file_id": "1lMsqnc30o2m2CK67SkQW0O2-PG14Y4nL"
+  },
+  {
+    "barcode": "EM82671LO",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/EM82671LO.html",
+    "drive_file_id": "19WWREvFlOZjzpy9QV7x2Mxp4QZ-0eOMP"
+  },
+  {
+    "barcode": "EM82672LO",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/EM82672LO.html",
+    "drive_file_id": "1Frvc1pTeHZgwdl0D_6yS11oEOQpLM4SJ"
+  },
+  {
     "barcode": "EM82676MLN",
     "archetype": "bowl",
     "artifact_url": "/models/3d/EM82676MLN.html",
@@ -700,6 +724,30 @@
     "archetype": "floor_lamp",
     "artifact_url": "/models/3d/GE8261HNO.html",
     "drive_file_id": "1aKx_btM-0uQMq5DJ4D4Wp984ptCRTlJk"
+  },
+  {
+    "barcode": "GE82620HX",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/GE82620HX.html",
+    "drive_file_id": "12MliLVYqpAZnc4hN4O8FeiRUwuWx-KaX"
+  },
+  {
+    "barcode": "GE82621HN",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/GE82621HN.html",
+    "drive_file_id": "11tcjgLsHIwxA1J8pc8DQYWAeV00G_DYf"
+  },
+  {
+    "barcode": "GE82622HN",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/GE82622HN.html",
+    "drive_file_id": "1DRUdJpuwgKeE5xeQncbTtc9U-Q3Y8L2C"
+  },
+  {
+    "barcode": "GE82623HX",
+    "archetype": "floor_lamp",
+    "artifact_url": "/models/3d/GE82623HX.html",
+    "drive_file_id": "1Ff3jxoOGgXuiO63eJy-Kk19flGN6_YH5"
   },
   {
     "barcode": "GE82624XA",
@@ -1126,6 +1174,12 @@
     "archetype": "bowl",
     "artifact_url": "/models/3d/TE82631MNOX.html",
     "drive_file_id": "11ICcXZjXFTxjvU-f6GbXJJa6M3GAntgN"
+  },
+  {
+    "barcode": "TE82632OXLH",
+    "archetype": "table",
+    "artifact_url": "/models/3d/TE82632OXLH.html",
+    "drive_file_id": "1oYX2xjOQA5ytHNvhlomlvJE45q_UiXFz"
   },
   {
     "barcode": "TE8263XMAD",

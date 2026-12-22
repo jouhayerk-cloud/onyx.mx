@@ -24,6 +24,7 @@ import {
     type AxoBoundingBoxOptions
 } from '../../lib/axonometric';
 import { resolveStonePaletteRaw } from '../../lib/canonicalColors';
+import { decodeHexPngFromUrl, extractItemHexPngUrl, resolveItemFullHexMap } from '../../lib/hexMapStorage';
 import { classifyExtra, computeSconceSetLayout, extractHolesCount, extractSconceDiameters, isFreeFormPanel, isPanelPair, PANEL_PAIR_GAP_RATIO } from '../../lib/axoExtra';
 import { classifyMirror } from '../../lib/axoMirrors';
 import { classifyGeometry } from '../../lib/geometry';
@@ -93,6 +94,7 @@ interface ParsedItemSpecs {
     secondaryHex: string;
     paletteHexes: string[];
     hexMapString?: string;
+    hexPngUrl?: string;
     cutoutPngUrl: string | null;
     veinSvgUrl: string | null;
     mirrorSubClass: 'mirror-round' | 'mirror-square' | 'mirror-rect' | 'mirror-freeform';
@@ -287,6 +289,7 @@ export function parseItemFor3D(item: any): ParsedItemSpecs {
     }
 
     const hexMapString = extractItemHexString(rawData);
+    const hexPngUrl = extractItemHexPngUrl(rawData);
 
     // Extract clean cutout PNG URL
     let cutoutPngUrl: string | null = null;
@@ -336,6 +339,7 @@ export function parseItemFor3D(item: any): ParsedItemSpecs {
         secondaryHex,
         paletteHexes,
         hexMapString,
+        hexPngUrl,
         cutoutPngUrl,
         veinSvgUrl,
         mirrorSubClass,
@@ -2190,17 +2194,20 @@ export const ThreeModelViewer: React.FC<ThreeModelViewerProps> = ({
             showMeasurementTicks: true,
             unit: 'cm'
         };
-        generateAxonometricDataUrl(
-            specs.widthCm,
-            specs.heightCm,
-            specs.lengthCm,
-            specs.shapeText,
-            specs.descText,
-            specs.dominantHex,
-            false,
-            specs.hexMapString,
-            bboxOptions
-        ).then(url => {
+        resolveItemFullHexMap(specs.rawData).then(resolvedHex => {
+            if (!active) return;
+            return generateAxonometricDataUrl(
+                specs.widthCm,
+                specs.heightCm,
+                specs.lengthCm,
+                specs.shapeText,
+                specs.descText,
+                specs.dominantHex,
+                false,
+                resolvedHex || specs.hexMapString,
+                bboxOptions
+            );
+        }).then(url => {
             if (active && url) setGeneratedAxoUrl(url);
         }).catch(() => {});
         return () => { active = false; };
@@ -2264,6 +2271,37 @@ export const ThreeModelViewer: React.FC<ThreeModelViewerProps> = ({
         const bumpTex = new THREE.CanvasTexture(bumpCanvas);
         bumpTex.wrapS = THREE.ClampToEdgeWrapping;
         bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+
+        let cutoutApplied = false;
+        let veinApplied = false;
+
+        // Upgrade synchronous 12x12 preview canvas to full 120x120 Drive hex PNG when present
+        if (specs.hexPngUrl) {
+            void decodeHexPngFromUrl(specs.hexPngUrl).then(decoded => {
+                if (isDisposed || !decoded?.hexString) return;
+                const upgraded = createSeededStoneCanvases(
+                    { ...specs, hexMapString: `${decoded.dimensions}:${decoded.hexString}` },
+                    1024,
+                );
+                if (!cutoutApplied) {
+                    const aCtx = albedoCanvas.getContext('2d');
+                    if (aCtx) {
+                        aCtx.clearRect(0, 0, albedoCanvas.width, albedoCanvas.height);
+                        aCtx.drawImage(upgraded.albedoCanvas, 0, 0, albedoCanvas.width, albedoCanvas.height);
+                        albedoTex.needsUpdate = true;
+                    }
+                    setTextureSourceLabel(`${decoded.cols}×${decoded.rows} HexMap + Vein Strata`);
+                }
+                if (!veinApplied) {
+                    const bCtx = bumpCanvas.getContext('2d');
+                    if (bCtx) {
+                        bCtx.clearRect(0, 0, bumpCanvas.width, bumpCanvas.height);
+                        bCtx.drawImage(upgraded.bumpCanvas, 0, 0, bumpCanvas.width, bumpCanvas.height);
+                        bumpTex.needsUpdate = true;
+                    }
+                }
+            }).catch(() => {});
+        }
 
         // 2. True-Color Translucent Onyx vs Porous Travertine/Rock Physical Material (zero artificial color tinting)
         const stoneMat = new THREE.MeshPhysicalMaterial({
@@ -2348,6 +2386,7 @@ export const ThreeModelViewer: React.FC<ThreeModelViewerProps> = ({
                         aCtx.drawImage(cutoutImg, sx, sy, sw, sh, 0, 0, cw, ch);
                         aCtx.restore();
 
+                        cutoutApplied = true;
                         albedoTex.needsUpdate = true;
                         stoneMat.needsUpdate = true;
                         setTextureSourceLabel(prev => prev.includes('SVG') ? 'True-Color Cutout PNG + Vein SVG' : 'True-Color Cutout PNG');
@@ -2372,6 +2411,7 @@ export const ThreeModelViewer: React.FC<ThreeModelViewerProps> = ({
                         bCtx.globalAlpha = 0.65;
                         bCtx.drawImage(svgImg, 0, 0, bumpCanvas.width, bumpCanvas.height);
                         bCtx.restore();
+                        veinApplied = true;
                         bumpTex.needsUpdate = true;
                     }
                     stoneMat.needsUpdate = true;

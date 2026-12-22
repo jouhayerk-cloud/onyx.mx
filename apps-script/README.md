@@ -4,6 +4,7 @@ Source of the web app at `SCRIPT_URL` (`src/lib/consts.tsx`), project **Onyx inv
 (script.google.com, last modified 2026-12-04). `Script.md` in the repo root is an old copy: ignore it.
 
 - `Code.gs`: actions `uploadMedia`, `getImageBase64FromDriveId`, `batchGetImageBase64FromDriveIds`, `syncWorkbookToSheet`.
+- `Gallery.gs`: action `galleryUpload` (Item Gallery, `docs/plans/item-gallery-drive-local-2026-12-20.md`). Setup below.
 - `Auth.gs`: `requireRole_()` runs first in `doPost`. Every call needs a valid Supabase access token
   (`accessToken` in the body, sent by `scriptBody()` in `src/lib/utils.tsx`). Image reads are open to any
   active app user. Uploads and the Sheets sync need Developer, Admin, ClientBoss or ClientAccounting.
@@ -29,3 +30,15 @@ The new script rejects the old app, which sends no token.
    From a signed-out browser or curl, a POST to the URL must now answer `Unauthorized: missing access token`.
 
 **Rollback:** Deploy > Manage deployments > Edit > Version: pick the previous version > Deploy.
+
+## Gallery.gs setup (Ramses, once Supabase is back: `requireRole_` needs it)
+
+1. Open **Onyx inventory appi**. Add a script file named `Gallery` and paste in `apps-script/Gallery.gs`.
+   Replace all of `Code.gs` with `apps-script/Code.gs` (adds the `galleryUpload` case). Save.
+2. **Services (+) > Drive API**, version v3, identifier `Drive` > Add. Needed for in-place overwrite.
+3. Optional: script property `GALLERY_ROOT_FOLDER_ID` = an existing Drive folder. Without it the script
+   finds or creates `Onyx Gallery` in My Drive.
+4. **Self-test:** run `selfTestGallery`. The log must end with `selfTestGallery passed`.
+5. **Redeploy at the same URL** (Manage deployments > Edit > New version), as above.
+6. **Check:** publish one 826 item from the app; the folder `Onyx Gallery/826/<Type>/<Shape>/<tagid>/` must appear,
+   shared "anyone with link". Publish it again: file ids must stay the same.

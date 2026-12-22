@@ -69,6 +69,9 @@ export interface PublicArtifactRecord {
     cleanPhotoUrl?: string | null;
     svgUrl?: string | null;
     hexMap?: string | null;
+    hexPngUrl?: string | null;
+    hexPngDims?: string | null;
+    bandShades?: string | null;
     marketingHtml?: string | null;
     rawItem?: any;
 }
@@ -114,14 +117,20 @@ export async function fetchPublicArtifactRecord(tagId: string): Promise<PublicAr
             const genDesc = d.generated_description || d.generatedDescription || d.marketing_description || '';
 
             let hexMapStr: string | null = null;
+            let hexPngUrl: string | null = null;
+            let hexPngDims: string | null = null;
+            let bandShades: string | null = null;
             const rawProc = d.processed_media_urls || d.processedMediaUrls;
             if (rawProc) {
                 let map: any = rawProc;
                 if (typeof map === 'string' && map.trim().startsWith('{')) {
                     try { map = JSON.parse(map); } catch (e) {}
                 }
-                if (typeof map === 'object' && map && map['_pixel_map_hex']) {
-                    hexMapStr = String(map['_pixel_map_hex']);
+                if (typeof map === 'object' && map) {
+                    if (map['_pixel_map_hex']) hexMapStr = String(map['_pixel_map_hex']);
+                    if (map['_hex_png_url']) hexPngUrl = String(map['_hex_png_url']);
+                    if (map['_hex_png_dims']) hexPngDims = String(map['_hex_png_dims']);
+                    if (map['_band_shades']) bandShades = String(map['_band_shades']);
                 }
             }
 
@@ -145,6 +154,9 @@ export async function fetchPublicArtifactRecord(tagId: string): Promise<PublicAr
                 cleanPhotoUrl: resolved.images?.[0] || null,
                 svgUrl: d.generated_svg_url || d.generatedSvgUrl || null,
                 hexMap: hexMapStr,
+                hexPngUrl,
+                hexPngDims,
+                bandShades,
                 marketingHtml: genDesc || null,
                 rawItem: d,
             };
@@ -187,11 +199,10 @@ export async function resolveArtifact(tagId: string, options: { exchangeRate?: n
         let fetched: { data: any; source?: string } | null = null;
 
         // 1. Try exact match on multiple ID columns (Barcode, Item ID, or UUID)
-        const { data: directData } = await supabase.from('inventory')
-            .select('*')
+        const { data: directData } = await (supabase.from('inventory') as any)
+            .select(INVENTORY_SYNC_COLUMNS)
             .or(`book_barcode.eq.${tagId},item_id.eq.${tagId},id.eq.${tagId}`)
             .maybeSingle();
-
 
         
         if (directData) { 
@@ -230,8 +241,8 @@ export async function resolveArtifact(tagId: string, options: { exchangeRate?: n
 
         // 4. Last resort: Try as item_id (legacy SU-...)
         if (!fetched) {
-            const { data: legacyData } = await supabase.from('inventory')
-                .select('*')
+            const { data: legacyData } = await (supabase.from('inventory') as any)
+                .select(INVENTORY_SYNC_COLUMNS)
                 .eq('item_id', tagId)
                 .maybeSingle();
 
@@ -286,8 +297,8 @@ export async function searchArtifacts(query: string, options: { exchangeRate?: n
     // Phase 2: Keyword Fallback
     try {
         const firstTerm = terms[0];
-        let { data: items } = await supabase.from('inventory')
-            .select('*')
+        let { data: items } = await (supabase.from('inventory') as any)
+            .select(INVENTORY_SYNC_COLUMNS)
             .not('status', 'ilike', 'Available%')
             .or(`short_description.ilike.%${firstTerm}%,shape.ilike.%${firstTerm}%,material.ilike.%${firstTerm}%,color.ilike.%${firstTerm}%,workbook.ilike.%${firstTerm}%`)
             .limit(250);

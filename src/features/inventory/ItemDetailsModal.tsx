@@ -21,8 +21,8 @@ import {
     type AxoBoundingBoxOptions
 } from '../../lib/axonometric';
 import { loadSegmentations } from '../../lib/segmentationStore';
+import { resolveItemFullHexMap } from '../../lib/hexMapStorage';
 import {
-    extractItemHexString,
     getCleanImageUrl,
 
     cmToImperial,
@@ -201,7 +201,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
     const [activeCutoutIdx, setActiveCutoutIdx] = useState(initialCutoutIndex);
     const [activeTab, setActiveTab] = useState<'gallery' | 'axo'>(initialTab);
     const [is3dFullscreen, setIs3dFullscreen] = useState(false);
-    const [dynamicCutouts, setDynamicCutouts] = useState<string[]>([]);
+    const [segmentationUrls, setSegmentationUrls] = useState<string[]>([]);
     const [axoDataUrl, setAxoDataUrl] = useState<string | null>(null);
     const [isGeneratingAxo, setIsGeneratingAxo] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -243,38 +243,28 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
     // Initial cutouts extracted from record
     const baseCutouts = useMemo(() => extractAllCutoutUrls(item), [item]);
 
-    // Load additional angle cutouts from Supabase item_segmentation if available
+    // Extra angle cutouts from item_segmentation, fetched only while the modal is open: every inventory card mounts
+    // this modal closed, and loading on mount sent one request per card on every sync (DB outage, 14 Dec 2026).
     useEffect(() => {
+        if (!isOpen || !itemId) return;
         let isMounted = true;
-        if (!itemId) {
-            setDynamicCutouts(baseCutouts);
-            return;
-        }
-
-        loadSegmentations(itemId)
-            .then(segments => {
-                if (!isMounted) return;
-                const segUrls: string[] = [];
-                for (const seg of segments) {
-                    if (seg.cutout_png_file_id) {
-                        const u = getCleanImageUrl(seg.cutout_png_file_id);
-                        if (u && !segUrls.includes(u)) segUrls.push(u);
-                    }
-                }
-                const combined = [...baseCutouts];
-                for (const u of segUrls) {
-                    if (!combined.includes(u)) combined.push(u);
-                }
-                setDynamicCutouts(combined);
-            })
-            .catch(() => {
-                if (isMounted) setDynamicCutouts(baseCutouts);
-            });
-
+        setSegmentationUrls([]);
+        loadSegmentations(itemId).then(segments => {
+            if (!isMounted) return;
+            const urls: string[] = [];
+            for (const seg of segments) {
+                const u = seg.cutout_png_file_id ? getCleanImageUrl(seg.cutout_png_file_id) : null;
+                if (u && !urls.includes(u)) urls.push(u);
+            }
+            setSegmentationUrls(urls);
+        });
         return () => { isMounted = false; };
-    }, [itemId, baseCutouts]);
+    }, [isOpen, itemId]);
 
-    const cutouts = dynamicCutouts.length > 0 ? dynamicCutouts : baseCutouts;
+    const cutouts = useMemo(
+        () => [...baseCutouts, ...segmentationUrls.filter(u => !baseCutouts.includes(u))],
+        [baseCutouts, segmentationUrls],
+    );
     const activeCutoutUrl = cutouts[activeCutoutIdx] || cutouts[0] || rawData.imageUrl || null;
 
     // Reset or bound active cutout index when list changes
@@ -290,7 +280,6 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
         let isMounted = true;
         setIsGeneratingAxo(true);
 
-        const hexMap = extractItemHexString(rawData);
         const wireColor = resolveItemColor(rawData);
         const bboxOptions: AxoBoundingBoxOptions = {
             showBoundingBox: true,
@@ -299,17 +288,18 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
             unit: 'cm',
         };
 
-        generateAxonometricDataUrl(
-            widthCm,
-            heightCm,
-            lengthCm,
-            shape,
-            desc,
-            wireColor,
-            false,
-            hexMap,
-            bboxOptions
-        )
+        resolveItemFullHexMap(rawData)
+            .then(hexMap => generateAxonometricDataUrl(
+                widthCm,
+                heightCm,
+                lengthCm,
+                shape,
+                desc,
+                wireColor,
+                false,
+                hexMap,
+                bboxOptions
+            ))
             .then(url => {
                 if (isMounted) {
                     setAxoDataUrl(url);

@@ -172,7 +172,7 @@ import { MiscViewToolsRouter } from './miscViewTools';
 import { PrintToolsRegistrar } from '../print/printTools';
 import { ONYX_MESH_TOPOLOGY } from '../../lib/network/localMeshMap';
 import { trackDocumentJob, saveExportFile } from '../print/jobTracking';
-import { isWorkbookV3Item, isWorkbookV3LedgerEntry } from '../workbook/workbookV3';
+import { isWorkbookV3Item, isWorkbookV3LedgerEntry, compareLedgerNewestFirst, ledgerCellDate } from '../workbook/workbookV3';
 
 // logisticsReadout() is a hook (it reads the crate atoms): one small component per side keeps it unconditional
 const LogisticsReadoutSide: React.FC<{ side: 'left' | 'right' }> = ({ side }) => <>{logisticsReadout()[side]}</>;
@@ -606,13 +606,8 @@ const ShippingStats: React.FC = () => {
  * in beside it and still opens Settings; it stops the notch from being a bare
  * strip of digits and gives the right half of it a purpose.
  */
-/** Writes the calculated fields of every item to the database (the old hidden click of the island figures). */
+/** Has the database recompute the calculated fields of every Book 826 item (the old hidden click of the island figures). */
 const useSyncCalculatedFields = () => {
-    const items = useAtomValue(inventoryAtom);
-    // Both hooks always run (a short-circuited hook breaks React's hook order).
-    const storedRate = useAtomValue(exchangeRateAtom);
-    const liveRate = useAtomValue(liveExchangeRateAtom);
-    const exRate = storedRate || liveRate || DEFAULT_EXCHANGE_RATE;
     const db = useDatabase();
     const setInvVersion = useSetAtom(InventoryVersionAtom);
     const [isSyncing, setIsSyncing] = useState(false);
@@ -622,10 +617,11 @@ const useSyncCalculatedFields = () => {
         setIsSyncing(true);
         const tid = toast.loading(tr("Syncing calculated fields to database..."));
         try {
-            const count = await syncAllCalculatedFieldsToDB(items, exRate, db, (pct, curr, tot) => {
+            const { updated, failed, total } = await syncAllCalculatedFieldsToDB(db, (pct, curr, tot) => {
                 toast.loading(`Syncing calculated fields: ${curr}/${tot} items (${pct}%)`, { id: tid });
             });
-            toast.success(`Successfully synced calculated fields to database! (${count} items)`, { id: tid });
+            if (failed) toast.error(`Synced ${updated} of ${total} Book 826 items; ${failed} not updated (see console)`, { id: tid });
+            else toast.success(`Synced calculated fields for ${updated} Book 826 items`, { id: tid });
             setInvVersion(v => v + 1);
         } catch (err: any) {
             console.error('[Sync Fields Error]', err);
@@ -650,7 +646,7 @@ const InventorySyncRegistrar: React.FC = () => {
             render: (ctx) => (
                 <div className="isl-pane flex flex-col gap-2 p-1">
                     <div className="isl-title">{tr('Sync calculated fields?')}</div>
-                    <div className="isl-caption">{tr('This writes the calculated fields of every item to the database.')}</div>
+                    <div className="isl-caption">{tr('The database recomputes USD and codes for every Book 826 item. Tagids are kept.')}</div>
                     <div className="flex gap-2 pt-1">
                         <button type="button" className="isl-btn" onClick={ctx.dismiss}>{tr('Cancel')}</button>
                         <button type="button" className="isl-btn isl-btn--primary" onClick={() => { ctx.dismiss(); void run(); }}>{tr('Sync now')}</button>
@@ -660,7 +656,7 @@ const InventorySyncRegistrar: React.FC = () => {
         });
     };
     useRegisterTools('inventory-sync', [
-        { id: 'inventory.sync-fields', moduleId: 'inventory', label: tr('Sync fields'), title: tr('Write the calculated fields of every item to the database'), icon: RefreshCw, kind: 'action' as const, group: tr('Data'), order: 900, disabled: isSyncing, run: ask },
+        { id: 'inventory.sync-fields', moduleId: 'inventory', label: tr('Sync fields'), title: tr('Recompute USD and codes for every Book 826 item'), icon: RefreshCw, kind: 'action' as const, group: tr('Data'), order: 900, disabled: isSyncing, run: ask },
     ], enabled);
     return null;
 };
@@ -2092,9 +2088,9 @@ export function MainHeader() {
                 cell.fill = EXCEL_STYLES.fills.header;
             });
 
-            financeDocs.forEach((r, idx) => {
+            [...financeDocs].sort(compareLedgerNewestFirst).forEach((r, idx) => {
                 const row = ledgerSheet.addRow({
-                    date: r.date ? new Date(r.date).toLocaleDateString() : '',
+                    date: ledgerCellDate(r.date),
                     description: r.description || '',
                     category: r.subcategory || r.category || '',
                     vendor: r.vendor_id || '',
@@ -2103,9 +2099,11 @@ export function MainHeader() {
                     commission: r.commission ?? 0,
                     total: (r.amount ?? 0) + (r.commission ?? 0),
                     status: r.status || 'Requested',
-                    pay_date: r.pay_date ? new Date(r.pay_date).toLocaleDateString() : '',
+                    pay_date: ledgerCellDate(r.pay_date),
                     reference: r.reference || ''
                 });
+                row.getCell('date').numFmt = 'yyyy-mm-dd';
+                row.getCell('pay_date').numFmt = 'yyyy-mm-dd';
 
                 // Styling Ledger row
                 const statusColor = getStatusColor(r.status || 'Requested');
@@ -3296,11 +3294,7 @@ export function MainHeader() {
                     vendorPayments = vendorPayments.filter(isWorkbookV3LedgerEntry);
                 }
                 
-                vendorPayments.sort((a, b) => {
-                    const dateA = new Date(a.date || a.pay_date || a.created_at || 0).getTime();
-                    const dateB = new Date(b.date || b.pay_date || b.created_at || 0).getTime();
-                    return dateA - dateB;
-                });
+                vendorPayments.sort(compareLedgerNewestFirst);
 
                 let totPayMXN = 0;
                 let totPayUSD = 0;
@@ -3697,7 +3691,7 @@ export function MainHeader() {
 
             // FINANCE LEDGER
             try {
-                const ledgerDocs = variant === 'v3' ? financeDocs.filter(isWorkbookV3LedgerEntry) : financeDocs;
+                const ledgerDocs = (variant === 'v3' ? financeDocs.filter(isWorkbookV3LedgerEntry) : [...financeDocs]).sort(compareLedgerNewestFirst);
                 if (ledgerDocs && ledgerDocs.length > 0) {
                     const ledgerSheet = workbook.addWorksheet('Finance Ledger');
                     const ledgerCols = [
@@ -3724,8 +3718,9 @@ export function MainHeader() {
                             showRowStripes: true,
                         },
                         columns: ledgerCols.map(c => ({ name: c.header })),
+                        // Real dates (not locale text) so Excel and Google Sheets sort and filter them as dates.
                         rows: ledgerDocs.map(r => [
-                            r.date ? new Date(r.date).toLocaleDateString() : '',
+                            ledgerCellDate(r.date),
                             r.description || '',
                             r.subcategory || r.category || '',
                             r.vendor_id || '',
@@ -3734,11 +3729,13 @@ export function MainHeader() {
                             r.commission ?? 0,
                             (r.amount ?? 0) + (r.commission ?? 0),
                             r.status || 'Requested',
-                            r.pay_date ? new Date(r.pay_date).toLocaleDateString() : '',
+                            ledgerCellDate(r.pay_date),
                             r.reference || ''
                         ])
                     });
-                    
+
+                    ledgerSheet.getColumn('date').numFmt = 'yyyy-mm-dd';
+                    ledgerSheet.getColumn('pay_date').numFmt = 'yyyy-mm-dd';
                     ledgerSheet.getColumn('amount').numFmt = '#,##0';
                     ledgerSheet.getColumn('commission').numFmt = '#,##0';
                     ledgerSheet.getColumn('total').numFmt = '#,##0';

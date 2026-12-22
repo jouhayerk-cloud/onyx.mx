@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { drawAxoContain, drawContain, drawStoneBand, getAdvancedAxoDataUrl, getHairlineIconDataUrl, loadCutout, loadLogoData, yieldToUi } from './pdfExport';
+import { preloadItemsHexMaps } from './hexMapStorage';
 import { cmToImperial, getCleanImageUrl, normalizeBrandTerms, normalizeInventoryData } from './utils';
 import { resolveItemTag } from '../components/ui/ItemTag';
 import { LIVE_APP_URL, buildCleanBarcodeDataUrl, buildFullTagLine } from './crateCatalogPdf';
@@ -252,6 +253,7 @@ export async function generateBoxSetLabelsPdf(items: any[], options: BoxSetLabel
     const runExport = async (): Promise<BoxSetLabelsResult> => {
         report(3, `Preparing ${kindName.toLowerCase()}...`);
         await yieldToUi(true);
+        await preloadItemsHexMaps(items);
 
         // full: A4 landscape, one label a page. half: A4 portrait cut in two, one label a half.
         const doc = new jsPDF({ orientation: half ? 'portrait' : 'landscape', unit: 'mm', format: 'a4', compress: true });

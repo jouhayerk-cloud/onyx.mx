@@ -11,6 +11,7 @@ import {
     BookOpen,
     Sparkles,
     Pipette,
+    Images,
     Radio,
     ClipboardPaste,
 } from 'lucide-react';
@@ -21,7 +22,6 @@ import {
     filteredInventoryIdsAtom,
     inventoryAtom,
     exchangeRateAtom,
-    liveExchangeRateAtom,
     workbookVersionAtom,
     inventoryExportSelectedXLSXTriggerAtom,
     isBatchWizardOpenAtom,
@@ -31,9 +31,11 @@ import {
     isPackingPrintWizardOpenAtom,
     imageCanvasTargetAtom,
     imageCanvasItemIdsAtom,
+    galleryItemIdsAtom,
     userAtom,
 } from '../../lib/atoms';
 import { normalizeInventoryData, calculateCodesAndPrices, collectExportImages, getCleanImageUrl } from '../../lib/utils';
+import { DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
 import toast from '../onyxIsland/notify/toast';
 import { tr, trf } from '../../lib/i18n';
 import { selectByTags } from '../../lib/tagSelection';
@@ -47,8 +49,8 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
     const filteredIds = useAtomValue(filteredInventoryIdsAtom);
     const [selectedIds, setSelectedIds] = useAtom(selectedInventoryIdsAtom);
     const allInventory = useAtomValue(inventoryAtom);
-    const liveEx = useAtomValue(liveExchangeRateAtom);
-    const fixedEx = useAtomValue(exchangeRateAtom);
+    // The book rate (17 unless changed), not the live market rate: the stored codes and tags are priced at it.
+    const fixedEx = useAtomValue(exchangeRateAtom) || DEFAULT_EXCHANGE_RATE;
     const workbookPrefix = useAtomValue(workbookVersionAtom);
     const user = useAtomValue(userAtom);
 
@@ -57,6 +59,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
     const setPayOpen = useSetAtom(isPaymentWizardOpenAtom);
     const setImageCanvasTarget = useSetAtom(imageCanvasTargetAtom);
     const setImageCanvasItemIds = useSetAtom(imageCanvasItemIdsAtom);
+    const setGalleryItemIds = useSetAtom(galleryItemIdsAtom);
     const setExportSelectedXLSX = useSetAtom(inventoryExportSelectedXLSXTriggerAtom);
     const setIsBatchWizardOpen = useSetAtom(isBatchWizardOpenAtom);
     const setBatchWizardItems = useSetAtom(batchWizardItemsAtom);
@@ -111,6 +114,13 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
         setImageCanvasItemIds(ids);
         setImageCanvasTarget({ itemId: ids[0], angleIndex: 0 });
         setView('image-canvas');
+    };
+
+    const handleOpenGallery = () => {
+        const ids = getSelectedItems().map(item => String(item.data.id || item.row));
+        if (!ids.length) return;
+        setGalleryItemIds(ids);
+        setView('gallery');
     };
 
     const handleOpenAIWizard = () => {
@@ -186,7 +196,6 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                 toast.success(tr('Crate Catalog ready'));
                 return;
             }
-            const currentRate = liveEx || fixedEx || 18.0;
             const itemsToExport = selectedItems.map(item => {
                 const norm = normalizeInventoryData(item.data || item);
                 const rawCleanPng = norm.generatedPngUrl || norm.generated_png_url || norm.maskUrl;
@@ -194,7 +203,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                 const exportImgs = collectExportImages(norm);
                 // User requirement: Gallery must show ONLY clean room photos, no PNG or SVG cutouts
                 const imgs = Array.from(new Set(exportImgs.length > 0 ? exportImgs : (cleanPng ? [cleanPng] : [])));
-                const codes = calculateCodesAndPrices(item.data || item, currentRate, workbookPrefix || '1');
+                const codes = calculateCodesAndPrices(item.data || item, fixedEx, workbookPrefix || '1');
 
                 return {
                     data: {
@@ -419,6 +428,19 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                                 <span>{tr('Canvas')}</span>
                             </button>
                         )}
+
+                        {isAdminOrDev && (
+                            <button
+                                type="button"
+                                onClick={handleOpenGallery}
+                                className="utb-batch-tile"
+                                title={tr('Gallery · rendered JPG frames')}
+                                aria-label={tr('Gallery')}
+                            >
+                                <Images size={16} strokeWidth={2} aria-hidden="true" />
+                                <span>{tr('Gallery')}</span>
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
@@ -447,7 +469,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                 <Suspense fallback={null}>
                     <CatalogShareModal
                         records={getSelectedItems() as any}
-                        rate={liveEx || fixedEx || 18.0}
+                        rate={fixedEx}
                         workbookPrefix={workbookPrefix || '1'}
                         onClose={() => setIsShareOpen(false)}
                     />

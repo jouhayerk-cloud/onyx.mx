@@ -7,7 +7,7 @@ import toast from '../onyxIsland/notify/toast';
 import { supabase } from '../../lib/supabase';
 import { unpackItems } from './packItems';
 import { useDatabase, useNotify } from '../../lib/hooks';
-import { cratesVersionAtom, logisticsSubTabAtom, isDummyModeAtom, inventoryAtom, liveExchangeRateAtom, TOP_BAR_SEARCH_ATOM, isCrateCreationModalOpenAtom, financeDataAtom, isWarehouseSelectionModeAtom, warehouseSelectedIdsAtom, showWarehouseExportWizardAtom, isCratePackingManagerOpenAtom, packingManagerTargetCrateIdAtom, CrateStatus} from '../../lib/atoms';
+import { cratesVersionAtom, logisticsSubTabAtom, isDummyModeAtom, inventoryAtom, exchangeRateAtom, TOP_BAR_SEARCH_ATOM, isCrateCreationModalOpenAtom, financeDataAtom, isWarehouseSelectionModeAtom, warehouseSelectedIdsAtom, showWarehouseExportWizardAtom, isCratePackingManagerOpenAtom, packingManagerTargetCrateIdAtom, CrateStatus} from '../../lib/atoms';
 import { computeCutTelemetry, generateProceduralCrateSvg, type PackedItemSpec } from '../../lib/logistics/boxesBridge';
 import { downloadLaserCutfileSvg, downloadLightBurnProject, generateLightBurnProjectXml } from '../../lib/logistics/boxesCliBridge';
 import { getCrateInternalVolume, getItemPaddedVolume, getCleanImageUrl, normalizeInventoryData, calculateCodesAndPrices, getCrateDisplayName } from '../../lib/utils';
@@ -30,7 +30,7 @@ import { exportCrateCatalogPdf } from '../../lib/crateCatalogPdf';
 import { CrateCatalogModal } from './CrateCatalogModal';
 import { ExportWizard } from '../../components/ExportWizard';
 import { ExportCratesWizard } from './ExportCratesWizard';
-import { vendors } from '../../lib/consts';
+import { vendors, DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
 import { findInventoryByRow } from '../../lib/inventoryIndex';
 import { tr } from '../../lib/i18n';
 import { el } from '../../lib/i18nEnums';
@@ -327,7 +327,8 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
             if (exportPdfUrl) URL.revokeObjectURL(exportPdfUrl);
         };
     }, [exportPdfUrl]);
-    const liveRate = useAtomValue(liveExchangeRateAtom) || 18.0;
+    // The book rate (17 unless changed), the one the stored codes use; not the live market rate.
+    const exRate = useAtomValue(exchangeRateAtom) || DEFAULT_EXCHANGE_RATE;
     const setIsPackingManagerOpen = useSetAtom(isCratePackingManagerOpenAtom);
     const setTargetCrateId = useSetAtom(packingManagerTargetCrateIdAtom);
 
@@ -395,7 +396,7 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
                         const norm = normalizeInventoryData(inv.data);
                         const urls = norm.mediaUrls ? String(norm.mediaUrls).split(',').map(u => u.trim()).filter(Boolean) : [];
                         const itemWb = String(norm.workbook || (isCrate826(c) ? '826' : '326')).replace(/^v/i, '');
-                        const barcode = calculateCodesAndPrices(norm, liveRate, itemWb).bookBarcode || norm.book_barcode || norm.itemId || 'UNK';
+                        const barcode = calculateCodesAndPrices(norm, exRate, itemWb).bookBarcode || norm.book_barcode || norm.itemId || 'UNK';
                         const weight = (parseFloat(norm.weightKg || norm.weight_kg) || 0);
                         res.push({
                             id, qty, norm, raw: inv.data, workbook: itemWb, packetIn: parentLabel,
@@ -462,7 +463,7 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
         };
 
         return { getItemsRecursive: getItems, getUsedVolRecursive: getVol, getNetWeightRecursive: getWeight };
-    }, [allCrates, allInventory, liveRate]);
+    }, [allCrates, allInventory, exRate]);
 
     const netWeight = useMemo(() => getNetWeightRecursive(crate), [crate, getNetWeightRecursive]);
 
@@ -557,7 +558,7 @@ const CrateCard = ({ crate, allCrates, allInventory, onPack, onDelete, onNest, o
 
             const manifestoItems: ManifestoItem[] = packedItems.map((item, idx) => {
                 const d = normalizeInventoryData(item.norm);
-                const c = calculateCodesAndPrices(d, liveRate, item.workbook || (idParts.is826 ? '826' : '326'));
+                const c = calculateCodesAndPrices(d, exRate, item.workbook || (idParts.is826 ? '826' : '326'));
                 const vendorPrefix = String(d.vendor_id || d.itemId || '').split('-')[0] || 'UNK';
                 const rawUrls = d.mediaUrls ? String(d.mediaUrls).split(',').map((u: string) => u.trim()).filter(Boolean) : [d.generatedPngUrl];
                 const imageUrls = rawUrls.map(u => getCleanImageUrl(u));

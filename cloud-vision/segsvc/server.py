@@ -230,10 +230,29 @@ def unload_models():
     gc.collect()
 
 
+def _find_cached_sam3_ckpt():
+    """Return local GCS-cached SAM 3 checkpoint path when present to skip HF metadata requests."""
+    hf_home = Path(os.environ.get("HF_HOME", "/models/hf"))
+    snaps = sorted((hf_home / "hub" / "models--facebook--sam3" / "snapshots").glob("*/sam3.pt"))
+    for p in snaps:
+        try:
+            if p.is_file() and p.stat().st_size > 100 * 1024 * 1024:
+                return str(p)
+        except OSError:
+            pass
+    return None
+
+
 def load_birefnet():
     if M.birefnet is None:
         import onnxruntime as ort
         from rembg.sessions import sessions_class
+
+        if hasattr(ort, "preload_dlls"):
+            try:
+                ort.preload_dlls()
+            except Exception as exc:
+                log.warning("ort.preload_dlls warning: %s", exc)
 
         sc = next(c for c in sessions_class if c.name() == "birefnet-general")
         use_gpu = (
@@ -277,14 +296,16 @@ class Sam3Pred:
         from sam3.model_builder import build_sam3_image_model, download_ckpt_from_hf
 
         dev = "cuda" if torch.cuda.is_available() else "cpu"
+        ckpt_path = _find_cached_sam3_ckpt() or download_ckpt_from_hf(version=version)
         self.model = build_sam3_image_model(
             device=dev,
-            checkpoint_path=download_ckpt_from_hf(version=version),
+            checkpoint_path=ckpt_path,
             enable_inst_interactivity=True,
             enable_segmentation=False,
         )
         self.proc = Sam3Processor(self.model, device=dev)
         self.state = None
+        log.info("SAM 3 loaded on device=%s (%s)", dev, ckpt_path)
 
     def set_image(self, rgb):
         from PIL import Image

@@ -92,6 +92,7 @@ const IS_LOCAL_3D_VIEWER_ENABLED = Boolean(
 );
 import { canonicalColor } from '../../lib/inventoryTaxonomy';
 import { unitPhotoIndex, photosPerUnit } from '../../lib/unitPhoto';
+import { compareLedgerNewestFirst } from '../workbook/workbookV3';
 
 
 const lbl = "text-[11px] font-black text-(--text-color) opacity-30 uppercase tracking-[0.2em] block ml-1 opacity-60 mb-2";
@@ -669,7 +670,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             else if (typeof rel === 'string') relArray = rel.split(',').map(s => s.trim()).filter(Boolean);
             const itemIdStr = String(item?.data?.id ?? item?.id ?? item?.row ?? '');
             return relArray.includes(itemIdStr);
-        }).sort((a: any, b: any) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+        }).sort(compareLedgerNewestFirst);
     }, [isContentExpanded, financeDocs, item?.data?.id, item?.id, item?.row]);
 
     // Book 825 is prepaid by rule (getStatusClass, "Book 825 / Prepaid

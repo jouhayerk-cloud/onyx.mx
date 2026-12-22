@@ -1,4 +1,5 @@
 import { generateAxonometricDataUrl, resolveAxoGeometry, resolveItemColor, extractItemHexMapString } from './axonometric';
+import { decodeHexPngFromUrl, extractItemHexPngUrl } from './hexMapStorage';
 
 /**
  * Process-wide cache for the axonometric card icons.
@@ -33,6 +34,7 @@ export interface AxoIconRequest {
     desc: string;
     color: string;
     hexMapString?: string;
+    hexPngUrl?: string;
 }
 
 // Bounded so a long session with many distinct silhouettes cannot grow without
@@ -81,19 +83,21 @@ export function describeAxoIcon(item: any, colorOverride?: string): AxoIconReque
     const dims = `${g.W.toFixed(2)}x${g.H.toFixed(2)}x${g.D.toFixed(2)}`;
     
     const hexMapString = extractItemHexMapString(item);
+    const hexPngUrl = extractItemHexPngUrl(item);
     const itemId = item?.id || item?.itemId || item?.row || item?.book_barcode || item?.bookBarcode || '';
+    const hashSource = hexPngUrl || hexMapString || '';
     let hexHash = 0;
-    if (hexMapString) {
-        const step = Math.max(1, Math.floor(hexMapString.length / 64));
-        for (let i = 0; i < hexMapString.length; i += step) {
-            hexHash = ((hexHash << 5) - hexHash + hexMapString.charCodeAt(i)) | 0;
+    if (hashSource) {
+        const step = Math.max(1, Math.floor(hashSource.length / 64));
+        for (let i = 0; i < hashSource.length; i += step) {
+            hexHash = ((hexHash << 5) - hexHash + hashSource.charCodeAt(i)) | 0;
         }
     }
-    const texIdentity = hexMapString ? `hex:${itemId || hexMapString.slice(0, 32)}:${(hexHash >>> 0).toString(36)}` : `c:${color}`;
+    const texIdentity = hashSource ? `hex:${itemId || hashSource.slice(0, 32)}:${(hexHash >>> 0).toString(36)}` : `c:${color}`;
     const sconceKey = g.sconceDiameters ? ':' + g.sconceDiameters.map(v => v.toFixed(1)).join('-') : '';
     const key = `${g.extra ? 'x:' + g.extra + (g.panelVariant ? ':' + g.panelVariant : '') + sconceKey : g.geom}|${g.isMirror ? 'm' : ''}|${dims}|${texIdentity}`;
 
-    return { key, w, h, d, shape, desc, color, hexMapString };
+    return { key, w, h, d, shape, desc, color, hexMapString, hexPngUrl };
 }
 
 /** Synchronous cache read — lets a card paint its icon on first render with no flash. */
@@ -122,13 +126,20 @@ export function getAxoIcon(req: AxoIconRequest): Promise<string> {
     const pending = inFlight.get(req.key);
     if (pending) return pending;
 
-    const job = generateAxonometricDataUrl(
-        req.w, req.h, req.d,
-        req.shape, req.desc,
-        req.color,
-        false,
-        req.hexMapString
-    )
+    const job = (async () => {
+        let resolvedHex = req.hexMapString;
+        if (req.hexPngUrl) {
+            const full = await decodeHexPngFromUrl(req.hexPngUrl);
+            if (full?.hexString) resolvedHex = `${full.dimensions}:${full.hexString}`;
+        }
+        return generateAxonometricDataUrl(
+            req.w, req.h, req.d,
+            req.shape, req.desc,
+            req.color,
+            false,
+            resolvedHex,
+        );
+    })()
         .then(url => {
             inFlight.delete(req.key);
             if (url) {
