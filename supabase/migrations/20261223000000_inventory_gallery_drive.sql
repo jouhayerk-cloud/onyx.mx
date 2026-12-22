@@ -1,6 +1,6 @@
 -- Item Gallery: Drive locations of an item's published gallery JPGs.
 -- Plan: docs/plans/item-gallery-drive-local-2026-12-20.md (Ramses, 20 Dec 2026: new column).
--- NOT APPLIED. Apply after Supabase is back (23 Dec) with Ramses's OK.
+-- Applied 22 Dec 2026 (inventory_gallery_drive).
 --
 -- Shape (written by the app after Apps Script `galleryUpload` succeeds):
 -- {

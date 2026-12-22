@@ -158,8 +158,6 @@ export const DataSyncProvider: React.FC = () => {
             try {
                 if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
                     const docInfo = { ...payload.new, id: String(payload.new.id) };
-                    // Hex maps stay out of the local DB (see INVENTORY_SYNC_COLUMNS).
-                    if (payload.table === 'inventory') delete docInfo.spatial_points;
                     if (docInfo.workbook !== undefined && docInfo.workbook !== null) {
                         docInfo.workbook = String(docInfo.workbook);
                     }
@@ -175,7 +173,9 @@ export const DataSyncProvider: React.FC = () => {
         };
 
         const realtimeChannel = supabase.channel('global-db-changes')
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, payload => applyRealtimeChange(db.inventory, payload))
+            // Deletes only: an inventory change event carries the full row (hex maps, ~113 KB) to every open device.
+            // Edits come down through the light poll below, without the maps.
+            .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'inventory' }, payload => applyRealtimeChange(db.inventory, payload))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'production' }, payload => applyRealtimeChange(db.production, payload))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'logistics' }, payload => applyRealtimeChange(db.logistics, payload))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'finance' }, payload => {
@@ -193,8 +193,34 @@ export const DataSyncProvider: React.FC = () => {
                 }
             });
 
+        // Inventory edits from other devices: ask for the newest updated_at (a few bytes) and pull only when it moved.
+        let newestSeen: string | null = null;
+        let polling = false;
+        const pollInventory = async () => {
+            if (polling || document.visibilityState !== 'visible' || !navigator.onLine) return;
+            const since = lastPollRef.current || localStorage.getItem(LAST_SYNC_KEY);
+            if (!since) return; // the initial pull in database.ts is still fetching everything
+            polling = true;
+            try {
+                const { data, error } = await supabase.from('inventory').select('updated_at')
+                    .order('updated_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+                if (error || !data?.updated_at || data.updated_at === newestSeen) return;
+                const { ok } = await deltaPull('inventory', db.inventory, newestSeen ?? since);
+                // lastPollRef stays with the manual poll below, which also covers production.
+                if (ok) newestSeen = data.updated_at;
+            } catch (err) {
+                console.warn('[DataSync] Inventory poll failed:', err);
+            } finally {
+                polling = false;
+            }
+        };
+        const pollTimer = setInterval(pollInventory, 20_000);
+        document.addEventListener('visibilitychange', pollInventory);
+
         return () => {
             console.log('🔌 [DataSync] Cleaning up global subscriptions.');
+            clearInterval(pollTimer);
+            document.removeEventListener('visibilitychange', pollInventory);
             subscriptions.forEach(sub => sub.unsubscribe());
             supabase.removeChannel(realtimeChannel);
         };
