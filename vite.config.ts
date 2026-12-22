@@ -16,7 +16,7 @@ try { APP_COMMIT = execSync('git rev-parse --short=7 HEAD').toString().trim(); }
 // by URL, so an unchanged URL keeps showing the old cube. This one value is
 // appended as ?v= to every icon link in index.html (the __ICON_VERSION__
 // placeholder) and to every icon in the web app manifest below.
-const ICON_VERSION = '1.87';
+const ICON_VERSION = '1.88';
 
 // Identifies one build. index.html's start-up safety net (the __BUILD_ID__
 // placeholder) allows its service-worker and cache reset at most once per build,

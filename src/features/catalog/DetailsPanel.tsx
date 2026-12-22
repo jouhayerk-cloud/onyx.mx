@@ -1,7 +1,7 @@
 
 
 import { useAtom, useSetAtom, useAtomValue } from 'jotai/react';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { supabase } from '../../lib/supabase';
 import toast from '../onyxIsland/notify/toast';
 import {
@@ -28,6 +28,7 @@ import { useItemImage, useTranslation } from '../../lib/hooks';
 import { Maximize2, PackageSearch, Edit3, Image as ImageIcon, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { InventoryForm, type FormState } from '../../components/InventoryForm';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+const ImageGeneration = lazy(() => import('img-fx').then(m => ({ default: m.ImageGeneration })));
 import { ProductPoster } from '../../components/ProductPoster';
 import { BoundingBoxMaskType, InventoryItemData, UploadedFile } from '../../lib/Types';
 import { createCurvePath, imageCache, normalizeInventoryData, calculateCodesAndPrices, handleFileUpload, extractFileId, fetchImageBatch, resizeImage, scriptBody } from '../../lib/utils';
@@ -234,9 +235,12 @@ const FullDetailsDisplay = ({ data }: { data: InventoryItemData }) => {
     <div className="catalog-hub space-y-4">
       <div className="relative group">
         {isMediaLoading ? (
-          <div className="cat-hero flex items-center justify-center">
-            <LoadingIndicator />
-          </div>
+          // img-fx (Libraries.dev, MIT): one WebGL mosaic for the single hero; grid thumbnails keep the orb.
+          <Suspense fallback={<div className="cat-hero flex items-center justify-center"><LoadingIndicator /></div>}>
+            <ImageGeneration preset="pixels-organic">
+              <div className="cat-hero" />
+            </ImageGeneration>
+          </Suspense>
         ) : activeMediaUrl ? (
           <div className="cat-hero cursor-zoom-in" onClick={handleOpenFullscreen}>
             {activeIsVideo ? (

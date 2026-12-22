@@ -1,0 +1,163 @@
+/*
+ * Sign-in screen: light tinted Liquid Glass over the live Aqua mesh, the same recipe as the Onyx Island surface in
+ * Aqua (translucent fill, sheen, blur + saturate + brightness, lit rim). The root carries .ui-root, so the app's global
+ * input and button rules stop at it and everything here is set explicitly.
+ */
+.lgn {
+  --ink: #0b2a33;
+  --ink-2: #415a60;
+  --ink-3: #586e73;
+  --accent: #00aeef;
+  --rim-light: rgba(255, 255, 255, 0.9);
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(40px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
+  background: #eee8db;
+  color: var(--ink);
+  color-scheme: light;
+  font-family: var(--font-body, system-ui), system-ui, sans-serif;
+}
+
+.lgn-wrap { position: relative; z-index: 1; width: 100%; max-width: 400px; animation: lgn-in .6s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes lgn-in { from { transform: translateY(12px) scale(.98); opacity: 0 } to { transform: none; opacity: 1 } }
+
+/* The glass slab */
+.lgn-card {
+  position: relative;
+  isolation: isolate;
+  border-radius: 30px;
+  padding: 36px 32px 32px;
+  background-color: rgba(255, 255, 255, 0.10);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.08) 100%);
+  /* clear glass: blur only, no saturate boost, so the mesh shows through untinted */
+  -webkit-backdrop-filter: blur(22px) brightness(1.04);
+  backdrop-filter: blur(22px) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 var(--rim-light),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 20px rgba(11, 42, 51, 0.03),
+    0 2px 6px rgba(40, 32, 14, 0.06),
+    0 30px 70px -22px rgba(40, 32, 14, 0.38);
+}
+/* soft light pooling at the top-left */
+.lgn-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 16% -25%, rgba(255, 255, 255, 0.45), transparent 55%);
+  opacity: .7;
+}
+/* lit specular rim */
+.lgn-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.2) 35%, transparent 50%, transparent 65%, rgba(255, 255, 255, 0.6) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.lgn-head { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px; }
+.lgn-logo { width: 104px; height: auto; aspect-ratio: 262 / 290; filter: drop-shadow(0 10px 22px rgba(40, 32, 14, 0.22)); }
+.lgn-title { margin: 18px 0 0; font-size: 27px; line-height: 1.1; font-weight: 650; letter-spacing: -0.02em; color: var(--ink); }
+.lgn-sub { margin: 6px 0 0; font-size: 14px; color: var(--ink-2); }
+
+.lgn-form { display: flex; flex-direction: column; gap: 16px; }
+.lgn-field { display: flex; flex-direction: column; gap: 6px; }
+.lgn-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.lgn-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+
+.lgn-link {
+  appearance: none; border: 0; background: none; padding: 4px 0; margin: 0; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--ink-2); border-radius: 6px;
+}
+.lgn-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+/* Inputs: shallow glass wells pressed into the slab */
+.lgn-box { position: relative; }
+.lgn-icon { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.lgn-input {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 50px;
+  margin: 0;
+  padding: 0 16px 0 44px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 2px rgba(11, 42, 51, 0.08), 0 1px 0 rgba(255, 255, 255, 0.6);
+  font: inherit;
+  font-size: 16px; /* 16px keeps iOS from zooming on focus */
+  color: var(--ink);
+  outline: none;
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
+}
+.lgn-input::placeholder { color: var(--ink-3); opacity: .8; }
+.lgn-input:focus {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 1px 2px rgba(11, 42, 51, 0.06), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.lgn-input--pw { padding-right: 50px; }
+
+.lgn-eye {
+  appearance: none; border: 0; background: none; margin: 0; padding: 0; cursor: pointer;
+  position: absolute; right: 3px; top: 3px; width: 44px; height: 44px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; color: var(--ink-3);
+}
+.lgn-eye:hover { color: var(--ink); background: rgba(11, 42, 51, 0.06); }
+
+.lgn-link:focus-visible, .lgn-eye:focus-visible, .lgn-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #eef1ee, 0 0 0 4px var(--accent);
+}
+
+.lgn-caps { margin: 0; font-size: 12px; color: #8a5a00; }
+.lgn-msg { margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.4; }
+.lgn-msg--err { color: #b42318; background: rgba(255, 240, 238, 0.75); border: 1px solid rgba(180, 35, 24, 0.2); }
+.lgn-msg--ok { color: #0a7a55; background: rgba(236, 253, 245, 0.75); border: 1px solid rgba(10, 122, 85, 0.2); }
+
+/* Primary: clear glass with a top sheen, no tint */
+.lgn-beam { margin-top: 6px; }
+.lgn-btn {
+  appearance: none; margin: 0; cursor: pointer;
+  width: 100%; height: 50px; border-radius: 15px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.12) 55%, rgba(255, 255, 255, 0.22) 100%);
+  -webkit-backdrop-filter: blur(12px) brightness(1.05);
+  backdrop-filter: blur(12px) brightness(1.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(255, 255, 255, 0.35), 0 8px 20px -10px rgba(40, 32, 14, 0.3);
+  font: inherit; font-size: 15px; font-weight: 650; color: var(--ink);
+  transition: transform .15s, filter .2s;
+}
+.lgn-btn:hover:not(:disabled) { background-color: rgba(255, 255, 255, 0.16); }
+.lgn-btn:active:not(:disabled) { transform: scale(.985); }
+.lgn-btn:disabled { cursor: progress; }
+
+.lgn-foot { margin: 22px 0 0; text-align: center; font-size: 13px; color: var(--ink-2); }
+
+@media (max-width: 420px) { .lgn-card { padding: 30px 22px 24px; border-radius: 26px; } }
+@media (prefers-reduced-motion: reduce) { .lgn-wrap { animation: none; } .lgn-btn { transition: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .lgn-card, .lgn-input, .lgn-btn { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .lgn-card { background: #eef1ee; }
+  .lgn-input { background: #ffffff; }
+  .lgn-btn { background: #ffffff; }
+}

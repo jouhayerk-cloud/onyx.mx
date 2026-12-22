@@ -325,13 +325,14 @@
                 let timeLeft = this.burstEndTime - e;
 
                 if (timeLeft <= 0) {
-                    this.conf.playing = false;
+                    // A live background (liveSpeed set) keeps its loop running after the burst.
+                    if (!this.liveSpeed) this.conf.playing = false;
                     this.burstSpeed = 0;
                     this.currentOpacity = this.minOpacity;
-                    if (this.el) this.el.style.opacity = this.minOpacity.toFixed(3);
+                    if (this.el && !this.liveSpeed) this.el.style.opacity = this.minOpacity.toFixed(3);
                 } else {
-                    // 1. Continuous Opacity Interpolation (immune to click-restart flickers)
-                    if (this.el) {
+                    // 1. Continuous Opacity Interpolation (immune to click-restart flickers); a live background stays at full opacity.
+                    if (this.el && !this.liveSpeed) {
                         if (timeLeft > 1000) {
                             // Rise smoothly towards peak 0.65
                             const cur = typeof this.currentOpacity === 'number' ? this.currentOpacity : this.minOpacity;
@@ -372,8 +373,9 @@
                 if (!moving) this.targetColors = null;
             }
 
-            if (this.burstSpeed > 0.001) {
-                this.t += timeDelta * this.burstSpeed;
+            const speed = this.burstSpeed > 0.001 ? this.burstSpeed : (this.liveSpeed || 0);
+            if (speed > 0.001) {
+                this.t += timeDelta * speed;
                 this.mesh.material.uniforms.u_time.value = this.t;
                 // Settings > Performance Max: draw every other burst frame (time still advances every frame).
                 this.oddFrame = !this.oddFrame;
