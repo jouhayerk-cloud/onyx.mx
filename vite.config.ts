@@ -16,7 +16,7 @@ try { APP_COMMIT = execSync('git rev-parse --short=7 HEAD').toString().trim(); }
 // by URL, so an unchanged URL keeps showing the old cube. This one value is
 // appended as ?v= to every icon link in index.html (the __ICON_VERSION__
 // placeholder) and to every icon in the web app manifest below.
-const ICON_VERSION = '1.88';
+const ICON_VERSION = '1.89';
 
 // Identifies one build. index.html's start-up safety net (the __BUILD_ID__
 // placeholder) allows its service-worker and cache reset at most once per build,
@@ -173,10 +173,12 @@ export default defineConfig(({ mode }) => {
                     // with that padding loses its edges. Declaring one file as
                     // both let Android crop the full-bleed logo.
                     { src: `icon-192.png?v=${ICON_VERSION}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+                    { src: `icon-384.png?v=${ICON_VERSION}`, sizes: '384x384', type: 'image/png', purpose: 'any' },
                     { src: `icon-512.png?v=${ICON_VERSION}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
                     // The abalone cube sits inside the central 80% circle
                     // (checked against its corners), so the same render is
                     // safe to crop as maskable.
+                    { src: `icon-maskable-192.png?v=${ICON_VERSION}`, sizes: '192x192', type: 'image/png', purpose: 'maskable' },
                     { src: `icon-maskable-512.png?v=${ICON_VERSION}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
                     { src: `apple-touch-icon-dark.png?v=${ICON_VERSION}`, sizes: '180x180', type: 'image/png', purpose: 'any' },
                     { src: `apple-touch-icon.png?v=${ICON_VERSION}`, sizes: '180x180', type: 'image/png', purpose: 'any' },

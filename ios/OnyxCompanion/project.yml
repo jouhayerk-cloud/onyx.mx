@@ -34,6 +34,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.onyx.companion
         INFOPLIST_FILE: Resources/Info.plist
         PRODUCT_NAME: OnyxCompanion
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.9"
         CURRENT_PROJECT_VERSION: 1
