@@ -5,6 +5,8 @@ export declare class Gradient {
     triggerBurst(): void;
     setTargetColors(hexes: string[]): void;
     applyColorsNow(): void;
+    /** Steady flow speed for a live background; when set, bursts no longer stop the loop or dim it. */
+    liveSpeed?: number;
     connect(): Promise<void>;
     disconnect(): void;
     play(): void;

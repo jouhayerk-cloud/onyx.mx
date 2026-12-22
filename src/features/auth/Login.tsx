@@ -5,11 +5,8 @@ import { ThinkingOrb } from 'thinking-orbs';
 import { useTranslation } from '../../lib/hooks';
 import { OnyxLogo } from '../../components/OnyxLogo';
 import { LiquidOnyxBackground } from '../../components/LiquidOnyxBackground';
-import { LiquidOnyxFilters } from '../../components/LiquidOnyxFilters';
 import { tr } from '../../lib/i18n';
-
-const field = 'block w-full h-12 rounded-xl bg-white/5 border border-white/15 pl-11 pr-4 text-base text-white placeholder:text-white/30 outline-none transition-colors focus:border-(--main-color) focus:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-(--main-color)/40';
-const icon = 'absolute left-4 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none';
+import './login.css';
 
 /** Sign-in screen: email and password, reset link, timeout message when the connection stalls. */
 export function Login() {
@@ -84,28 +81,22 @@ export function Login() {
   const onPasswordKey = (e: React.KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState?.('CapsLock') ?? false);
 
   return (
-    <main className="relative w-full min-h-dvh flex items-center justify-center overflow-hidden px-5 py-10">
-      <LiquidOnyxFilters />
-      <LiquidOnyxBackground live />
-      <style>{`
-        @keyframes onyxLoginIn { from { transform: translateY(12px) scale(.98); opacity: 0 } to { transform: none; opacity: 1 } }
-        .onyx-login { animation: onyxLoginIn .6s cubic-bezier(.16,1,.3,1) both }
-        @media (prefers-reduced-motion: reduce) { .onyx-login { animation: none } }
-      `}</style>
+    <main className="lgn ui-root">
+      <LiquidOnyxBackground live palette="aqua" />
 
-      <div className="onyx-login w-full max-w-[400px] z-10">
-        <div className="glass-panel rounded-[28px]! p-8 sm:p-10 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_24px_60px_rgba(0,0,0,0.45)]!">
-          <header className="flex flex-col items-center text-center mb-8">
-            <OnyxLogo className="w-20 h-20 object-contain drop-shadow-[0_10px_28px_rgba(0,0,0,0.55)]" />
-            <h1 className="mt-5 text-[26px] font-semibold tracking-tight text-white">{t.welcome}</h1>
-            <p className="mt-1.5 text-sm text-white/50">{tr('Sign in to Onyx-mx')}</p>
+      <div className="lgn-wrap">
+        <div className="lgn-card">
+          <header className="lgn-head">
+            <OnyxLogo className="lgn-logo" />
+            <h1 className="lgn-title">{t.welcome}</h1>
+            <p className="lgn-sub">{tr('Sign in to Onyx-mx')}</p>
           </header>
 
-          <form onSubmit={handleLogin} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-email" className="text-[13px] font-medium text-white/60">{tr('Email')}</label>
-              <div className="relative">
-                <Mail size={18} className={icon} aria-hidden />
+          <form onSubmit={handleLogin} className="lgn-form">
+            <div className="lgn-field">
+              <label htmlFor="login-email" className="lgn-label">{tr('Email')}</label>
+              <div className="lgn-box">
+                <Mail size={18} className="lgn-icon" aria-hidden />
                 <input
                   id="login-email"
                   name="email"
@@ -117,21 +108,19 @@ export function Login() {
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder={tr('name@company.com')}
-                  className={field}
+                  className="lgn-input"
                   required
                 />
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between">
-                <label htmlFor="login-password" className="text-[13px] font-medium text-white/60">{tr('Password')}</label>
-                <button type="button" onClick={handleForgot} className="text-[13px] text-white/50 hover:text-white focus-visible:text-white underline-offset-4 hover:underline outline-none">
-                  {tr('Forgot password?')}
-                </button>
+            <div className="lgn-field">
+              <div className="lgn-row">
+                <label htmlFor="login-password" className="lgn-label">{tr('Password')}</label>
+                <button type="button" onClick={handleForgot} className="lgn-link">{tr('Forgot password?')}</button>
               </div>
-              <div className="relative">
-                <Lock size={18} className={icon} aria-hidden />
+              <div className="lgn-box">
+                <Lock size={18} className="lgn-icon" aria-hidden />
                 <input
                   id="login-password"
                   name="password"
@@ -142,7 +131,7 @@ export function Login() {
                   onKeyUp={onPasswordKey}
                   onKeyDown={onPasswordKey}
                   onBlur={() => setCapsLock(false)}
-                  className={`${field} pr-12`}
+                  className="lgn-input lgn-input--pw"
                   aria-describedby={capsLock ? 'login-caps' : undefined}
                   required
                 />
@@ -151,38 +140,33 @@ export function Login() {
                   onClick={() => setShowPassword(v => !v)}
                   aria-label={showPassword ? tr('Hide password') : tr('Show password')}
                   aria-pressed={showPassword}
-                  className="absolute right-0 top-0 h-12 w-12 flex items-center justify-center text-white/40 hover:text-white focus-visible:text-white outline-none rounded-xl"
+                  className="lgn-eye"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              {capsLock && <p id="login-caps" className="text-[12px] text-amber-300/90">{tr('Caps Lock is on')}</p>}
+              {capsLock && <p id="login-caps" className="lgn-caps">{tr('Caps Lock is on')}</p>}
             </div>
 
             {error && (
-              <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/20 px-3 py-2.5 text-[13px] text-red-300 animate-shake">
-                <AlertCircle size={16} className="shrink-0 mt-px" aria-hidden />
+              <p role="alert" className="lgn-msg lgn-msg--err animate-shake">
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} aria-hidden />
                 <span>{error}</span>
               </p>
             )}
-            {notice && <p role="status" className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-2.5 text-[13px] text-emerald-300">{notice}</p>}
+            {notice && <p role="status" className="lgn-msg lgn-msg--ok">{notice}</p>}
 
             {/* border-beam (Libraries.dev): breathes around the button while the sign-in is in flight. */}
-            <BorderBeam size="pulse-inner" colorVariant="mono" active={loading} className="mt-2">
-              <button
-                type="submit"
-                disabled={loading}
-                aria-busy={loading}
-                className="button w-full h-12 py-0! rounded-xl! text-[15px] font-semibold flex items-center justify-center gap-2.5 disabled:opacity-90"
-              >
-                {loading && <ThinkingOrb state="connecting" size={20} aria-hidden />}
+            <BorderBeam size="pulse-inner" colorVariant="ocean" theme="light" active={loading} className="lgn-beam">
+              <button type="submit" disabled={loading} aria-busy={loading} className="lgn-btn">
+                {loading && <ThinkingOrb state="connecting" size={20} theme="light" aria-hidden />}
                 {loading ? tr('Signing in…') : tr('Sign in')}
               </button>
             </BorderBeam>
           </form>
         </div>
 
-        <p className="mt-6 text-center text-[13px] text-white/40">{tr('Need access? Contact your administrator.')}</p>
+        <p className="lgn-foot">{tr('Need access? Contact your administrator.')}</p>
       </div>
     </main>
   );
