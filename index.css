@@ -1278,41 +1278,6 @@ button.secondary {
   animation: shake 0.82s cubic-bezier(.36, .07, .19, .97) both;
 }
 
-/* Loading Indicator */
-.container-loader {
-  --size: 100px;
-  width: var(--size);
-  height: var(--size);
-  position: relative;
-}
-
-.container-loader .ball {
-  position: absolute;
-  width: calc(var(--size) + var(--i));
-  height: calc(var(--size) + var(--i));
-  background-color: var(--color);
-  border-radius: 50%;
-  animation: move 5s linear infinite both;
-  transform-origin: var(--size);
-  mix-blend-mode: difference;
-  animation-duration: var(--d);
-  filter: blur(18px);
-}
-
-.container-loader .ball:nth-child(even) {
-  animation-direction: reverse;
-}
-
-@keyframes move {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(359deg);
-  }
-}
-
 /* New Notification System */
 .alerts {
   position: fixed;

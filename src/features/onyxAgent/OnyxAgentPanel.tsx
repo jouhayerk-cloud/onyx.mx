@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useOnyxAgent } from './useOnyxAgent';
 import { RichAgentMessage } from './components/RichAgentMessage';
+import { ThinkingOrb } from 'thinking-orbs';
+import { BorderBeam } from 'border-beam';
 
 export interface OnyxAgentPanelProps {
     variant?: 'drawer' | 'page';
@@ -239,10 +241,8 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                                 exit={{ opacity: 0, y: 10 }}
                                 className="flex justify-start"
                             >
-                                <div className="max-w-[90%] rounded-2xl rounded-tl-sm px-4 py-4 liquid-glass border border-white/10 shadow-md flex items-center gap-1.5 opacity-80">
-                                    <span className="w-1.5 h-1.5 bg-white/70 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                                    <span className="w-1.5 h-1.5 bg-white/70 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                                    <span className="w-1.5 h-1.5 bg-white/70 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                                <div className="max-w-[90%] rounded-2xl rounded-tl-sm px-3 py-2.5 liquid-glass border border-white/10 shadow-md flex items-center gap-2 opacity-80">
+                                    <ThinkingOrb state="working" size={20} aria-label={tr('Thinking')} />
                                 </div>
                             </motion.div>
                         )}
@@ -321,6 +321,8 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                         <RotateCcw size={18} />
                     </button>
                     
+                    {/* border-beam (Libraries.dev, MIT): travels the composer edge while the agent works. */}
+                    <BorderBeam size="line" colorVariant="mono" active={agent.busy} className="flex-1 min-w-0">
                     <textarea
                         ref={textareaRef}
                         value={text}
@@ -329,9 +331,10 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                         onCompositionStart={() => setIsComposing(true)}
                         onCompositionEnd={() => setIsComposing(false)}
                         placeholder={tr('Type a message...')}
-                        className="flex-1 liquid-glass bg-white/5 border border-white/20 rounded-2xl px-4 py-3 text-[13px] resize-none custom-scrollbar focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500/50 min-h-[46px] max-h-[120px] shadow-inner text-white"
+                        className="block w-full liquid-glass bg-white/5 border border-white/20 rounded-2xl px-4 py-3 text-[13px] resize-none custom-scrollbar focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500/50 min-h-[46px] max-h-[120px] shadow-inner text-white"
                         rows={1}
                     />
+                    </BorderBeam>
                     
                     {agent.busy ? (
                         <button 
