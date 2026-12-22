@@ -6,6 +6,7 @@ import { classifyGeometry } from './geometry';
 import type { Geometry } from './geometry';
 import { resolveStonePalette, resolveStonePaletteRaw, resolveItemColor } from './canonicalColors';
 import type { StonePalette } from './canonicalColors';
+import { peekItemFullHexMap } from './hexPngCache';
 
 export { resolveStonePalette, resolveItemColor };
 export type { StonePalette };
@@ -24,7 +25,7 @@ export interface AxoBoundingBoxOptions {
 
 export function parseHexMapString(hexMapString?: string): string[] {
     if (!hexMapString) return [];
-    const trimmed = hexMapString.trim();
+    const trimmed = hexMapString.replace(/^\s*\d+x\d+:/, '').trim();
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
             const parsed = JSON.parse(trimmed);
@@ -371,6 +372,9 @@ function extractRawItemHexMapString(item: any): string | undefined {
     if (it.hexString && typeof it.hexString === 'string') return it.hexString;
     if (it.hex_string && typeof it.hex_string === 'string') return it.hex_string;
     if (it.hexMap && typeof it.hexMap === 'object' && it.hexMap.hexString) return String(it.hexMap.hexString);
+
+    const cachedFull = peekItemFullHexMap(it);
+    if (cachedFull) return cachedFull;
 
     // 2. spatial_points -- the most vivid (saturated) entry wins (an array can hold
     // multiple photo angles/states; a backlit "lights on" shot reads as saturated

@@ -6,6 +6,7 @@ import { getVendorColor } from './excelStyles';
 import { unitPhotoIndex, photosPerUnit, unitPhotoGroups } from './unitPhoto';
 import JsBarcode from 'jsbarcode';
 import { generateAxonometricDataUrl, resolveItemColor, normalizeHexMapTexture, parseHexMapString, extractItemHexMapString } from './axonometric';
+import { preloadItemsHexMaps, resolveItemFullHexMap } from './hexMapStorage';
 import { itemBandShades, isCanoeItem } from './canonicalColors';
 import { trackDocumentJob } from '../features/print/jobTracking';
 
@@ -607,7 +608,7 @@ async function drawHeader(doc: any, item: CatalogArtifact, M: number, PW: number
     const axoX = PW - M - axoSize;
     if (wCm || hCm || dCm) {
         try {
-            const axoDataUrl = await generateAxonometricDataUrl(wCm, hCm, dCm, shapeStr, descStr, resolveItemColor(item.data), true, extractItemHexMapString(item.data) || undefined, { noSaturationBoost: true });
+            const axoDataUrl = await generateAxonometricDataUrl(wCm, hCm, dCm, shapeStr, descStr, resolveItemColor(item.data), true, (await resolveItemFullHexMap(item.data)) || undefined, { noSaturationBoost: true });
             if (axoDataUrl) {
                 doc.addImage(axoDataUrl, 'JPEG', axoX, row1Y - 2, axoSize, axoSize);
             }
@@ -986,7 +987,7 @@ export async function getAdvancedAxoDataUrl(norm: any, itemData: any, customOpti
     const shape = norm.shape || '';
     const shortDesc = norm.shortDescription || norm.description || '';
     const itemDataObj = itemData || norm;
-    const hexMap = extractItemHexMapString(itemDataObj) || extractItemHexMapString(norm);
+    const hexMap = (await resolveItemFullHexMap(itemDataObj)) || (await resolveItemFullHexMap(norm));
     const wireColor = resolveItemColor(itemDataObj);
 
     // 3D axonometric with authentic stone hex map colors, mineral strata, bounding box, ticks, and dimensions
@@ -1234,6 +1235,7 @@ export async function generateNormalizedVeinMaskSquareDataUrl(
 ): Promise<string | null> {
     try {
         const it = itemData || norm || {};
+        await resolveItemFullHexMap(it);
         let maskUrl: string | null = null;
 
         // 1. Check vein_svg_urls
@@ -4865,6 +4867,7 @@ export async function exportCatalogPdf(
     // all of them, so images four onward still loaded one at a time at draw
     // time -- the exact serialisation this warm-up exists to remove.
     if (sessionDepth === 0) imgDataCache.clear();
+    await preloadItemsHexMaps(results);
     const wanted = catalogWantedImages(results, exportType, config.method);
     const warmed = await prefetchImgData(wanted, (n, total, failed) => {
         const missing = failed > 0 ? ` (${failed} unavailable)` : '';
@@ -5156,7 +5159,7 @@ export async function exportCatalogPdf(
                 
                 if (wCm || hCm || dCm) {
                     try {
-                        const axoDataUrl = await generateAxonometricDataUrl(wCm, hCm, dCm, shapeStr, descStr, resolveItemColor(item.data || item), true, extractItemHexMapString(item.data || item) || undefined, { noSaturationBoost: true });
+                        const axoDataUrl = await generateAxonometricDataUrl(wCm, hCm, dCm, shapeStr, descStr, resolveItemColor(item.data || item), true, (await resolveItemFullHexMap(item.data || item)) || undefined, { noSaturationBoost: true });
                         if (axoDataUrl) {
                             const cw = PW - M * 2 - 4;
                             const ch = PH - specY - 28;

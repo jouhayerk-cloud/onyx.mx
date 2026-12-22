@@ -39,5 +39,16 @@
         <key>NSAllowsArbitraryLoads</key>
         <false/>
     </dict>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.onyx.companion</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>onyxcompanion</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

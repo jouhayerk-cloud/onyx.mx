@@ -24,7 +24,7 @@ import { generateJson } from './ai/client';
 import { AiCancelledError, aiErrorMessage } from './ai/errors';
 import { buildContentPrompt, buildSegmentationPrompt, type ContentField, type SegmentationLayer } from './ai/prompts';
 import { finalizeContent, type RawContent } from './ai/finalize';
-import { segmentImage, segServiceUsable, SEG_SOURCE, type SegMode } from './ai/providers/segService';
+import { getCloudRouting, isCloudSegActive, segmentImage, segServiceUsable, SEG_CLOUD_SOURCE, SEG_SOURCE, type SegMode } from './ai/providers/segService';
 import { resolve826TypeId } from './taxonomy/onyx826';
 import { toPipelineItem, isVendorEcho, isCylinderBoxSet, type PipelineItem } from './ai/item';
 
@@ -402,7 +402,7 @@ export const processSingleItem = async (op: BatchOp, ctx: PipelineContext) => {
                         const clipFileName = `gen_${Date.now()}_${op.id}_clip${ci}.mp4`;
                         const { error } = await supabase.storage.from('inventory-media').upload(
                             `generated_videos/${clipFileName}`, generatedClips[ci],
-                            { cacheControl: '3600', upsert: false }
+                            { cacheControl: '31536000', upsert: false }
                         );
                         if (error) {
                             logOp(op.id, `[ WARN ] Clip ${ci + 1} upload failed: ${error.message}`);
@@ -648,10 +648,21 @@ export const processSingleItem = async (op: BatchOp, ctx: PipelineContext) => {
                 return m ? m[1] : '';
             };
             const serviceCut = async (src: string): Promise<Cutout | null> => {
-                if (!(await segServiceUsable())) return null;
+                if (!(await segServiceUsable())) {
+                    const routing = getCloudRouting();
+                    const fallbackLabel = routing === 'cloud-only'
+                        ? 'Cloud SAM 3 (L4) offline; browser fallback...'
+                        : routing === 'local-only'
+                            ? 'Local segmentation offline; browser fallback...'
+                            : 'Browser fallback segmentation...';
+                    updateOp(op.id, { stepLabel: fallbackLabel });
+                    logOp(op.id, `[ INFO ] ${fallbackLabel}`);
+                    return null;
+                }
+                const cloudActive = isCloudSegActive();
                 try {
-                    updateOp(op.id, { progress: 15, stepLabel: 'Local segmentation (SAM 2)...' });
-                    logOp(op.id, '[ WAIT ] Local segmentation service...');
+                    updateOp(op.id, { progress: 15, stepLabel: cloudActive ? 'Cloud SAM 3 (L4)...' : 'Local segmentation...' });
+                    logOp(op.id, cloudActive ? '[ WAIT ] Cloud SAM 3 (L4) segmentation...' : '[ WAIT ] Local segmentation...');
                     const segMode: SegMode = resolve826TypeId(item.type, item.shape) === 'mirror' || /mirror|espejo/i.test(item.type || '') ? 'mirror' : 'object';
                     const sent = await aspectDataUrl(src, 1536);
                     const r = await segmentImage(sent, segMode, { signal: cancel.signal, maxSide: 1536 });
@@ -660,21 +671,23 @@ export const processSingleItem = async (op: BatchOp, ctx: PipelineContext) => {
                     if (!cutoutDataUrl) throw new Error('No cutout in the answer');
                     if (r.whitePng) segWhite = r.whitePng;
                     const dim = await loadImage(cutoutDataUrl);
-                    logOp(op.id, `[  OK  ] Local segmentation done (${segMode})`);
+                    logOp(op.id, `[  OK  ] ${cloudActive ? 'Cloud SAM 3 (L4)' : 'Local'} segmentation done (${segMode})`);
                     const pathD = servicePath(r.svg || '');
                     return {
                         cutoutDataUrl,
                         // the same document the built-in pipeline stores: silhouette, photo, outline
                         outlineSvg: await cutoutSvgDocument(pathD, dim.width, dim.height, cutoutDataUrl, segMode === 'mirror' ? 'evenodd' : 'nonzero'),
                         matteDataUrl: r.maskPng || undefined,
-                        source: SEG_SOURCE,
-                        segmentation: { svgData: pathD || undefined, cutoutDataUrl, imageWidth: dim.width, imageHeight: dim.height, sourceImageUrl: src, method: 'local' },
+                        source: cloudActive ? SEG_CLOUD_SOURCE : SEG_SOURCE,
+                        segmentation: { svgData: pathD || undefined, cutoutDataUrl, imageWidth: dim.width, imageHeight: dim.height, sourceImageUrl: src, method: cloudActive ? 'cloud-gpu' : 'local' },
                     };
                 } catch (e) {
                     if (e instanceof AiCancelledError || cancelTokens.current[op.id]) throw new AiCancelledError();
                     segWhite = '';
-                    console.warn(`Local segmentation failed for ${item.itemId || op.id}; using the built-in pipeline:`, aiErrorMessage(e));
-                    logOp(op.id, `[ WARN ] Local segmentation unavailable (${aiErrorMessage(e)}); using the built-in pipeline`);
+                    const activeLabel = cloudActive ? 'Cloud SAM 3 (L4)' : 'Local segmentation';
+                    updateOp(op.id, { stepLabel: 'Browser fallback segmentation...' });
+                    console.warn(`${activeLabel} failed for ${item.itemId || op.id}; using browser fallback:`, aiErrorMessage(e));
+                    logOp(op.id, `[ WARN ] ${activeLabel} unavailable (${aiErrorMessage(e)}); using browser fallback`);
                     return null;
                 }
             };

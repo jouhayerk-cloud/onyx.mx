@@ -1,0 +1,6 @@
+timeout: "900s"
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    args: ["build", "-f", "batch-orchestrator/Dockerfile", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"

@@ -24,6 +24,7 @@ import {
 import { useDeviceControl, OnyxChanFace, VENDOR_COLORS } from './useDeviceControl';
 import { useBleDevice } from './useBleDevice';
 import { tr } from '../../lib/i18n';
+import { OnyxChanLivePanel } from './live/OnyxChanLivePanel';
 import { el } from '../../lib/i18nEnums';
 
 const ALL_EXPRESSIONS: StackChanExpression[] = [
@@ -361,6 +362,9 @@ export function PicoBridgeView({ hideHeader = false, hideFleet = false }: { hide
           </div>
         </div>
       )}
+
+      {/* ── ONYXCHAN LIVE: real robot over its WebSocket (3D twin, joystick, camera, IMU, scans) ── */}
+      <OnyxChanLivePanel />
 
       {/* ── STACKCHAN SIMULATOR & RICH INTERACTIVE CONTROLS ── */}
       <div className={`relative transition-all duration-500 ${simExpanded ? 'min-h-[640px]' : 'min-h-[460px]'}`}>

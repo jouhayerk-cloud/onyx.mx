@@ -5,9 +5,10 @@
  */
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { cmToImperial, extractItemHexString, getTextColorForBg } from './utils';
+import { cmToImperial, getTextColorForBg } from './utils';
 import { getVendorColor } from './excelStyles';
 import { generateAxonometricDataUrl, resolveItemColor } from './axonometric';
+import { resolveItemFullHexMap } from './hexMapStorage';
 import { trackDocumentJob } from '../features/print/jobTracking';
 
 export interface ManifestoItem {
@@ -951,7 +952,7 @@ export async function exportCrateManifesto(
                 if (!dCm) dCm = wCm;
                 
                 const itemColor = resolveItemColor(item as any);
-                const axoDataUrl = await generateAxonometricDataUrl(wCm, hCm, dCm, shapeStr, descStr, itemColor, true, extractItemHexString(item));
+                const axoDataUrl = await generateAxonometricDataUrl(wCm, hCm, dCm, shapeStr, descStr, itemColor, true, await resolveItemFullHexMap(item));
                 if (axoDataUrl) {
                     const axoSize = 20; // LARGER
                     doc.addImage(axoDataUrl, 'JPEG', COL_DIMS.x + COL_DIMS.w - axoSize - 2, y + (ROW_H - axoSize) / 2, axoSize, axoSize);

@@ -17,6 +17,12 @@ import { invalidateItemShades } from '../../lib/itemShades';
 import { supabase } from '../../lib/supabase';
 import { getDatabase, INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 import { uploadCleanedImage } from '../../lib/bgReplace';
+import {
+    decodeHexPngFromUrl,
+    downsampleHexGrid,
+    encodeHexGridToPngDataUrl,
+    extractItemHexPngUrl,
+} from '../../lib/hexMapStorage';
 import toast from '../onyxIsland/notify/toast';
 import type { EntryPhoto } from './entryModel';
 import './hexColorMapEditor.css';
@@ -255,7 +261,7 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
     const [baseCells, setBaseCells] = useState<string[]>(initialGrid.cells);
     const [workingCells, setWorkingCells] = useState<string[]>(initialGrid.cells);
 
-    // Sync if row id changes
+    // Sync if row id changes, and upgrade compact <=12x12 DB preview to full Drive PNG lazily
     const prevRowId = useRef(row?.id);
     useEffect(() => {
         if (row?.id !== prevRowId.current || (baseCells.length === 0 && initialGrid.cells.length > 0)) {
@@ -266,6 +272,22 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
             setWorkingCells(initialGrid.cells);
         }
     }, [row?.id, initialGrid, baseCells.length]);
+
+    const hexPngUrl = useMemo(() => extractItemHexPngUrl(row), [row]);
+    useEffect(() => {
+        if (!hexPngUrl || initialGrid.cells.length > 256) return;
+        let cancelled = false;
+        void decodeHexPngFromUrl(hexPngUrl).then((decoded) => {
+            if (cancelled || !decoded) return;
+            const cells = parseHexMapString(decoded.hexString).map(h => h.toUpperCase());
+            if (!cells.length) return;
+            setCols(decoded.cols);
+            setRows(decoded.rows);
+            setBaseCells(cells);
+            setWorkingCells(cells);
+        });
+        return () => { cancelled = true; };
+    }, [hexPngUrl, initialGrid.cells.length]);
 
     // Candidate images for eyedropper (cutout PNGs + entry photos)
     const imageSources = useMemo(() => {
@@ -604,6 +626,16 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
                 }
             }
 
+            let uploadedHexPngUrl: string | null = null;
+            const hexPngData = encodeHexGridToPngDataUrl(hexString, cols, rows);
+            if (hexPngData && row?.id) {
+                try {
+                    uploadedHexPngUrl = await uploadCleanedImage(hexPngData, `hex_${rowId}_enhanced.png`, user);
+                } catch {
+                    uploadedHexPngUrl = null;
+                }
+            }
+
             // Build updated spatial_points preserving any other entries
             let existingSp: any[] = [];
             let rawSp = row?.spatial_points || row?.spatialPoints;
@@ -627,17 +659,18 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
                 ? customShades
                 : hexMapShades(finalCells, 6).map(h => liftBandColorForItem(h, isBowl));
 
-            const newPixelMapEntry = {
+            const newPixelMapEntry: Record<string, any> = {
                 type: 'pixel_map',
                 index: 0,
                 dimensions: dims,
                 cols,
                 rows,
-                hex_string: hexString,
+                hex_png_url: uploadedHexPngUrl,
                 bitmap_url: bitmapUrl,
                 band_shades: finalShades,
                 timestamp: new Date().toISOString(),
             };
+            if (!uploadedHexPngUrl) newPixelMapEntry.hex_string = hexString;
 
             const otherEntries = existingSp.filter((p: any) => !(p && (p.type === 'pixel_map' || p.hex_string || p.hexString)));
             const nextSpatialPoints = [newPixelMapEntry, ...otherEntries];
@@ -652,10 +685,18 @@ export function HexColorMapEditor({ row, photos, user, disabled, onHexMapSaved }
                     pmuObj = { ...rawPmu };
                 }
             }
-            pmuObj._pixel_map_hex = hexString;
-            // The map lives in spatial_points; no per-angle _pixel_map_hex_N copies (Ramses, 3 Dec 2026).
+            if (uploadedHexPngUrl) {
+                const preview = downsampleHexGrid(hexString, cols, rows, 12);
+                pmuObj._pixel_map_hex = preview.hexString;
+                pmuObj.dimensions = preview.dimensions;
+                pmuObj._hex_png_url = uploadedHexPngUrl;
+                pmuObj._hex_png_dims = dims;
+            } else {
+                pmuObj._pixel_map_hex = hexString;
+                pmuObj.dimensions = dims;
+            }
+            // The map lives in Drive PNG / spatial_points; no per-angle _pixel_map_hex_N copies.
             for (const k of Object.keys(pmuObj)) if (/^_pixel_map_hex_\d+$/.test(k)) delete pmuObj[k];
-            pmuObj.dimensions = dims;
             if (bitmapUrl) pmuObj._bitmap_url = bitmapUrl;
             pmuObj._band_shades = finalShades.join(',');
             const nextPmuString = JSON.stringify(pmuObj);

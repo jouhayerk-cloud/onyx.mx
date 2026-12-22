@@ -27,6 +27,8 @@ function doPost(e) {
         return jsonResponse(handleSyncWorkbookToSheet(data));
       case 'batchGetImageBase64FromDriveIds':
         return jsonResponse(handleBatchGetImageBase64(data.fileIds));
+      case 'galleryUpload':
+        return jsonResponse(handleGalleryUpload(data)); // Gallery.gs
       default:
         return jsonResponse({ status: 'error', message: 'Unknown action: ' + action });
     }

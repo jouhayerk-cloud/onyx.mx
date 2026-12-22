@@ -443,13 +443,24 @@ const createDatabase = async () => {
         });
 
         const pullReplication = async () => {
+            const STARTUP_SYNC_KEY = 'onyx_last_synced_at';
+            const STARTUP_PRUNE_KEY = 'onyx_last_prune_at';
+            const PRUNE_INTERVAL_MS = 6 * 3600_000;
             try {
-                console.log('🚀 [DB] Starting prioritized paginated sync...');
-                const fetchPaginated = async (table: SyncTable) => {
+                const startedAt = new Date().toISOString();
+                const lastSyncedAt = typeof window !== 'undefined' ? localStorage.getItem(STARTUP_SYNC_KEY) : null;
+                const localInvCount = await db.inventory.count().exec();
+                const useDelta = Boolean(lastSyncedAt && localInvCount > 0);
+                console.log(useDelta
+                    ? `🚀 [DB] Starting delta sync since ${lastSyncedAt}...`
+                    : '🚀 [DB] Starting prioritized paginated sync...');
+
+                const fetchPaginated = async (table: SyncTable, since: string | null) => {
                     let page = 0;
                     const pageSize = SYNC_PAGE_SIZE;
                     const allData: any[] = [];
                     let success = true;
+                    const cutoff = since ? new Date(Date.parse(since) - 60_000).toISOString() : null;
 
                     try {
                         while (true) {
@@ -457,7 +468,8 @@ const createDatabase = async () => {
                             // the pages, which the prune below would then remove locally.
                             let query = supabase.from(table).select(syncSelect(table)).order('id').limit(pageSize);
                             if (allData.length) query = query.gt('id', allData[allData.length - 1].id);
-                            
+                            if (cutoff) query = query.gte('updated_at', cutoff);
+
                             // Filter out hidden items for main app sync
                             if (['inventory', 'production'].includes(table)) {
                                 query = query.or('is_hidden.is.null,is_hidden.eq.false');
@@ -491,27 +503,47 @@ const createDatabase = async () => {
                     return { data: allData, success };
                 };
 
-                // The _826 tables are retired: everything lives in the legacy tables and
-                // the season is carried by the `workbook` column (v326 / v825 / v826),
-                // which resolveSeason() reads. One source per collection.
-                //
-                // This also removes a trap in the old dual-load: once the _826 tables are
-                // dropped, fetching them fails, allSourcesOk goes false, and the prune
-                // below would never run again — so deleted rows would linger locally
-                // forever.
+                const fetchLiveIds = async (table: SyncTable): Promise<{ ids: Set<string>; ok: boolean }> => {
+                    const ids = new Set<string>();
+                    let lastId: string | null = null;
+                    const idPageSize = 1000;
+                    try {
+                        while (true) {
+                            let query = supabase.from(table).select('id').order('id').limit(idPageSize);
+                            if (lastId) query = query.gt('id', lastId);
+                            if (['inventory', 'production'].includes(table)) {
+                                query = query.or('is_hidden.is.null,is_hidden.eq.false');
+                            }
+                            const { data, error } = await query;
+                            if (error) return { ids, ok: false };
+                            if (!data || data.length === 0) break;
+                            for (const row of data) ids.add(String(row.id));
+                            lastId = String(data[data.length - 1].id);
+                            if (data.length < idPageSize) break;
+                        }
+                        return { ids, ok: true };
+                    } catch {
+                        return { ids, ok: false };
+                    }
+                };
+
                 const getSeasonSources = (table: SyncTable): { name: SyncTable; season: Season }[] =>
                     [{ name: table, season: 'legacy' }];
 
-                const syncCollection = async (table: SyncTable, collection: RxCollection<any>) => {
+                const shouldPruneDelta = useDelta && (
+                    typeof window === 'undefined' ||
+                    Date.now() - Number(localStorage.getItem(STARTUP_PRUNE_KEY) || 0) > PRUNE_INTERVAL_MS
+                );
+                let pruneSucceeded = true;
+
+                const syncCollection = async (table: SyncTable, collection: RxCollection<any>): Promise<boolean> => {
                     const sources = getSeasonSources(table);
                     const merged: any[] = [];
                     let allSourcesOk = true;
 
                     for (const source of sources) {
-                        const { data, success } = await fetchPaginated(source.name);
+                        const { data, success } = await fetchPaginated(source.name, useDelta ? lastSyncedAt : null);
                         if (!success) {
-                            // A missing or erroring table must not make the rows it would have
-                            // returned look deleted, so remember it and skip the prune below.
                             allSourcesOk = false;
                             continue;
                         }
@@ -526,24 +558,35 @@ const createDatabase = async () => {
                     }
 
                     // 2. Prune stale records (items deleted from Supabase).
-                    // Only safe when every source responded — otherwise a transient failure
-                    // would wipe locally cached rows that still exist remotely.
                     if (!allSourcesOk) {
                         console.warn(`[DB] ${table}: skipping prune, not all season sources responded`);
-                        return;
+                        return false;
+                    }
+
+                    let remoteIds: Set<string> | null = null;
+                    if (!useDelta) {
+                        remoteIds = new Set(merged.map(d => String(d.id)));
+                    } else if (shouldPruneDelta) {
+                        const { ids, ok } = await fetchLiveIds(table);
+                        if (!ok) {
+                            pruneSucceeded = false;
+                            return true;
+                        }
+                        remoteIds = ids;
+                    } else {
+                        return true;
                     }
 
                     const localDocs = await collection.find().exec();
 
                     // An empty remote against a populated cache is far more likely to be a
                     // misconfigured season than a genuine mass delete — refuse to wipe.
-                    if (merged.length === 0 && localDocs.length > 0) {
+                    if (remoteIds.size === 0 && localDocs.length > 0) {
                         console.warn(`[DB] ${table}: remote returned 0 rows, keeping ${localDocs.length} cached records`);
-                        return;
+                        return true;
                     }
 
-                    const remoteIds = new Set(merged.map(d => String(d.id)));
-                    const staleDocs = localDocs.filter((doc: any) => !remoteIds.has(doc.id));
+                    const staleDocs = localDocs.filter((doc: any) => !remoteIds!.has(doc.id));
 
                     if (staleDocs.length > 0) {
                         console.log(`[DB] Pruning ${staleDocs.length} stale records from ${table}`);
@@ -552,16 +595,25 @@ const createDatabase = async () => {
                             await doc.remove();
                         }
                     }
+                    return true;
                 };
 
-                // Sync all collections sequentially
-                await syncCollection('inventory', db.inventory);
-                await syncCollection('finance', db.finance);
-                await syncCollection('logistics', db.logistics);
-                await syncCollection('production', db.production);
-                await syncCollection('shipments', db.shipments);
+                // Sync active collections sequentially (finance is managed in-memory by DataSyncProvider)
+                const results = [
+                    await syncCollection('inventory', db.inventory),
+                    await syncCollection('logistics', db.logistics),
+                    await syncCollection('production', db.production),
+                    await syncCollection('shipments', db.shipments),
+                ];
 
-                console.log('🏁 [DB] Prioritized paginated sync complete.');
+                if (typeof window !== 'undefined' && results.every(Boolean)) {
+                    localStorage.setItem(STARTUP_SYNC_KEY, startedAt);
+                    if (!useDelta || (shouldPruneDelta && pruneSucceeded)) {
+                        localStorage.setItem(STARTUP_PRUNE_KEY, String(Date.now()));
+                    }
+                }
+
+                console.log(useDelta ? '🏁 [DB] Delta startup sync complete.' : '🏁 [DB] Prioritized paginated sync complete.');
             } catch (err) {
                 console.error('🔥 [DB] Fatal Sync Crash:', err);
             }

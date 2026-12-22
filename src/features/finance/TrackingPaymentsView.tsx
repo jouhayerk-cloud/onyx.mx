@@ -22,6 +22,7 @@ import { InventoryArtifact, WireframeIcon } from '../inventory/InventoryArtifact
 import { PackedCrateBadge } from '../inventory/PackedCrateBadge';
 import { WireframeCrate } from '../../components/CrateVisuals';
 import { tr } from '../../lib/i18n';
+import { compareLedgerNewestFirst } from '../workbook/workbookV3';
 
 const fmtMXN = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n || 0);
 const fmtUSD = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n || 0);
@@ -1364,7 +1365,7 @@ export const TrackingPaymentsView: React.FC<{ docs: any[]; exchangeRate: number;
 
                 return subcatMatch && destMatch && vendorMatch && statusMatch && searchMatch;
             })
-            .sort((a, b) => new Date(b.date || '').getTime() - new Date(a.date || '').getTime());
+            .sort(compareLedgerNewestFirst);
     }, [docs, subcatFilter, destinationFilter, vendorFilter, financeSearch, statusFilter, visibleWorkbooks, itemWorkbook]);
 
     const handleRequestPayment = async (dest: PaymentDestination, percentage: number, manualFee: number = 0, includeIva: boolean = false, includeComm: boolean = false) => {

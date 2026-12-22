@@ -33,21 +33,17 @@ dotenv.config();
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseServiceKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY;
+  process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
 
 if (!supabaseUrl) {
   console.error("[ERROR] Missing SUPABASE_URL or VITE_SUPABASE_URL environment variable.");
   process.exit(1);
 }
 
+// No anon-key fallback: RLS denies anon on inventory/finance, so every data tool would fail quietly.
 if (!supabaseServiceKey) {
-  console.error("[ERROR] Missing SUPABASE_SERVICE_ROLE_KEY environment variable.");
+  console.error("[ERROR] Missing SUPABASE_SERVICE_ROLE_KEY. Add it to git/app/.env.local (Supabase dashboard > Project Settings > API).");
   process.exit(1);
-}
-
-if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-  console.error("[WARN] SUPABASE_SERVICE_ROLE_KEY not detected; using VITE_SUPABASE_ANON_KEY fallback for local inspection.");
 }
 
 // ── Supabase Client Initialization ───────────────────────────────────────────

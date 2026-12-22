@@ -162,3 +162,28 @@ export function isWorkbookV3LedgerEntry(entry: any): boolean {
     if (!comparable) return false;
     return comparable >= WORKBOOK_V3_LEDGER_FROM;
 }
+
+const ledgerTime = (v: any): number => {
+    if (!v) return -Infinity;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : -Infinity;
+};
+
+/**
+ * Finance ledger order: `date` newest first (the ledger date; never null in `finance`),
+ * then `pay_date` newest first, then `id`, so the many rows imported at the same 12:00 stamp keep a stable order.
+ * Rows without a readable date go last. Use with Array.prototype.sort.
+ */
+export function compareLedgerNewestFirst(a: any, b: any): number {
+    return (ledgerTime(b?.date) - ledgerTime(a?.date))
+        || (ledgerTime(b?.pay_date) - ledgerTime(a?.pay_date))
+        || String(b?.id ?? '').localeCompare(String(a?.id ?? ''));
+}
+
+/** A ledger date as a real spreadsheet date (UTC midnight of its calendar day), or '' when unreadable. */
+export function ledgerCellDate(raw: any): Date | '' {
+    const day = parseLedgerDateToComparable(raw);
+    if (!day) return '';
+    const [y, m, d] = day.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d));
+}

@@ -19,8 +19,8 @@ import {
     shippingTruckDimsAtom,
     WAREHOUSE_DIMS,
 } from '../../lib/atoms';
-import { vendors, SCRIPT_URL } from '../../lib/consts';
-import { scriptBody } from '../../lib/utils';
+import { vendors, SCRIPT_URL, DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
+import { scriptBody, calculateCodesAndPrices } from '../../lib/utils';
 import { exportToXLSX } from '../../lib/xlsxUtils';
 import toast from '../onyxIsland/notify/toast';
 import { tr } from '../../lib/i18n';
@@ -190,12 +190,16 @@ const WarehouseViewControls = ({ saveCratesToBackend }: { saveCratesToBackend: (
         const itemsToPack = itemsToShip.filter(i => selectedItemRows.includes(i.row));
         if (itemsToPack.length === 0) return;
 
-        const packedItems: PackedItem[] = itemsToPack.map(item => ({
-            row: item.row, itemId: item.data.itemId, itemNumber: item.data.itemNumber, shape: item.data.shape,
-            material: item.data.material, weightKg: item.data.weightKg, color: item.data.color,
-            widthCm: item.data.widthCm, heightCm: item.data.heightCm, lengthCm: item.data.lengthCm, price: Math.round(parseFloat(item.data.price || '0')).toString(),
-            bookBardcode: item.data.bookBarcode, bookAqCode: item.data.bookAqCode, bookLandCode: item.data.box_land_code,
-        }));
+        const packedItems: PackedItem[] = itemsToPack.map(item => {
+            // The stored tagid and codes, as on the printed label; the rate only feeds the USD, unused here.
+            const codes = calculateCodesAndPrices(item.data, DEFAULT_EXCHANGE_RATE, '326');
+            return {
+                row: item.row, itemId: item.data.itemId, itemNumber: item.data.itemNumber, shape: item.data.shape,
+                material: item.data.material, weightKg: item.data.weightKg, color: item.data.color,
+                widthCm: item.data.widthCm, heightCm: item.data.heightCm, lengthCm: item.data.lengthCm, price: Math.round(parseFloat(item.data.price || '0')).toString(),
+                bookBardcode: codes.bookBarcode, bookAqCode: codes.bookAqCode, bookLandCode: codes.bookLandCode,
+            };
+        });
 
         const updatedCrates = crates.map(c => {
             if (c.id === selectedCrateId) {

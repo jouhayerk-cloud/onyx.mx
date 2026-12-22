@@ -7,6 +7,7 @@ import { relativeTime } from '../surfaces/format';
 import { useNow } from '../surfaces/useDeviceFleet';
 import { useDeviceAdmin, AdminDevice, Assignment } from './useDeviceAdmin';
 import { supabase } from '../../../lib/supabase';
+import { syncSelect, SYNC_PAGE_SIZE } from '../../../lib/database';
 import { userAtom, inventoryAtom } from '../../../lib/atoms';
 import { isCompanionAvailable } from '../../../lib/ai/embeddings';
 import { syncItemEmbeddingsToSupabase, SyncProgressUpdate } from '../../../lib/embeddings/syncToSupabase';
@@ -290,8 +291,14 @@ export const AdminTab: React.FC<AdminTabProps> = ({ devices: _telemetryDevices }
         .filter((x: any) => x.source !== 'production')
         .map((x: any) => x.data ?? x);
       if (itemsToSync.length === 0) {
-        const { data } = await supabase.from('inventory').select('*');
-        if (data) itemsToSync = data;
+        // Paged and without the hex-map column: one select('*') of the whole table hits the statement timeout.
+        for (let page = 0; ; page++) {
+          const { data, error } = await supabase.from('inventory').select(syncSelect('inventory')).order('id')
+            .range(page * SYNC_PAGE_SIZE, (page + 1) * SYNC_PAGE_SIZE - 1);
+          if (error || !data?.length) break;
+          itemsToSync.push(...data);
+          if (data.length < SYNC_PAGE_SIZE) break;
+        }
       }
 
       const res = await syncItemEmbeddingsToSupabase(itemsToSync, {

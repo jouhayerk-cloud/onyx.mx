@@ -35,8 +35,8 @@ export async function deltaPull(table: SyncTable, collection: any, since: string
             let query = supabase.from(table).select(syncSelect(table)).order('id')
                 .range(page * SYNC_PAGE_SIZE, (page + 1) * SYNC_PAGE_SIZE - 1);
             if (since) {
-                // 5 min back: checkpoints come from this device's clock, updated_at from the server or other devices.
-                query = query.gte('updated_at', new Date(Date.parse(since) - 5 * 60_000).toISOString());
+                // 60 s back: checkpoints come from this device's clock, updated_at from the server or other devices.
+                query = query.gte('updated_at', new Date(Date.parse(since) - 60_000).toISOString());
             }
 
             const { data, error } = await query.abortSignal(ctrl.signal);
@@ -133,12 +133,8 @@ export function useSyncEngine() {
                 const tables = [
                     { name: 'inventory' as const, col: db.inventory },
                     { name: 'logistics' as const, col: db.logistics },
-                    { name: 'finance' as const, col: db.finance },
                     { name: 'production' as const, col: db.production },
-                    // Pulled like any other table. Rows are written directly to
-                    // Supabase by the wizard rather than queued locally, so this
-                    // only ever needs to come down.
-                    { name: 'item_segmentation' as const, col: db.item_segmentation },
+                    // finance is fetched in-memory by DataSyncProvider; item_segmentation is fetched on demand.
                 ];
 
                 let totalPulled = 0;

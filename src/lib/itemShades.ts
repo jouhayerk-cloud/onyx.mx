@@ -1,6 +1,7 @@
 import { extractItemHexString } from './utils';
 import { parseHexMapString } from './axonometric';
-import { itemBandShades } from './canonicalColors';
+import { extractCustomBandShades, itemBandShades } from './canonicalColors';
+import { extractItemHexPngUrl } from './hexPngCache';
 
 // shortcut: cached per row object; DataSyncProvider keeps unchanged rows the same object, so a row is parsed once
 // per revision. Fine for ~2k rows; revisit if rows stop being stable objects.
@@ -29,4 +30,4 @@ export function invalidateItemShades(data?: object) {
 }
 
 /** True when the shades come from the item's own hex map rather than the palette fallback. */
-export const hasHexMap = (data: any) => !!extractItemHexString(data);
+export const hasHexMap = (data: any) => Boolean(extractItemHexString(data) || extractItemHexPngUrl(data) || extractCustomBandShades(data));

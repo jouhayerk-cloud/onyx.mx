@@ -34,6 +34,7 @@ import { getDatabase } from '../database';
 import type { Database, Json } from '../database.types';
 import { getCleanImageUrl, getProductCategoryAndType } from '../utils';
 import { uploadCleanedImage } from '../bgReplace';
+import { encodeHexGridToPngDataUrl, downsampleHexGrid } from '../hexMapStorage';
 import { saveSegmentation, type SegmentationResult } from '../segmentationStore';
 import type { CatalogProcess } from '../catalogHubProcesses';
 import type { BatchOp } from '../catalogHubPipeline';
@@ -269,7 +270,11 @@ export async function buildAiPatch(
     // An estimate for the progress bar: every data: URL the result holds. A process
     // left unticked skips its uploads, so the count can end below the total.
     const isData = (u?: string) => !!u && u.startsWith('data:');
-    let uploadTotal = (isData(result.axoIconUrl) ? 1 : 0) + (isData(result.hexMap?.bitmapUrl) ? 1 : 0);
+    const hasHeroHex = !!result.hexMap?.hexString;
+    const photoHexCount = result.photos.filter(p => !!p.hexString).length;
+    let uploadTotal = (isData(result.axoIconUrl) ? 1 : 0)
+        + (isData(result.hexMap?.bitmapUrl) ? 1 : 0)
+        + (photoHexCount > 0 ? photoHexCount : (hasHeroHex ? 1 : 0));
     for (const p of result.photos) {
         uploadTotal += [p.cleanedUrl, p.cutoutUrl, p.matteUrl, p.bitmapUrl].filter(isData).length;
         if (!p.svgUrl && p.outlineSvg) uploadTotal++;
@@ -339,52 +344,79 @@ export async function buildAiPatch(
 
     // ── hex map ──
     if (want('hex_map')) {
-        const photoHexMaps: string[] = [];
         const pixelMaps: any[] = [];
+        let heroRawHex = '';
+        let heroCols = 60;
+        let heroRows = 60;
 
         for (let idx = 0; idx < result.photos.length; idx++) {
             const photo = result.photos[idx];
             if (photo.hexString) {
-                photoHexMaps.push(photo.hexString);
+                const c = photo.cols || 60;
+                const r = photo.rows || 60;
+                if (!heroRawHex) {
+                    heroRawHex = photo.hexString;
+                    heroCols = c;
+                    heroRows = r;
+                }
                 const bUrl = photo.bitmapUrl ? await ensureUploaded(photo.bitmapUrl, `bitmap_${rowId}_a${photo.index ?? idx}.webp`, `Bitmap ${idx + 1}`) : null;
-                pixelMaps.push({
+                const hexPngData = encodeHexGridToPngDataUrl(photo.hexString, c, r);
+                const hexPngUrl = hexPngData
+                    ? await ensureUploaded(hexPngData, `hex_${rowId}_a${photo.index ?? idx}.png`, `Hex map ${idx + 1}`)
+                    : null;
+                const entry: Record<string, any> = {
                     type: 'pixel_map',
                     index: photo.index ?? idx,
-                    dimensions: `${photo.cols || 60}x${photo.rows || 60}`,
-                    cols: photo.cols || 60,
-                    rows: photo.rows || 60,
-                    hex_string: photo.hexString,
+                    dimensions: `${c}x${r}`,
+                    cols: c,
+                    rows: r,
                     bitmap_url: bUrl || null,
-                });
+                    hex_png_url: hexPngUrl || null,
+                };
+                // Keep inline hex_string ONLY if Drive upload failed so data is never lost.
+                if (!hexPngUrl) entry.hex_string = photo.hexString;
+                pixelMaps.push(entry);
             }
         }
 
         if (pixelMaps.length === 0 && result.hexMap) {
             const { hexString, cols, rows } = result.hexMap;
+            heroRawHex = hexString;
+            heroCols = cols || 60;
+            heroRows = rows || 60;
             const bitmapUrl = await ensureUploaded(result.hexMap.bitmapUrl, `bitmap_${rowId}.webp`, 'Bitmap');
-            pixelMaps.push({
+            const hexPngData = encodeHexGridToPngDataUrl(hexString, heroCols, heroRows);
+            const hexPngUrl = hexPngData
+                ? await ensureUploaded(hexPngData, `hex_${rowId}.png`, 'Hex map')
+                : null;
+            const entry: Record<string, any> = {
                 type: 'pixel_map',
-                dimensions: `${cols || 60}x${rows || 60}`,
-                cols: cols || 60,
-                rows: rows || 60,
-                hex_string: hexString,
+                dimensions: `${heroCols}x${heroRows}`,
+                cols: heroCols,
+                rows: heroRows,
                 bitmap_url: bitmapUrl || null,
-            });
-            photoHexMaps.push(hexString);
+                hex_png_url: hexPngUrl || null,
+            };
+            if (!hexPngUrl) entry.hex_string = hexString;
+            pixelMaps.push(entry);
         }
 
         if (pixelMaps.length > 0) {
             columns.spatial_points = pixelMaps as unknown as Json;
-            // The hero (first) photo's own grid, not a cell-wise blend across angles --
-            // different angles have different silhouettes and positions, so averaging
-            // them cell-by-cell has no spatial meaning and corrupted icon textures for
-            // non-square items (Chief review, 25 Oct 2026). spatial_points above still
-            // keeps every angle's own correctly-dimensioned grid, just not averaged.
-            map._pixel_map_hex = pixelMaps[0].hex_string;
-            map.dimensions = pixelMaps[0].dimensions;
-            // Per-angle copies live in spatial_points only (Ramses, 3 Dec 2026): drop old _pixel_map_hex_N duplicates.
+            const hero = pixelMaps[0];
+            if (hero.hex_png_url) {
+                map._hex_png_url = hero.hex_png_url;
+                map._hex_png_dims = hero.dimensions;
+                const preview = downsampleHexGrid(heroRawHex, heroCols, heroRows, 12);
+                map._pixel_map_hex = preview.hexString;
+                map.dimensions = preview.dimensions;
+            } else {
+                map._pixel_map_hex = hero.hex_string || heroRawHex;
+                map.dimensions = hero.dimensions;
+            }
+            // Per-angle copies live in Drive PNGs / spatial_points only: drop old _pixel_map_hex_N duplicates.
             for (const k of Object.keys(map)) if (/^_pixel_map_hex_\d+$/.test(k)) delete map[k];
-            if (pixelMaps[0].bitmap_url) map._bitmap_url = pixelMaps[0].bitmap_url;
+            if (hero.bitmap_url) map._bitmap_url = hero.bitmap_url;
         }
     }
 

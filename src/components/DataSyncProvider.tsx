@@ -18,6 +18,8 @@ import { supabase } from '../lib/supabase';
 import { deltaPull, LAST_SYNC_KEY } from '../lib/syncEngine';
 import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
+import { pushLatestToWidget } from '../lib/companionWidget';
+import { installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
 
 /** Every finance row, paged. null when the first page fails, so a bad fetch never blanks the list. */
 const fetchAllFinance = async (): Promise<any[] | null> => {
@@ -31,6 +33,21 @@ const fetchAllFinance = async (): Promise<any[] | null> => {
         if (data.length < pageSize) break;
     }
     return all;
+};
+
+/** Delta finance rows modified since `since` (60s skew buffer). Returns null on error so caller can skip merge. */
+const fetchFinanceDelta = async (since: string): Promise<any[] | null> => {
+    const cutoff = new Date(Date.parse(since) - 60_000).toISOString();
+    const { data, error } = await supabase.from('finance').select('*').gte('updated_at', cutoff);
+    if (error) return null;
+    return data || [];
+};
+
+const mergeFinanceRows = (prev: any[], delta: any[]): any[] => {
+    if (!delta.length) return prev;
+    const byId = new Map(prev.map(r => [String(r.id), r]));
+    for (const row of delta) byId.set(String(row.id), row);
+    return Array.from(byId.values());
 };
 
 /**
@@ -47,6 +64,9 @@ export const DataSyncProvider: React.FC = () => {
     const setIsSyncing = useSetAtom(isSyncingAtom);
     const inventoryVersion = useAtomValue(InventoryVersionAtom);
     const lastPollRef = useRef<string | null>(null);
+    const lastInvPollAtRef = useRef<number>(0);
+    const financeLastFetchRef = useRef<number>(0);
+    const financeSinceRef = useRef<string | null>(null);
     const paymentsVersion = useAtomValue(paymentsVersionAtom);
 
     const [isInitialSyncComplete, setIsInitialSyncComplete] = useState(false);
@@ -106,6 +126,8 @@ export const DataSyncProvider: React.FC = () => {
 
             setInventory(wipItems);
             setStoreInventory(storeItems);
+            pushLatestToWidget(allRecords);
+            pushSiriIndex(allRecords);
         };
 
         subscriptions.push(
@@ -134,8 +156,15 @@ export const DataSyncProvider: React.FC = () => {
         );
 
         // 2. Finance - Direct Supabase Sync (Bypassing RxDB for reliability)
+        const financeStartedAt = new Date().toISOString();
         fetchAllFinance()
-            .then(rows => { if (rows) setFinance(rows); })
+            .then(rows => {
+                if (rows) {
+                    setFinance(rows);
+                    financeSinceRef.current = financeStartedAt;
+                    financeLastFetchRef.current = Date.now();
+                }
+            })
             .catch(err => console.error('[DataSync] Failed to fetch initial finance data:', err));
 
         // 3. Logistics
@@ -169,7 +198,8 @@ export const DataSyncProvider: React.FC = () => {
         };
 
         const realtimeChannel = supabase.channel('global-db-changes')
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, payload => applyRealtimeChange(db.inventory, payload))
+            // inventory omitted from Realtime: full-row broadcasts include ~0.5 MB spatial_points on every edit.
+            // Lightweight 60s delta polling below keeps inventory fresh via updated_at without spatial_points.
             .on('postgres_changes', { event: '*', schema: 'public', table: 'production' }, payload => applyRealtimeChange(db.production, payload))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'logistics' }, payload => applyRealtimeChange(db.logistics, payload))
             .on('postgres_changes', { event: '*', schema: 'public', table: 'finance' }, payload => {
@@ -187,8 +217,30 @@ export const DataSyncProvider: React.FC = () => {
                 }
             });
 
+        const pollInventoryDelta = async () => {
+            if (document.visibilityState !== 'visible') return;
+            const now = Date.now();
+            if (now - lastInvPollAtRef.current < 30_000) return;
+            const since = lastPollRef.current || localStorage.getItem(LAST_SYNC_KEY);
+            if (!since) return;
+            lastInvPollAtRef.current = now;
+            const startedAt = new Date().toISOString();
+            const res = await deltaPull('inventory', db.inventory, since);
+            if (res.ok) lastPollRef.current = startedAt;
+        };
+
+        const invPollTimer = setInterval(() => {
+            void pollInventoryDelta();
+        }, 60_000);
+        const onInvVisible = () => {
+            if (document.visibilityState === 'visible') void pollInventoryDelta();
+        };
+        document.addEventListener('visibilitychange', onInvVisible);
+
         return () => {
             console.log('🔌 [DataSync] Cleaning up global subscriptions.');
+            clearInterval(invPollTimer);
+            document.removeEventListener('visibilitychange', onInvVisible);
             subscriptions.forEach(sub => sub.unsubscribe());
             supabase.removeChannel(realtimeChannel);
         };
@@ -223,13 +275,33 @@ export const DataSyncProvider: React.FC = () => {
         return () => clearTimeout(timer);
     }, [db, inventoryVersion]);
 
+        const refreshFinanceIncremental = async (ignoreCooldown = false) => {
+            if (!ignoreCooldown && Date.now() - financeLastFetchRef.current < 60_000) return;
+            const startedAt = new Date().toISOString();
+            const since = financeSinceRef.current;
+            if (since) {
+                const delta = await fetchFinanceDelta(since);
+                if (delta) {
+                    setFinance(prev => mergeFinanceRows(prev, delta));
+                    financeSinceRef.current = startedAt;
+                    financeLastFetchRef.current = Date.now();
+                    return;
+                }
+            }
+            const rows = await fetchAllFinance();
+            if (rows) {
+                setFinance(rows);
+                financeSinceRef.current = startedAt;
+                financeLastFetchRef.current = Date.now();
+            }
+        };
+
     // 5b. Finance refetch. finance is not in the supabase_realtime publication, so a payment write here never
-    // comes back as an event: every write bumps paymentsVersion and the list is refetched (debounced, like 5).
-    // Returning to the tab refetches too, which picks up changes made on other devices.
+    // comes back as an event: every write bumps paymentsVersion and fetches only the updated rows since last sync.
     useEffect(() => {
         if (paymentsVersion === 0) return; // the mount fetch above covers the first load
         const timer = setTimeout(() => {
-            fetchAllFinance().then(rows => { if (rows) setFinance(rows); }).catch(err => console.error('[DataSync] Finance refetch failed:', err));
+            refreshFinanceIncremental(true).catch(err => console.error('[DataSync] Finance refetch failed:', err));
         }, 300);
         return () => clearTimeout(timer);
     }, [paymentsVersion, setFinance]);
@@ -237,7 +309,7 @@ export const DataSyncProvider: React.FC = () => {
     useEffect(() => {
         const onVisible = () => {
             if (document.visibilityState !== 'visible') return;
-            fetchAllFinance().then(rows => { if (rows) setFinance(rows); }).catch(() => { });
+            refreshFinanceIncremental(false).catch(() => { });
         };
         document.addEventListener('visibilitychange', onVisible);
         return () => document.removeEventListener('visibilitychange', onVisible);
@@ -250,6 +322,10 @@ export const DataSyncProvider: React.FC = () => {
         return () => {
             colibriRealtimeBridge.destroy();
         };
+    }, []);
+
+    useEffect(() => {
+        installNavigateHandler();
     }, []);
 
     // 7. Global User & Device Fleet Telemetry Heartbeat

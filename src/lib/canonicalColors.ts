@@ -120,6 +120,11 @@ export const CANONICAL_STONE_PALETTES: Record<string, StonePalette> = {
         secondary: '#6B8F4E',
         gradientColors: ['#4F7A3A', '#6B8F4E', '#2F4F2A', '#8FA86A', '#5C4A2E', '#A9BF8A'],
     },
+    fluorite: { // sampled 16 Dec 2026 from the owner's three lit fluorite slab photos: lime green, aqua green and violet by hue family, no brown; greens and purples alternate
+        primary: '#C0D99E',
+        secondary: '#6A42CB',
+        gradientColors: ['#C0D99E', '#6A42CB', '#88CEC3', '#5B4588', '#BDD1A9', '#9680C9', '#A4E2D8', '#351D75', '#6BAFA8'],
+    },
     cherryBlossom: { // db hex maps, 5 items
         primary: '#b2b0ac',
         secondary: '#97938d',
@@ -311,6 +316,8 @@ function resolveRawStonePalette(itemOrText: any): StonePalette {
     // A hex the app handed out earlier (resolveItemColor, passed on to the axo renderer) maps back to its full palette.
     const known = PALETTE_BY_PRIMARY.get(colorField.trim().toUpperCase());
     if (known) return known;
+    // Fluorite is its own stone: material Fluorite or colour "Purple Green" beats the generic purple/green rules.
+    if (has('fluorite') || has('fluorita') || (has('purple') && has('green'))) return CANONICAL_STONE_PALETTES.fluorite;
     if (/(^|[^a-z])tehuacan([^a-z]|$)/.test(normalizeText(colorField))) return tehuacanWith(colorField);
     // The colour field decides when it names a stone; shape and description words only break a tie.
     if (typeof itemOrText === 'object' && colorField.trim() && !colorField.trim().startsWith('#')) {

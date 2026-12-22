@@ -1382,10 +1382,14 @@ export async function executeOnyxDataTool(
     // ── 26. system_get_exchange_rate ─────────────────────────────────────────
     if (toolName === "system_get_exchange_rate") {
       const rate = await getExchangeRateFromSettings(supabase);
+      // getExchangeRateFromSettings hides read errors behind 17.0; report the real source here.
+      const { data: rateRow, error: rateErr } = await supabase.from("settings").select("key").eq("key", "exchange_rate").maybeSingle();
+      const fromSettings = !rateErr && !!rateRow;
       const resultPayload = {
         exchange_rate: rate,
         currency_pair: "MXN/USD",
-        source: "settings",
+        source: fromSettings ? "settings" : "fallback_default",
+        ...(fromSettings ? {} : { warning: `settings read failed (${rateErr?.message ?? "no exchange_rate row"}); using default 17.0` }),
         description: "Official MXN per 1 USD conversion rate used across Onyx.mx",
       };
 

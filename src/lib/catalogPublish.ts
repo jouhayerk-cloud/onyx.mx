@@ -3,6 +3,7 @@
 import { supabase } from './supabase';
 import { calculateCodesAndPrices, normalizeInventoryData } from './utils';
 import { getItemBandShades, seasonKeyOf, sortCatalogItems, type CatalogArtifact } from './pdfExport';
+import { preloadItemsHexMaps } from './hexMapStorage';
 import { canonicalType } from './canonicalType';
 import { motifFor } from './shapeTypeLibrary';
 import { vendors } from './consts';
@@ -81,6 +82,7 @@ async function fetchPinnedShades(ids: string[]): Promise<Map<string, string[]>> 
 }
 
 export async function prepareCatalog(records: CatalogRecord[], rate: number, workbookPrefix: string): Promise<BuiltCatalog> {
+    await preloadItemsHexMaps(records);
     const pins = await fetchPinnedShades(records.filter(r => r.source !== 'production').map(r => String(r.data.id ?? r.row)));
     const built = buildCatalogRows(records, rate, workbookPrefix, pins);
     if (!built.items.length) throw new Error('No selected item can be published: each needs a tag and must not be hidden.');

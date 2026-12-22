@@ -1,0 +1,167 @@
+/**
+ * useOnyxChanLive.ts
+ *
+ * Live link to an OnyxChan robot (firmware live API, port 8080):
+ *   ws(s)://<address>/ws?k=<key>  telemetry at 5 Hz, scans, face/servo/joystick/gesture/photo commands.
+ *   http(s)://<address>/cam.jpg?k=<key>  camera frame; /photos/<name>?k=<key> saved photos.
+ *
+ * <address> is "192.168.1.137:8080" on the LAN (http pages and localhost dev only: browsers block ws:// from
+ * https), or a full "wss://g7.tail2a809e.ts.net:10443" when the robot is published with `tailscale serve`.
+ * The camera key is the 8-hex value from the robot's boot log; head, face and telemetry work without it.
+ * Protocol: onyxchan-firmware/docs/plans/2026-12-20-onyxchan-app-live-integration.md
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export interface OnyxChanTelemetry {
+  t: number;
+  acc: [number, number, number];
+  gyr: [number, number, number];
+  pitch: number;
+  roll: number;
+  head_pan_deg: number;
+  head_tilt_deg: number;
+  expression: string;
+  handling: boolean;
+  bat: number;
+  vbat: number;
+  charging: boolean;
+  chip_temp_c: number;
+  rssi: number;
+  ble: number;
+  heap: number;
+  heap_min: number;
+  uptime_s: number;
+}
+
+export interface OnyxChanScan {
+  tagId: string;
+  payload: string;
+  onSd: boolean;
+  at: number;
+}
+
+export type OnyxChanLiveStatus = 'idle' | 'connecting' | 'connected' | 'error';
+
+const HISTORY = 300; // 60 s at 5 Hz
+
+/** Base URLs for an address: "1.2.3.4:8080", "host:8443" or a full ws://, wss://, http:// or https:// URL. */
+export function onyxChanUrls(address: string): { ws: string; http: string } | null {
+  const a = address.trim().replace(/\/+$/, '');
+  if (!a) return null;
+  const m = a.match(/^(wss?|https?):\/\/(.+)$/i);
+  if (m) {
+    const secure = /s$/i.test(m[1]);
+    return { ws: `${secure ? 'wss' : 'ws'}://${m[2]}`, http: `${secure ? 'https' : 'http'}://${m[2]}` };
+  }
+  const host = /:\d+$/.test(a) ? a : `${a}:8080`;
+  return { ws: `ws://${host}`, http: `http://${host}` };
+}
+
+/** True when the browser will refuse this address (plain ws:// from an https page, not loopback). */
+export function blockedByMixedContent(address: string): boolean {
+  const u = onyxChanUrls(address);
+  if (!u || typeof window === 'undefined' || window.location.protocol !== 'https:') return false;
+  if (u.ws.startsWith('wss://')) return false;
+  return !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(u.ws);
+}
+
+export function useOnyxChanLive(address: string, key: string, onScan?: (scan: OnyxChanScan) => void) {
+  const [status, setStatus] = useState<OnyxChanLiveStatus>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [telemetry, setTelemetry] = useState<OnyxChanTelemetry | null>(null);
+  const [history, setHistory] = useState<OnyxChanTelemetry[]>([]);
+  const [scans, setScans] = useState<OnyxChanScan[]>([]);
+  const [lastPhotoUrl, setLastPhotoUrl] = useState<string | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const onScanRef = useRef(onScan);
+  onScanRef.current = onScan;
+  const lastJoy = useRef(0);
+  const urls = onyxChanUrls(address);
+  const keyQuery = key.trim() ? `k=${encodeURIComponent(key.trim())}` : '';
+
+  const disconnect = useCallback(() => {
+    const ws = wsRef.current;
+    wsRef.current = null;
+    if (ws) {
+      ws.onclose = null;
+      ws.close();
+    }
+    setStatus('idle');
+  }, []);
+
+  const connect = useCallback(() => {
+    disconnect();
+    if (!urls) return;
+    if (blockedByMixedContent(address)) {
+      setStatus('error');
+      setError('This page is https: the browser blocks ws:// to the robot. Use the Tailscale wss:// address or run the app locally.');
+      return;
+    }
+    setStatus('connecting');
+    setError(null);
+    const ws = new WebSocket(`${urls.ws}/ws${keyQuery ? `?${keyQuery}` : ''}`);
+    wsRef.current = ws;
+    ws.onopen = () => setStatus('connected');
+    ws.onerror = () => {
+      setStatus('error');
+      setError(`Could not reach the robot at ${urls.ws}/ws`);
+    };
+    ws.onclose = () => setStatus(s => (s === 'error' ? s : 'idle'));
+    ws.onmessage = ev => {
+      if (typeof ev.data !== 'string') return;
+      let msg: any;
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      if (msg.type === 'telemetry') {
+        setTelemetry(msg);
+        setHistory(h => (h.length >= HISTORY ? [...h.slice(h.length - HISTORY + 1), msg] : [...h, msg]));
+      } else if (msg.type === 'scan' && typeof msg.tagId === 'string') {
+        const scan: OnyxChanScan = { tagId: msg.tagId, payload: String(msg.payload ?? ''), onSd: !!msg.onSd, at: Date.now() };
+        setScans(s => [scan, ...s].slice(0, 50));
+        onScanRef.current?.(scan);
+      } else if (msg.type === 'photo') {
+        if (msg.ok && typeof msg.url === 'string') setLastPhotoUrl(`${urls.http}${msg.url}`);
+        else setError(msg.error || 'Photo failed');
+      }
+    };
+  }, [address, keyQuery, disconnect]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => disconnect, [disconnect]);
+
+  const send = useCallback((payload: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(payload));
+    return true;
+  }, []);
+
+  /** x, y in -1..1; sent at most ~15 times a second, always when centred. */
+  const joystick = useCallback((x: number, y: number) => {
+    const now = Date.now();
+    const centred = x === 0 && y === 0;
+    if (!centred && now - lastJoy.current < 66) return;
+    lastJoy.current = now;
+    send({ type: 'joystick', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
+  }, [send]);
+
+  return {
+    status,
+    error,
+    telemetry,
+    history,
+    scans,
+    lastPhotoUrl,
+    connect,
+    disconnect,
+    joystick,
+    setFace: (expression: string) => send({ type: 'face', expression, ms: 5000 }),
+    gesture: (name: string) => send({ type: 'gesture', name }),
+    say: (text: string) => send({ type: 'tts', text }),
+    takePhoto: () => send({ type: 'photo' }),
+    /** Current camera frame URL (a new one each call, so an <img> reloads). Null without a key. */
+    cameraFrameUrl: () => (urls && keyQuery ? `${urls.http}/cam.jpg?${keyQuery}&t=${Date.now()}` : null),
+  };
+}

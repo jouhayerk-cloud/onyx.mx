@@ -138,11 +138,16 @@ export async function saveSegmentation(
   }
 }
 
-/** Every stored segmentation for an item, lowest angle first. */
+// Cutout ids only: svg_data and contour_points are large and no reader of these helpers uses them.
+const CUTOUT_COLUMNS = 'item_id,angle_index,cutout_png_file_id';
+// Ids per request in loadSegmentationCutouts, keeping the URL well under PostgREST's limit.
+const CUTOUT_BATCH = 100;
+
+/** Every stored cutout for an item, lowest angle first. One request; on error logs and returns []. */
 export async function loadSegmentations(itemId: string) {
   const { data, error } = await supabase
     .from('item_segmentation')
-    .select('*')
+    .select(CUTOUT_COLUMNS)
     .eq('item_id', itemId)
     .order('angle_index', { ascending: true });
 
@@ -151,4 +156,26 @@ export async function loadSegmentations(itemId: string) {
     return [];
   }
   return data ?? [];
+}
+
+/**
+ * Cutouts for many items, one request per 100 ids instead of one per item.
+ * No retries: a failed batch is logged and skipped, so a struggling database is not hit again.
+ */
+export async function loadSegmentationCutouts(itemIds: string[]) {
+  const ids = [...new Set(itemIds.filter(Boolean))];
+  const rows: { item_id: string; angle_index: number; cutout_png_file_id: string | null }[] = [];
+  for (let i = 0; i < ids.length; i += CUTOUT_BATCH) {
+    const { data, error } = await supabase
+      .from('item_segmentation')
+      .select(CUTOUT_COLUMNS)
+      .in('item_id', ids.slice(i, i + CUTOUT_BATCH))
+      .order('angle_index', { ascending: true });
+    if (error) {
+      console.error('[Segmentation] Batch load failed:', error.message);
+      continue;
+    }
+    rows.push(...(data ?? []));
+  }
+  return rows;
 }

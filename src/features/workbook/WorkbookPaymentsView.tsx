@@ -8,8 +8,9 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { destinationsConfig } from '../../lib/paymentConfig';
 import { getTextColorForBg, scriptBody } from '../../lib/utils';
 import { tr } from '../../lib/i18n';
+import { compareLedgerNewestFirst } from './workbookV3';
 
-const formatCurrency = (amount: number, currency: 'USD' | 'MXN') => new Intl.NumberFormat(currency === 'MXN' ? 'es-MX' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount || 0);
+const formatCurrency = (amount: number, currency: 'USD' | 'MXN') => new Intl.NumberFormat(currency === 'MXN' ? 'es-MX' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount || 0);
 const apiCall = async (action: string, payload: object) => {
     const response = await fetch(SCRIPT_URL, {
         method: 'POST',
@@ -44,7 +45,7 @@ export function WorkbookPaymentsView() {
 
     useEffect(() => {
         fetchData();
-    }, [paymentsVersion, fetchData]);
+    }, [paymentsVersion, fetchData]);
     const workbookExpenses = useMemo(() => {
         return expenses.filter(expense => {
             const itemRows = expense.inventoryItemRows || '';
@@ -72,7 +73,7 @@ export function WorkbookPaymentsView() {
     const sortedTimeline = useMemo(() => {
         return [...workbookExpenses]
             .filter(expense => destinationFilter === 'All' || expense.destination === destinationFilter)
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+            .sort(compareLedgerNewestFirst);
     }, [workbookExpenses, destinationFilter]);
 
     if (isLoading) {
