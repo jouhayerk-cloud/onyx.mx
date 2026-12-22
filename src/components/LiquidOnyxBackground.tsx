@@ -12,7 +12,8 @@ const THEME_COLORS = {
     aqua: ['#EEE8DB', '#9DC3C4', '#CBAE73', '#69584D'],  // cream / bone, slate aqua, muted gold, dusty taupe
 };
 
-export const LiquidOnyxBackground: React.FC = () => {
+/** `live` keeps the mesh moving (the login screen); the app shell pauses it on the first frame and bursts on click. */
+export const LiquidOnyxBackground: React.FC<{ live?: boolean }> = ({ live = false }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const gradientRef = useRef<any>(null);
     const performanceMode = useAtomValue(performanceModeAtom);
@@ -54,9 +55,9 @@ export const LiquidOnyxBackground: React.FC = () => {
         // the render loop checked it and gave up, so the canvas never painted
         // a single frame on any platform or theme. Wait two frames so the
         // first render actually lands, then stop the animation loop.
-        requestAnimationFrame(() => requestAnimationFrame(() => gradient.pause()));
-
         const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+        const keepMoving = live && !reducedMotion?.matches;
+        if (!keepMoving) requestAnimationFrame(() => requestAnimationFrame(() => gradient.pause()));
         const handleClick = () => {
             // Next item's palette (none loaded yet: the theme colours stay).
             const lib = palettesRef.current;
@@ -64,7 +65,8 @@ export const LiquidOnyxBackground: React.FC = () => {
                 const slots = gradientSlotsFromShades(lib[nextRef.current++ % lib.length], themeRef.current === 'talan');
                 if (slots.length) gradient.setTargetColors?.(slots);
             }
-            if (reducedMotion?.matches) gradient.applyColorsNow?.();
+            // A burst ends by stopping the loop, so a live background only takes the new colours.
+            if (reducedMotion?.matches || keepMoving) gradient.applyColorsNow?.();
             else gradient.triggerBurst?.();
         };
         window.addEventListener('click', handleClick);
