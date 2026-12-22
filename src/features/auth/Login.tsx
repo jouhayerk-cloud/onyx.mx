@@ -3,7 +3,7 @@ import { Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { BorderBeam } from 'border-beam';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useTranslation } from '../../lib/hooks';
-import { OnyxLogo } from '../../components/OnyxLogo';
+import { LivingLogo } from '../../components/LivingLogo';
 import { LiquidOnyxBackground } from '../../components/LiquidOnyxBackground';
 import { tr } from '../../lib/i18n';
 import './login.css';
@@ -87,7 +87,7 @@ export function Login() {
       <div className="lgn-wrap">
         <div className="lgn-card">
           <header className="lgn-head">
-            <OnyxLogo className="lgn-logo" />
+            <LivingLogo className="lgn-logo" />
             <h1 className="lgn-title">{t.welcome}</h1>
             <p className="lgn-sub">{tr('Sign in to Onyx-mx')}</p>
           </header>
