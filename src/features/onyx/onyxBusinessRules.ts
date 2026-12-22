@@ -1,4 +1,6 @@
 
+import { vendors } from '../../lib/consts';
+
 /**
  * Onyx Business Rules & Schema Context
  * This module defines the "Business Intelligence" layer that grounds AI models 
@@ -68,30 +70,30 @@ export const ONYX_CONTEXT = {
         }
     },
     vendor_mapping: {
-        JM: { name: "JM", firstName: "Jose", color: "#6BCEBB", bio: "Specialist in high-polish marble" },
-        EM: { name: "EM", firstName: "Emmanuel", color: "#00AEEF", bio: "Specializes in lighting and large onyx pieces" },
-        CA: { name: "CA", firstName: "Carlos", color: "#85C1E9", bio: "Logistics specialist" },
-        AN: { name: "AN", firstName: "Angel", color: "#FFED00", bio: "Artisan carver" },
-        SU: { name: "SU", firstName: "SU", color: "#B19CD9", bio: "Quality control" },
-        TE: { name: "TE", firstName: "Tellez", color: "#D11C7E", bio: "Production workshop" },
-        DH: { name: "DH", firstName: "Delfino", color: "#8DC63F", bio: "Slab specialist" },
-        ML: { name: "ML", firstName: "Maria", color: "#F9A17A", bio: "Finishing expert" },
-        GE: { name: "GE", firstName: "Gerardo", color: "#F7941D", bio: "Primary source for carved figures" },
-        FR: { name: "FR", firstName: "Fountain", color: "#F36F21", bio: "Raw material supplier" },
-        ET: { name: "ET", firstName: "Eduardo", color: "#636466", bio: "Design lead" },
-        AM: { name: "AM", firstName: "Alejandro", color: "#800020", bio: "Stone selection" },
-        BT: { name: "BT", firstName: "BT", color: "#603913", bio: "Logistics support" },
-        RF: { name: "RF", firstName: "Roberto", color: "#00A591", bio: "Export specialist" },
-        GS: { name: "GS", firstName: "Gift", color: "#FFCB05", bio: "Retail channel" },
-        CP: { name: "CP", firstName: "Cantera", color: "#A01E5D", bio: "Quarry source" },
-        IH: { name: "IH", firstName: "Ismael", color: "#E8A020", bio: "New vendor" }
+        JM: { get name() { return vendors.JM.name; }, color: "#6BCEBB", bio: "Specialist in high-polish marble" },
+        EM: { get name() { return vendors.EM.name; }, color: "#00AEEF", bio: "Specializes in lighting and large onyx pieces" },
+        CA: { get name() { return vendors.CA.name; }, color: "#85C1E9", bio: "Logistics specialist" },
+        AN: { get name() { return vendors.AN.name; }, color: "#FFED00", bio: "Artisan carver" },
+        SU: { get name() { return vendors.SU.name; }, color: "#B19CD9", bio: "Quality control" },
+        TE: { get name() { return vendors.TE.name; }, color: "#D11C7E", bio: "Production workshop" },
+        DH: { get name() { return vendors.DH.name; }, color: "#8DC63F", bio: "Slab specialist" },
+        ML: { get name() { return vendors.ML.name; }, color: "#F9A17A", bio: "Finishing expert" },
+        GE: { get name() { return vendors.GE.name; }, color: "#F7941D", bio: "Primary source for carved figures" },
+        FR: { get name() { return vendors.FR.name; }, color: "#F36F21", bio: "Raw material supplier" },
+        ET: { get name() { return vendors.ET.name; }, color: "#636466", bio: "Design lead" },
+        AM: { get name() { return vendors.AM.name; }, color: "#800020", bio: "Stone selection" },
+        BT: { get name() { return vendors.BT.name; }, color: "#603913", bio: "Logistics support" },
+        RF: { get name() { return vendors.RF.name; }, color: "#00A591", bio: "Export specialist" },
+        GS: { get name() { return vendors.GS.name; }, color: "#FFCB05", bio: "Retail channel" },
+        CP: { get name() { return vendors.CP.name; }, color: "#A01E5D", bio: "Quarry source" },
+        IH: { get name() { return vendors.IH.name; }, color: "#E8A020", bio: "New vendor" }
     }
 };
 
 /** Builds Onyx's grounding text: warehouse rules and the vendor name list from ONYX_CONTEXT. */
 export const getOnyxSystemGrounding = () => {
-    const vendors = Object.entries(ONYX_CONTEXT.vendor_mapping)
-        .map(([id, info]) => `${info.name} (${info.firstName}) = ID: ${id}`)
+    const vendorList = Object.entries(ONYX_CONTEXT.vendor_mapping)
+        .map(([id, info]) => `${info.name} = ID: ${id}`)
         .join(', ');
 
     return `
@@ -102,7 +104,7 @@ export const getOnyxSystemGrounding = () => {
     - Financials: 'finance' table tracks all payments (Status: Requested/Paid). 
     - Relations: 'logistics.inventory_ids' links items to crates. 'finance.related_ids' links items to payments.
     - UI Colors: RED=Partial, YELLOW=Requested, GREEN=Paid, BLUE=New.
-    - VENDOR NAMES: ${vendors}. If a user mentions a name like 'Emmanuel', they mean vendor 'EM'.
+    - VENDOR NAMES: ${vendorList}. If a user mentions a first name from this list, they mean that vendor ID.
     - IMPORTANT: 'Tehuacan', 'Nacar', 'Pearlecent', 'White', 'Blanco', 'Cafe' are COLORS. 'Onyx', 'Marble', 'Amethyst' are MATERIALS.
     - If a user asks for 'Tehuacan items', search for color='Tehuacan'.
     `;

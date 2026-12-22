@@ -1146,7 +1146,7 @@
       "id": "2211e2e9-ff8a-47d5-982d-4644a9fadf75-vendor_branding_sync_plan.md",
       "label": "vendor_branding_sync_plan.md",
       "summary": "Synchronizing vendor branding with VenColors.html and userID.md. This involves updating the names and hex colors in consts.tsx to match the high-fidelity 'Chromatic Identity' file and the updated user registry.",
-      "content": "# Vendor Branding Synchronization Plan\n\nThe goal is to update the application's vendor registry (`consts.tsx`) to match the latest branding defined in `VenColors.html` and the updated user list in `userID.md`.\n\n## User Review Required\n\n> [!IMPORTANT]\n> Some users/vendors in the `userID.md` registry are missing from the `VenColors.html` branding guide. I have assigned them placeholder colors based on the current palette:\n> - **GM (GM)**: Assigned `#E6194B` (Crimson)\n> - **MM (MARGARITA M...",
+      "content": "# Vendor Branding Synchronization Plan\n\nThe goal is to update the application's vendor registry (`consts.tsx`) to match the latest branding defined in `VenColors.html` and the updated user list in `userID.md`.\n\n## User Review Required\n\n> [!IMPORTANT]\n> Some users/vendors in the `userID.md` registry are missing from the `VenColors.html` branding guide. I have assigned them placeholder colors based on the current palette:\n> - **GM (GM)**: Assigned `#E6194B` (Crimson)\n> - **MM (...",
       "group": "artifact",
       "type": "ARTIFACT_TYPE_IMPLEMENTATION_PLAN",
       "val": 1.5

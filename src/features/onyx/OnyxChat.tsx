@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { vendorFirstName } from '../../lib/vendorNames';
 import { useAtom, useSetAtom, useAtomValue } from 'jotai';
 import { 
     onyxMessagesAtom, 
@@ -31,17 +32,22 @@ const VENDOR_COLORS: Record<string, string> = {
     'ge': '#F7941D', 'fr': '#F36F21', 'et': '#636466', 'am': '#800020',
     'bt': '#603913', 'rf': '#00A591', 'gs': '#FFCB05', 'cp': '#A01E5D',
     'gm': '#E6194B', 'mm': '#911EB4', 'on': '#4B5563', 'ih': '#E8A020',
-    // Full Names
-    'emmanuel': '#00AEEF', 'gerardo': '#F7941D', 'jose': '#6BCEBB', 'carlos': '#85C1E9',
-    'angel': '#FFED00', 'SU': '#B19CD9', 'tellez': '#D11C7E', 'delfino': '#8DC63F',
-    'maria': '#F9A17A', 'fountain': '#F36F21', 'eduardo': '#636466', 'alejandro': '#800020',
-    'BT': '#603913', 'roberto': '#00A591', 'gift': '#FFCB05', 'cantera': '#A01E5D',
-    'simona': '#E6194B', 'margarita': '#911EB4', 'ismael': '#E8A020'
+};
+
+/** Codes plus the first names loaded after sign-in. */
+const getVendorColors = (): Record<string, string> => {
+    const all = { ...VENDOR_COLORS };
+    for (const code of Object.keys(VENDOR_COLORS)) {
+        const first = vendorFirstName(code.toUpperCase());
+        if (first) all[first] = VENDOR_COLORS[code];
+    }
+    return all;
 };
 
 const ColorizedText = ({ text }: { text: string }) => {
     const tagRegex = /\b(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{8,12}\b/g;
-    const vendors = Object.keys(VENDOR_COLORS).join('|');
+    const vendorColors = getVendorColors();
+    const vendors = Object.keys(vendorColors).join('|');
     const vendorRegex = new RegExp(`\\b(?:${vendors})\\b`, 'gi');
     
     const parts = text.split(new RegExp(`(${tagRegex.source}|${vendorRegex.source})`, 'gi'));
@@ -51,11 +57,11 @@ const ColorizedText = ({ text }: { text: string }) => {
             {parts.map((part, i) => {
                 if (!part) return null;
                 const lowerPart = part.toLowerCase();
-                if (VENDOR_COLORS[lowerPart]) {
+                if (vendorColors[lowerPart]) {
                     const capitalized = part.length <= 2 
                         ? part.toUpperCase() 
                         : (part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
-                    return <span key={i} style={{ color: VENDOR_COLORS[lowerPart] }} className="font-black drop-shadow-[0_0_8px_currentColor]">{capitalized}</span>;
+                    return <span key={i} style={{ color: vendorColors[lowerPart] }} className="font-black drop-shadow-[0_0_8px_currentColor]">{capitalized}</span>;
                 }
                 if (part.match(tagRegex)) {
                     return <span key={i} className="text-(--main-color) font-black underline decoration-dashed decoration-1 underline-offset-4 drop-shadow-[0_0_8px_var(--main-color)]">{part}</span>;
@@ -159,7 +165,7 @@ export function useOnyx(props: {
     const checkForVendor = (text: string) => {
         if (!onVendorDetect) return;
         const lower = text.toLowerCase();
-        for (const [name, color] of Object.entries(VENDOR_COLORS)) {
+        for (const [name, color] of Object.entries(getVendorColors())) {
             if (lower.includes(name)) { onVendorDetect(color); break; }
         }
     };
@@ -174,7 +180,7 @@ OPERATIONAL STATUSES: The database uses 'Production', 'Acquisition', 'Available'
 FINANCIAL STATUSES: 'PAID' items are typically those in Workbook 825 (v825) or with a pay_date. 'UNPAID' items are often those with status 'Requested' or 'Acquisition'. 
 CRITICAL: Never tell the user 'PAID' or 'GREEN' are unrecognized. Instead, search using Workbook 825 or operational filters to find the relevant assets.
 CRITICAL IDENTIFIER RULE: DO NOT read out 'book_barcode' (Tag IDs like DH3261HFNN) in your conversational text.
-Instead, give a short, helpful verbal summary of what you found (e.g., "I've found two items from Gerardo, deploying the manifest for you now.") along with the artifact deployment.
+Instead, give a short, helpful verbal summary of what you found (e.g., "I've found two items from vendor GE, deploying the manifest for you now.") along with the artifact deployment.
 Use Tag IDs ONLY in tool calls. 
 When deploying artifacts via 'deploy_inventory_artifact', you MUST use the database 'id' field if available to ensure reliable manifest resolution. 
 Real items (Fluorite) = 65. Deploy artifacts for all inventory lookups.`;

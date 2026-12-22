@@ -1,6 +1,13 @@
 import * as XLSX from 'xlsx';
 import { getGeminiKey } from './ai/keys';
 import { modelChain } from './ai/models';
+import { vendorFirstName } from './vendorNames';
+
+/** True when the text names the vendor (first name; names load after sign-in). */
+const mentionsVendor = (text: string, code: string): boolean => {
+    const first = vendorFirstName(code);
+    return !!first && text.toLowerCase().includes(first);
+};
 
 async function postGeminiIntakeJson(key: string, parts: Record<string, unknown>[]): Promise<any> {
     const models = modelChain('content');
@@ -111,7 +118,7 @@ export async function parseSpreadsheetFile(file: File, vendorHint: string): Prom
 }
 
 /**
- * Parser for JM (JM) quotation format
+ * Parser for JM quotation format
  */
 function parseJmSpreadsheet(rows: any[][], vendor: string): IntakeParseResult {
     const items: ParsedVendorItem[] = [];
@@ -252,8 +259,8 @@ export async function parsePdfFile(file: File, vendorHint: string): Promise<Inta
             fullText += pageText + '\n';
         }
 
-        // Test if EM / EM format (Format 1: "3ra Orden / Cilindro", Format 2: "WAYNE")
-        if (fullText.includes('Emmanuel') || fullText.includes('WAYNE') || fullText.includes('Cilindro') || fullText.includes('Costo Unitario Pesos') || vendorHint === 'EM') {
+        // Test if EM format (Format 1: "3ra Orden / Cilindro", Format 2: "WAYNE")
+        if (mentionsVendor(fullText, 'EM') || fullText.includes('WAYNE') || fullText.includes('Cilindro') || fullText.includes('Costo Unitario Pesos') || vendorHint === 'EM') {
             const parsed = parseEmText(fullText);
             if (parsed.length > 0) {
                 return {
@@ -265,8 +272,8 @@ export async function parsePdfFile(file: File, vendorHint: string): Promise<Inta
             }
         }
 
-        // Test if Estefany Meza / AM format (COTIZACIÓN ESTEFANY MEZA)
-        if (fullText.includes('ESTEFANY MEZA') || fullText.includes('Panel de onix') || fullText.includes('CABALLOS') || vendorHint === 'AM' || vendorHint === 'EM') {
+        // Test if AM format
+        if (fullText.includes('Panel de onix') || fullText.includes('CABALLOS') || vendorHint === 'AM' || vendorHint === 'EM') {
             const parsed = parseAmText(fullText);
             if (parsed.length > 0) {
                 return {
@@ -306,7 +313,7 @@ export async function parsePdfFile(file: File, vendorHint: string): Promise<Inta
 }
 
 /**
- * Deterministic line parser for AM (Estefany Meza) quotations
+ * Deterministic line parser for AM quotations
  */
 function parseAmText(text: string): ParsedVendorItem[] {
     const items: ParsedVendorItem[] = [];
@@ -823,7 +830,7 @@ export function getGoogleDocExportZipUrl(docId: string): string {
 
 
 /**
- * Parser for GE (Gerardo) quotation format (handwritten notebook or WhatsApp message)
+ * Parser for GE quotation format (handwritten notebook or WhatsApp message)
  * e.g. "1 Arcoiris 30x30x2M. $5478 + $500 = $5978"
  * e.g. "1 Galaxia 30x30x2.20 $6006 $600 = $6606"
  * e.g. "GALAXIA de .30x.30x2.20"
@@ -832,10 +839,12 @@ export function parseGeText(rawText: string, vendor: string = 'GE'): IntakeParse
     const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
     const items: ParsedVendorItem[] = [];
     let itemCounter = 1;
+    const geName = vendorFirstName('GE');
 
     for (const line of lines) {
         // Skip header lines or summary total lines
-        if (line.match(/^(Gerardo|Total|Esta por|Lamparas|\d+\s+\d+\s+\d{4})/i)) continue;
+        if (geName && line.toLowerCase().startsWith(geName)) continue;
+        if (line.match(/^(Total|Esta por|Lamparas|\d+\s+\d+\s+\d{4})/i)) continue;
 
         // Try to match dimensions: e.g. 30x30x2M or 30x30x1.70 or .30x.30x2.20 or 30x30 x 240
         const dimMatch = line.match(/(?:de\s+)?(\.?\d+(?:[.,]\d+)?)\s*[xX*]\s*(\.?\d+(?:[.,]\d+)?)\s*[xX*]\s*(\.?\d+(?:[.,]\d+)?(?:M|m|\.)*)/i);
@@ -913,14 +922,14 @@ export function parseGeText(rawText: string, vendor: string = 'GE'): IntakeParse
  */
 export function parseRawVendorText(text: string, vendorHint: string = 'GE'): IntakeParseResult {
     const upper = text.toUpperCase();
-    if (upper.includes('EMMANUEL') || upper.includes('WAYNE') || upper.includes('CILINDRO') || vendorHint === 'EM') {
+    if (mentionsVendor(text, 'EM') || upper.includes('WAYNE') || upper.includes('CILINDRO') || vendorHint === 'EM') {
         const items = parseEmText(text);
         return { vendor: 'EM', format: 'EM', items, rawText: text };
     }
-    if (upper.includes('GERARDO') || upper.includes('ARCOIRIS') || upper.includes('GALAXIA') || upper.includes('CHERRY BLUE') || vendorHint === 'GE') {
+    if (mentionsVendor(text, 'GE') || upper.includes('ARCOIRIS') || upper.includes('GALAXIA') || upper.includes('CHERRY BLUE') || vendorHint === 'GE') {
         return parseGeText(text, 'GE');
     }
-    if (upper.includes('ESTEFANY') || upper.includes('PANEL') || vendorHint === 'AM') {
+    if (upper.includes('PANEL') || vendorHint === 'AM') {
         const items = parseAmText(text);
         return { vendor: 'AM', format: 'AM', items, rawText: text };
     }
@@ -933,7 +942,7 @@ export function parseRawVendorText(text: string, vendorHint: string = 'GE'): Int
 
 
 /**
- * Parser for EM (EM) PDF formats:
+ * Parser for EM PDF formats:
  * - Format 1: Text quotation (Columns: Piezas, Producto, Dimencion, Kilos, Costo Unitario, Costo Total)
  * - Format 2: WAYNE Visual table (Columns: Qty, IMAGE, Item, Color, L, A, H, Costo Unitario Pesos, Subtotal USD, Subtotal Pesos)
  */
@@ -1012,9 +1021,11 @@ export function parseEmText(text: string): ParsedVendorItem[] {
         return items;
     }
 
+    const emName = vendorFirstName('EM');
     // Format 1: Text quotation ("44 Piezas Cilindro Gris Critalino 35x12 4.6 $440 $19,360")
     for (const line of lines) {
-        if (line.match(/^(Rare Earth|Emmanuel|3ra Orden|Kilos|Producto|total|\$)/i)) continue;
+        if (emName && line.toLowerCase().startsWith(emName)) continue;
+        if (line.match(/^(Rare Earth|3ra Orden|Kilos|Producto|total|\$)/i)) continue;
 
         const match = line.match(/^(\d+)\s*(?:Piezas?|piezas?)\s+(.+?)\s+(\d+(?:\.\d+)?\s*[xX*]\s*\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+\$?([\d,]+(?:\.\d{2})?)\s+\$?([\d,]+(?:\.\d{2})?)$/i);
         if (match) {

@@ -27,6 +27,7 @@ export const colors = [
   'rgb(161, 66, 244)',
 ];
 
+// Full vendor names are confidential and this repo is public: `name` starts as the code and vendorNames.ts fills it in after sign-in.
 export const vendors = {
   // Multi-letter codes (Primary Vendors) - Sorted by length descending to prevent greedy matching
   JM: { name: 'JM', color: '#6BCEBB' },

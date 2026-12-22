@@ -9,6 +9,7 @@ import type { Dims, LibraryEntry, Motif, SavedPair } from '../features/entry/hai
 import { classifyGeometry } from './geometry';
 import { canonical } from './smartFilters';
 import { vendors } from './consts';
+import { vendorNamesVersion } from './vendorNames';
 
 /** A cell of an inventory row as read from Supabase or RxDB. */
 type Cell = string | number | boolean | null | undefined;
@@ -30,8 +31,8 @@ export interface LibraryRow {
     is_hidden?: Cell;
 }
 
-/** Vendor names that are businesses or materials, not people. Their words are shape or type words, so they are not personal. */
-const NON_PERSON_VENDORS: ReadonlySet<string> = new Set(['ONYX', 'FR', 'GS', 'CP', 'TE']);
+/** Codes of vendors that are businesses or materials, not people. Their words are shape or type words, so they are not personal. */
+const NON_PERSON_VENDORS: ReadonlySet<string> = new Set(['ON', 'FR', 'GS', 'CP', 'TE']);
 
 /** Extra names kept out of the selector (add a name here when one turns up in a shape or a type). */
 const EXTRA_PERSONAL_NAMES: readonly string[] = [];
@@ -92,15 +93,21 @@ const FOUNTAIN = phrase('fountain');
 /** Personal names: the client prefix is tested per word below; these are whole-field matches. */
 const PERSONAL_PREFIX = /^client\b/;
 
-const PERSONAL_NAMES: ReadonlySet<string> = (() => {
+let personalNames: ReadonlySet<string> = new Set();
+let personalNamesVersion = -1;
+/** Rebuilt when the vendor names load after sign-in. */
+const getPersonalNames = (): ReadonlySet<string> => {
+    if (personalNamesVersion === vendorNamesVersion()) return personalNames;
     const names = new Set<string>(EXTRA_PERSONAL_NAMES.map(squash));
-    for (const vendor of Object.values(vendors)) {
-        if (NON_PERSON_VENDORS.has(vendor.name)) continue;
+    for (const [code, vendor] of Object.entries(vendors)) {
+        if (NON_PERSON_VENDORS.has(code) || (code.length === 2 && vendor.name === code)) continue;
         names.add(squash(vendor.name));
         names.add(squash(vendor.name.split(' ')[0]));
     }
+    personalNames = names;
+    personalNamesVersion = vendorNamesVersion();
     return names;
-})();
+};
 
 /**
  * The key of a pair: lower case, trimmed, collapsed spaces, joined with "|". Unique per tile.
@@ -129,7 +136,7 @@ export function isPersonalEntry(shape: string, type: string): boolean {
     const s = squash(shape);
     const t = squash(type);
     if (PERSONAL_PREFIX.test(s) || PERSONAL_PREFIX.test(t)) return true;
-    return PERSONAL_NAMES.has(s) || PERSONAL_NAMES.has(t);
+    return getPersonalNames().has(s) || getPersonalNames().has(t);
 }
 
 /**

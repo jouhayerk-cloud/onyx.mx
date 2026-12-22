@@ -56,7 +56,7 @@ export function inkOn(hex: string): '#000000' | '#ffffff' {
 
 const NAME_SMALL_WORDS = new Set(['de', 'del', 'la', 'las', 'los', 'y']);
 
-/** The vendors table stores names in capitals ("EM"): shown as a person's name, Title Case with the Spanish small words in lower case. */
+/** The vendors table stores names in capitals: shown as a person's name, Title Case with the Spanish small words in lower case. */
 function toSentenceCase(str: string): string {
     const trimmed = (str || '').trim();
     if (!trimmed) return '';

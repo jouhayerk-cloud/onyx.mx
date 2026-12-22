@@ -20,22 +20,22 @@ import { onyxChanMcp } from './mcp/onyxChanMcpClient';
 
 // ── Vendor Color Map (mirrors Onyx.mx styling system) ──────────────────────
 export const VENDOR_COLORS: Record<string, string> = {
-  'AM': '#9b1c31', // AM
-  'AN': '#f1c40f', // AN
-  'BT': '#8b4513', // BT
-  'CA': '#85C1E9', // CA
-  'CP': '#C71585', // CP
-  'DH': '#8DC63F', // DH
-  'EM': '#00AEEF', // Emmanuel
-  'FR': '#F36F21', // FR
-  'GE': '#F89406', // GE
-  'IH': '#F39C12', // IH
-  'JM': '#48C9B0', // JM
-  'ML': '#FFA07A', // ML
-  'MM': '#8E44AD', // MM
-  'RF': '#16A085', // RF
-  'SU': '#B19CD9', // SU
-  'TE': '#F1C40F', // TE
+  'AM': '#9b1c31',
+  'AN': '#f1c40f',
+  'BT': '#8b4513',
+  'CA': '#85C1E9',
+  'CP': '#C71585',
+  'DH': '#8DC63F',
+  'EM': '#00AEEF',
+  'FR': '#F36F21',
+  'GE': '#F89406',
+  'IH': '#F39C12',
+  'JM': '#48C9B0',
+  'ML': '#FFA07A',
+  'MM': '#8E44AD',
+  'RF': '#16A085',
+  'SU': '#B19CD9',
+  'TE': '#F1C40F',
   'Default': '#64748B', // Fallback Slate
 };
 

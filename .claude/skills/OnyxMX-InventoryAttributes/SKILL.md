@@ -57,11 +57,11 @@ Defined in [`src/lib/consts.tsx`](file:///c:/Jouhayerk/git/app/src/lib/consts.ts
 ```typescript
 vendors = {
   JM: { name: 'JM', color: '#6BCEBB' },
-  EM: { name: '...', color: '...' },
-  CA: { name: '...', color: '...' },
+  EM: { name: 'EM', color: '...' },
+  CA: { name: 'CA', color: '...' },
   ON: { name: '...', color: '...' },
-  TE: { name: '...', color: '...' },
-  ML: { name: '...', color: '...' },
+  TE: { name: 'TE', color: '...' },
+  ML: { name: 'ML', color: '...' },
   // ... additional vendors
 }
 ```

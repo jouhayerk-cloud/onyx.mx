@@ -41,7 +41,7 @@ Required on every row by this tool: `shape`, `itemType`, `price`. Numbers are JS
 ## Rules the owner has set
 
 - **Vocabulary is the app's, in English**: use the canonical Type and Form names (see OnyxMX-InventoryAttributes and `src/lib/inventoryTaxonomy.ts`). Tower Lamp is Floor Lamp; Luminary is Wall Panel; squared and rectangular are one form, Squared; a canoe is a Decorative Tray. Open Top or Closed Top is part of the Shape text ("Squared Open Top") when the vendor says it.
-- **Price**: when the list has several money columns, ask which is the acquisition price in MXN. For the 9 Oct 2026 Gerardo list the owner said: Total is the MXN acquisition price; ignore Price MXN and the installer column.
+- **Price**: when the list has several money columns, ask which is the acquisition price in MXN. For the 9 Oct 2026 GE list the owner said: Total is the MXN acquisition price; ignore Price MXN and the installer column.
 - **One row is one item**; quantity is a field.
 - **The app's own exports cannot be re-imported** (different headers, one joined Shape Type column): never take an export as the source of a vendor file. Start from the vendor's list.
 - **Status, book codes and AI text are not in the file**: the app sets them. Do not write prices in any other currency.

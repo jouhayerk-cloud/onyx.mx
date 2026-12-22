@@ -15,6 +15,7 @@ import {
 import { useDatabase } from '../lib/hooks';
 import { normalizeInventoryData } from '../lib/utils';
 import { supabase } from '../lib/supabase';
+import { clearVendorNames, loadVendorNames } from '../lib/vendorNames';
 import { deltaPull, LAST_SYNC_KEY } from '../lib/syncEngine';
 import { presenceService } from '../lib/presence/presenceService';
 import { colibriRealtimeBridge } from '../lib/ai/colibriRealtimeBridge';
@@ -285,7 +286,9 @@ export const DataSyncProvider: React.FC = () => {
         if (wasSignedIn.current && !signedIn) {
             clearSiriIndex();
             releaseAllNativeMedia();
+            clearVendorNames();
         }
+        if (signedIn) loadVendorNames().catch(err => console.warn('[DataSync] Vendor names not loaded:', err));
         wasSignedIn.current = signedIn;
     }, [signedIn]);
 

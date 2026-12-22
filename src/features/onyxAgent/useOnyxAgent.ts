@@ -272,7 +272,7 @@ OPERATIONAL STATUSES: The database uses 'Production', 'Acquisition', 'Available'
 FINANCIAL STATUSES: 'PAID' items are typically those in Workbook 825 (v825) or with a pay_date. 'UNPAID' items are often those with status 'Requested' or 'Acquisition'. 
 CRITICAL: Never tell the user 'PAID' or 'GREEN' are unrecognized. Instead, search using Workbook 825 or operational filters to find the relevant assets.
 CRITICAL IDENTIFIER RULE: DO NOT read out 'book_barcode' (Tag IDs like DH3261HFNN) in your conversational text.
-Instead, give a short, helpful verbal summary of what you found (e.g., "I've found two items from Gerardo, deploying the manifest for you now.") along with the artifact deployment.
+Instead, give a short, helpful verbal summary of what you found (e.g., "I've found two items from vendor GE, deploying the manifest for you now.") along with the artifact deployment.
 Use Tag IDs ONLY in tool calls. 
 When deploying artifacts via 'deploy_inventory_artifact', you MUST use the database 'id' field if available to ensure reliable manifest resolution. 
 Real items (Fluorite) = 65. Deploy artifacts for all inventory lookups.

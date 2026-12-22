@@ -360,7 +360,7 @@ export function registerResources(server: McpServer, supabase: SupabaseClient): 
         { prefix: "CA", name: "CA", color: "#85C1E9", description: "Onyx basins and sinks" },
         { prefix: "CP", name: "CP", color: "#C71585", description: "Architectural cantera and panels" },
         { prefix: "DH", name: "DH", color: "#8DC63F", description: "Geometric cylinders and accessories" },
-        { prefix: "EM", name: "Emmanuel", color: "#00AEEF", description: "Fine polished onyx and spheres" },
+        { prefix: "EM", name: "EM", color: "#00AEEF", description: "Fine polished onyx and spheres" },
         { prefix: "FR", name: "FR", color: "#F36F21", description: "Water features and outdoor stone" },
         { prefix: "GE", name: "GE", color: "#F89406", description: "Turned stone vases and vessels" },
         { prefix: "IH", name: "IH", color: "#F39C12", description: "Rustic wine racks and blocks" },
@@ -375,6 +375,10 @@ export function registerResources(server: McpServer, supabase: SupabaseClient): 
         { prefix: "Alejandra", name: "Alejandra", color: "#1a6b5a", description: "Operations and catalog" },
         { prefix: "Carolina", name: "Carolina", color: "#8b2252", description: "Commercial inventory" },
       ];
+      // Full names are confidential: they come from the database, never from this public repo.
+      const { data: namesRow } = await supabase.from("settings").select("value").eq("key", "vendor_names").maybeSingle();
+      const names = (namesRow?.value ?? {}) as Record<string, string>;
+      for (const v of vendors) v.name = names[v.prefix] ?? v.name;
 
       return {
         contents: [

@@ -49,7 +49,7 @@ const resolveVendorId = (nameOrId: string) => {
     // 1. Direct ID match
     const idMatch = Object.keys(vendors).find(id => id.toLowerCase() === lower);
     if (idMatch) return idMatch;
-    // 2. Name match (e.g. "SU" -> "SU")
+    // 2. Name match (first or full name -> code)
     const nameMatch = Object.entries(vendors).find(([id, v]) => v.name.toLowerCase().includes(lower));
     if (nameMatch) return nameMatch[0];
     return nameOrId;

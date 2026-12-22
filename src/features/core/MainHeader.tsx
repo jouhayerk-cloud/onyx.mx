@@ -4010,11 +4010,8 @@ export function MainHeader() {
                 
                 // Vendor names come from `vendors` in lib/consts, which is the only
                 // list kept in step with the business. Two ad-hoc copies of this
-                // mapping had drifted from it and from each other: this one had
-                // JM as "Jose Manuel" (it is JM), ML as "Manuel" (Maria
-                // Luisa), TE as "Tereso" (TE), and no entry at all for
-                // RF or IH -- 49 items between them, which fell back to printing
-                // the bare two-letter code as the vendor name.
+                // mapping had drifted from it and from each other: this one named
+                // some vendors wrongly and had no entry for others.
                 const tagId = calc.bookBarcode || norm.book_barcode || norm.itemId || String(item.row) || '';
                 
                 const matchPrefix = tagId.match(/^[A-Za-z]+/);
