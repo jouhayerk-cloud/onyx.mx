@@ -157,7 +157,7 @@ export function Login() {
             {notice && <p role="status" className="lgn-msg lgn-msg--ok">{notice}</p>}
 
             {/* border-beam (Libraries.dev): breathes around the button while the sign-in is in flight. */}
-            <BorderBeam size="pulse-inner" colorVariant="ocean" theme="light" active={loading} className="lgn-beam">
+            <BorderBeam size="pulse-inner" colorVariant="mono" theme="light" active={loading} className="lgn-beam">
               <button type="submit" disabled={loading} aria-busy={loading} className="lgn-btn">
                 {loading && <ThinkingOrb state="connecting" size={20} theme="light" aria-hidden />}
                 {loading ? tr('Signing in…') : tr('Sign in')}
