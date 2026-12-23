@@ -72,6 +72,7 @@ const GUARDED: Record<string, NavId> = {
     control: 'control',
     workbook: 'archived',
     devices: 'devices',
+    'pico-bridge': 'devices',
     'image-canvas': 'image-canvas',
 };
 

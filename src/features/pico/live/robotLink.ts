@@ -1,0 +1,360 @@
+/**
+ * The one link to the OnyxChan robot (firmware live API, port 8080), shared by the Devices view, the island toasts and
+ * every screen. `useRobotLink` is mounted once; a hidden tab holds no socket. Telemetry is never asked for (?t=0).
+ *
+ * <address> is "host:8080" on the LAN (http pages and localhost dev only: browsers block ws:// from https), or a full
+ * "wss://..." URL when the robot is published with `tailscale serve`.
+ */
+import { useEffect, useRef } from 'react';
+import { atom, getDefaultStore, useAtomValue } from 'jotai';
+import { atomWithStorage } from 'jotai/utils';
+import { activeViewAtom, userAtom } from '../../../lib/atoms';
+import { findItemByCode } from '../../../lib/companionHardware';
+import { loadInventoryRow, updateInventoryItem } from '../../../lib/inventoryCreate';
+import { canSee } from '../../../lib/navAccess';
+import { tr, trf } from '../../../lib/i18n';
+import toast from '../../onyxIsland/notify/toast';
+import { dismissNotification } from '../../onyxIsland/notify/store';
+import { islandItemAtom, islandModeAtom, islandPaneAtom } from '../../onyxIsland/islandState';
+import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, RobotState, savableKg } from './robotModel';
+import { showRobotToast } from './robotToasts';
+
+/** Robot published on the owner's tailnet by `tailscale serve` on g7 (tailnet devices only). */
+export const ONYXCHAN_TAILNET_URL = 'wss://g7.tail2a809e.ts.net:10443';
+
+/** The address to use on this page: https pages can only use the Tailscale one, http pages prefer the LAN one. */
+export function pickRobotAddress(lan: string, tailnet: string): { address: string; useTailnet: boolean } {
+  const useTailnet = (typeof window !== 'undefined' && window.location.protocol === 'https:') || !lan.trim();
+  return { address: useTailnet ? tailnet : lan, useTailnet };
+}
+
+/** Base URLs for an address: "1.2.3.4:8080", "host:8443" or a full ws://, wss://, http:// or https:// URL. */
+export function onyxChanUrls(address: string): { ws: string; http: string } | null {
+  const a = address.trim().replace(/\/+$/, '');
+  if (!a) return null;
+  const m = a.match(/^(wss?|https?):\/\/(.+)$/i);
+  if (m) {
+    const secure = /s$/i.test(m[1]);
+    return { ws: `${secure ? 'wss' : 'ws'}://${m[2]}`, http: `${secure ? 'https' : 'http'}://${m[2]}` };
+  }
+  const host = /:\d+$/.test(a) ? a : `${a}:8080`;
+  return { ws: `ws://${host}`, http: `http://${host}` };
+}
+
+/** True when the browser will refuse this address (plain ws:// from an https page, not loopback). */
+export function blockedByMixedContent(address: string): boolean {
+  const u = onyxChanUrls(address);
+  if (!u || typeof window === 'undefined' || window.location.protocol !== 'https:') return false;
+  if (u.ws.startsWith('wss://')) return false;
+  return !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(u.ws);
+}
+
+const store = getDefaultStore();
+
+export const robotAtom = atom<RobotState>(initialRobotState);
+export const robotEnabledAtom = atomWithStorage<boolean | null>('onyxchan.live.auto', null, undefined, { getOnInit: true });
+
+function savedAddress() {
+  const old = localStorage.getItem('onyxchan.live.address') || '';
+  return {
+    lan: localStorage.getItem('onyxchan.live.lan') ?? (/^(wss|https):/i.test(old) ? '' : old),
+    tailnet: localStorage.getItem('onyxchan.live.tailnet') || ONYXCHAN_TAILNET_URL,
+  };
+}
+const addressValueAtom = atom(savedAddress());
+export const robotAddressAtom = atom(
+  get => get(addressValueAtom),
+  (_get, set, next: { lan: string; tailnet: string }) => {
+    localStorage.setItem('onyxchan.live.lan', next.lan);
+    localStorage.setItem('onyxchan.live.tailnet', next.tailnet);
+    set(addressValueAtom, next);
+  },
+);
+
+// ---- the socket ----
+
+let ws: WebSocket | null = null;
+let active = false;   // the hook wants a link
+let viewOpen = false; // the Devices view is on screen: ping and retry fast
+let email = '';
+let failures = 0;     // attempts in a row that never opened
+let silent = 0;       // pings without any message back
+let setId = Math.floor(Math.random() * 1e6); // replies are broadcast to every client
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let connectTimer: ReturnType<typeof setTimeout> | undefined;
+let oldTimer: ReturnType<typeof setTimeout> | undefined;
+let setTimer: ReturnType<typeof setTimeout> | undefined;
+let pingTimer: ReturnType<typeof setInterval> | undefined;
+
+const patch = (p: Partial<RobotState>) => store.set(robotAtom, { ...store.get(robotAtom), ...p });
+
+function send(payload: Record<string, unknown>): boolean {
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(payload));
+  return true;
+}
+
+/** The only way a link ends: nothing from it may stay on screen, least of all a Save button. */
+function close() {
+  clearTimeout(retryTimer);
+  clearTimeout(connectTimer);
+  clearTimeout(oldTimer);
+  clearTimeout(setTimer);
+  clearInterval(pingTimer);
+  if (ws) {
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    ws.close();
+    ws = null;
+  }
+  store.set(robotAtom, dropLink(store.get(robotAtom)));
+  dismissNotification('robot-live');
+  showRobotToast('clear', store.get(robotAtom));
+}
+
+function fail(opened: boolean) {
+  const was = store.get(robotAtom).status;
+  close();
+  if (!opened) failures++;
+  patch({ status: was === 'linked' || was === 'lost' ? 'lost' : 'offline' });
+  const wait = viewOpen ? 4000 : Math.min(2000 * 2 ** Math.max(failures - 1, 0), 60_000);
+  retryTimer = setTimeout(open, wait);
+}
+
+// A robot that loses power never closes the socket: two silent pings mean it is gone.
+function startPing() {
+  clearInterval(pingTimer);
+  silent = 0;
+  pingTimer = setInterval(() => {
+    if (silent >= 2) { fail(true); return; }
+    silent++;
+    send({ type: 'ping' });
+  }, viewOpen ? 3000 : 25_000);
+}
+
+function open() {
+  clearTimeout(retryTimer);
+  if (!active || ws || document.hidden) return;
+  const saved = store.get(robotAddressAtom);
+  let { address } = pickRobotAddress(saved.lan, saved.tailnet);
+  // An http page can reach both addresses: take turns until one opens.
+  if (failures % 2 && window.location.protocol !== 'https:') address = saved.tailnet;
+  const urls = onyxChanUrls(address);
+  if (!urls) { patch({ status: 'offline' }); return; }
+  if (blockedByMixedContent(address)) { patch({ status: 'blocked' }); return; }
+  // Background retries keep saying "offline" or "lost".
+  if (!['offline', 'lost'].includes(store.get(robotAtom).status)) patch({ status: 'connecting' });
+  try {
+    ws = new WebSocket(`${urls.ws}/ws?t=0`);
+  } catch { // a half-typed address
+    patch({ status: 'offline' });
+    return;
+  }
+  let opened = false;
+  connectTimer = setTimeout(() => fail(false), 6000);
+  ws.onopen = () => {
+    opened = true;
+    failures = 0;
+    clearTimeout(connectTimer);
+    // A robot with a user email sends scans and weight only to that person's app.
+    send({ type: 'user', email });
+    send({ type: 'devices' });
+    send({ type: 'weight' }); // the current reading; later changes are pushed
+    startPing();
+  };
+  ws.onclose = ws.onerror = () => fail(opened);
+  ws.onmessage = ev => {
+    silent = 0;
+    let msg: any;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    const before = store.get(robotAtom);
+    const next = applyMessage(before, msg, Date.now());
+    if (next === before) return;
+    store.set(robotAtom, next);
+    if (msg.type === 'scan') {
+      showRobotToast('scan', next);
+    } else if (msg.type === 'weight') {
+      showRobotToast(next.weight ? 'weight' : 'clear', next);
+    } else if (msg.type === 'set') {
+      clearTimeout(setTimer);
+    } else if (msg.type === 'user') {
+      if (next.status === 'other') { // another person's robot: tried again only on a reset
+        close();
+        patch({ status: 'other' });
+        return;
+      }
+      if (viewOpen) send({ type: 'settings' });
+      clearTimeout(oldTimer);
+      oldTimer = setTimeout(() => { if (!store.get(robotAtom).devices) patch({ devices: 'old' }); }, 2000);
+    }
+  };
+}
+
+function setViewOpen(value: boolean) {
+  if (value === viewOpen) return;
+  viewOpen = value;
+  if (!active) return;
+  if (ws?.readyState === WebSocket.OPEN) {
+    startPing();
+    if (value && store.get(robotAtom).status === 'linked') send({ type: 'settings' });
+  } else if (value && !ws && ['offline', 'lost', 'other'].includes(store.get(robotAtom).status)) {
+    open();
+  }
+}
+
+export function retryNow(): void {
+  if (!active) return;
+  failures = 0;
+  close();
+  patch({ status: 'connecting' });
+  open();
+}
+
+function onVisible() {
+  if (document.hidden) {
+    close();
+    patch({ status: 'connecting' });
+    return;
+  }
+  failures = 0;
+  if (!ws) { patch({ status: 'connecting' }); open(); }
+}
+
+function onOnline() {
+  failures = 0;
+  open();
+}
+
+export function useRobotLink(): void {
+  const user = useAtomValue(userAtom);
+  const choice = useAtomValue(robotEnabledAtom);
+  const saved = useAtomValue(robotAddressAtom);
+  const view = useAtomValue(activeViewAtom);
+  const userId = user?.id;
+  const userEmail = user?.email ?? '';
+  // Developers' apps look for the devices by themselves; anyone who pressed Connect (or switched it off) keeps that.
+  // A stored choice from an older app must not open a socket for a client or vendor account.
+  const enabled = !!userId && !/^(Client|Vendor)/.test(user?.role ?? '') && (choice ?? canSee(user?.role, 'devices'));
+  const { address } = pickRobotAddress(saved.lan, saved.tailnet);
+  const onView = view === 'devices' || view === 'pico-bridge';
+  const lastAddress = useRef(address);
+
+  useEffect(() => setViewOpen(onView), [onView]);
+
+  // Another person in the same tab must not see these reads.
+  useEffect(() => () => store.set(robotAtom, initialRobotState), [userId]);
+
+  useEffect(() => {
+    if (!enabled) { patch({ status: 'off' }); return; }
+    email = userEmail;
+    // Wait while an address is being typed, so half an address is not sent the email.
+    const delay = lastAddress.current === address ? 0 : 800;
+    const start = setTimeout(() => {
+      lastAddress.current = address;
+      active = true;
+      failures = 0;
+      patch({ status: 'connecting' });
+      open();
+      document.addEventListener('visibilitychange', onVisible);
+      window.addEventListener('online', onOnline);
+    }, delay);
+    return () => {
+      clearTimeout(start);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      active = false;
+      close();
+    };
+  }, [enabled, userEmail, address]);
+}
+
+// ---- commands ----
+
+export const sendFace = (name: string): boolean => send({ type: 'face', expression: name, ms: 5000 });
+
+export const sendGesture = (name: string): boolean => send({ type: 'gesture', name });
+
+export function sendText(text: string): boolean {
+  const t = text.trim().slice(0, 120); // the robot takes less than 1 KB a message
+  if (!t || !send({ type: 'tts', text: t })) return false;
+  patch({ message: { text: t, at: Date.now() } });
+  return true;
+}
+
+export function sendSetting(device: 'robot' | 'stick', key: string, value: number | boolean | string): boolean {
+  const id = ++setId;
+  if (!send({ type: 'set', target: device, key, value, id })) return false;
+  patch({ pending: { id, device, key }, setError: null });
+  clearTimeout(setTimer);
+  setTimer = setTimeout(() => {
+    if (store.get(robotAtom).pending?.id === id) patch({ pending: null, setError: { key, code: 'timeout' } });
+  }, device === 'stick' ? 10_000 : 4000); // the robot retries a stick SET on each 2 s STATE, up to about 8 s
+  return true;
+}
+
+// ---- items ----
+
+export async function saveWeight(): Promise<void> {
+  const s = store.get(robotAtom);
+  // Same people who may edit items in the app and in the database (inventory UPDATE policy).
+  const mayEdit = ['Developer', 'Admin'].includes(store.get(userAtom)?.role ?? '');
+  const kg = offerKg(s);
+  const read = pairedRead(s, Date.now());
+  const item = mayEdit && read && kg !== null ? findItemByCode(read.tag) : undefined;
+  if (!item || kg === null) { // a stale Save button must not look like it worked
+    if (mayEdit) toast.error(tr(read && savableKg(s.weight) === null ? 'Waiting for stable' : 'Scan the item to save this weight'));
+    return;
+  }
+  const rowId = String(item.row ?? item.id);
+  const old = item.data?.weightKg ?? item.data?.weight_kg;
+  const oldKg = old != null && old !== '' && Number.isFinite(Number(old)) ? Number(old) : null;
+  patch({ read: null, used: kg }); // the next weight needs its own read
+  let stored: number;
+  try {
+    stored = Number((await updateInventoryItem(rowId, { weight_kg: kg })).weight_kg); // as the column rounds it
+  } catch (e) {
+    patch({ used: null });
+    const now = store.get(robotAtom);
+    if (!now.read && savableKg(now.weight) !== null) patch({ read });
+    toast.error((e as Error).message);
+    return;
+  }
+  if (store.get(robotAtom).read) { // another item was read meanwhile: keep it on screen
+    toast.success(trf('Saved {weight} to {tag}', { weight: `${kg} kg`, tag: read!.tag }));
+    return;
+  }
+  patch({ saved: { tag: read!.tag, rowId, kg: stored, oldKg } });
+  showRobotToast('saved', store.get(robotAtom));
+}
+
+export async function undoSave(): Promise<void> {
+  const { saved } = store.get(robotAtom);
+  if (!saved) return;
+  patch({ saved: null });
+  try {
+    // Someone may have corrected the weight since the save: that value wins.
+    const row = await loadInventoryRow(saved.rowId);
+    if (row && Number(row.weight_kg) !== saved.kg) {
+      toast.error(tr('The weight was changed since. Not undone.'));
+      return;
+    }
+    await updateInventoryItem(saved.rowId, { weight_kg: saved.oldKg });
+    patch({ used: null });
+    dismissNotification('robot-live');
+  } catch (e) {
+    if (!store.get(robotAtom).read) patch({ saved });
+    toast.error((e as Error).message);
+  }
+}
+
+export function openItem(tag: string): boolean {
+  const item = findItemByCode(tag);
+  if (!item) return false;
+  store.set(islandItemAtom, item.data ?? null);
+  store.set(islandPaneAtom, 'item');
+  store.set(islandModeAtom, 'surface');
+  return true;
+}

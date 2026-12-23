@@ -414,6 +414,27 @@ html.theme-aqua .oti-timer {
   background: rgba(11, 42, 51, 0.10);
 }
 
+/* Device readouts: the Island's own glass, with a larger figure and both actions on their own row */
+.oti-pill--device { border-radius: 24px; }
+.oti-pill--device .oti-compact { flex-wrap: wrap; min-height: 56px; padding: 8px 10px 10px 12px; }
+.oti-pill--device .oti-icon-orb { width: 36px; height: 36px; border: 0; }
+.oti-pill--device .oti-vendor { transition: background-color 0.15s ease; }
+.oti-pill--device .oti-vendor--ring { outline: 2px solid var(--lq-ink, #fff); outline-offset: 2px; }
+.oti-pill--device .oti-message { font-size: 16px; }
+.oti-pill--device .oti-note { white-space: normal; }
+.oti-pill--device:has(.oti-vendor--weight) :is(.oti-message, .oti-card-title) {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.oti-pill--device .oti-text-col { flex: 1 1 60%; }
+.oti-pill--device .oti-compact .oti-action-btn { order: 1; flex: 1 1 40%; min-height: 44px; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .oti-pill--device .oti-vendor { transition: none; }
+}
+
 /* Reduced transparency & reduced motion */
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .oti-pill {

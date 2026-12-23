@@ -66,7 +66,7 @@ import { SyncStatusBadge } from '../../components/SyncStatusBadge';
 import { ViewSkeleton } from '../../components/ui/ViewSkeleton';
 import { useRemoteControl } from '../pico/useRemoteControl';
 import { useNoteTool } from '../../components/NoteDialog';
-import { useRobotLink } from '../pico/live/useRobotLink';
+import { useRobotLink } from '../pico/live/robotLink';
 import { useWebMcpTools } from '../webmcp/useWebMcpTools';
 import { tr } from '../../lib/i18n';
 import { ErrorBoundary } from '../../components/ErrorBoundary';

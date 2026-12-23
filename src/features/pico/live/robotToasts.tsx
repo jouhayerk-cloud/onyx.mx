@@ -1,121 +1,111 @@
 /**
- * What the OnyxChan robot shows in its bubble, as one live island toast: the last barcode read (by the robot or the
- * stick) and the scale's weight. The toast updates in place and is not kept in the notification history.
+ * The robot's bubble as one live island toast on every view but Devices: the last tag read and the scale's weight.
+ * The toast updates in place and is not kept in the notification history.
  */
 import { getDefaultStore } from 'jotai';
-import { Barcode, Scale } from 'lucide-react';
-import { userAtom } from '../../../lib/atoms';
+import { activeViewAtom, userAtom } from '../../../lib/atoms';
 import { findItemByCode } from '../../../lib/companionHardware';
-import { updateInventoryItem } from '../../../lib/inventoryCreate';
+import { vendors } from '../../../lib/consts';
 import { tr, trf } from '../../../lib/i18n';
 import { resolveItemTag } from '../../../components/ui/ItemTag';
 import { dismissNotification, isNotificationLive, pushNotification } from '../../onyxIsland/notify/store';
-import type { NotifyAction } from '../../onyxIsland/notify/types';
-import toast from '../../onyxIsland/notify/toast';
-import { islandItemAtom, islandModeAtom, islandPaneAtom } from '../../onyxIsland/islandState';
-
-interface Scan { tag: string; source: string; at: number }
-interface Weight { text: string; value: number; unit: string; stable: boolean }
+import type { NotifyAction, NotifyInput } from '../../onyxIsland/notify/types';
+import { BarGlyph, ScaleGlyph } from '../devices/DeviceBubble';
+import { openItem, saveWeight, undoSave } from './robotLink';
+import { offerKg, pairedRead, savableKg, type RobotState, type Scan, type Weight } from './robotModel';
 
 const ID = 'robot-live';
-const SCAN_LINK_MS = 2 * 60 * 1000; // a weight belongs to the item read at most this long before
 const store = getDefaultStore();
-let scan: Scan | null = null;
-let weight: Weight | null = null;
 let lastShown: number | null = null; // last weight in the toast since the scale was clear
 
-/** Kilograms to save for a reading, or null when it is not a stable, positive weight. */
-export function savableKg(w: Weight | null): number | null {
-  if (!w?.stable || !(w.value > 0)) return null;
-  if (w.unit === 'kg') return w.value;
-  return w.unit === 'lb' ? Math.round(w.value * 0.45359237 * 1000) / 1000 : null;
-}
+// The Devices view shows the bubble itself.
+const inView = () => ['devices', 'pico-bridge'].includes(store.get(activeViewAtom));
+store.sub(activeViewAtom, () => {
+  if (!inView()) return;
+  dismissNotification(ID);
+  lastShown = null;
+});
 
-const itemOf = (s: Scan | null): any => (s ? findItemByCode(s.tag) : undefined);
+const itemOf = (tag: string | undefined): any => (tag ? findItemByCode(tag) : undefined);
+const openAction = (tag: string): NotifyAction => ({ label: tr('Open item'), onClick: () => { openItem(tag); } });
+const push = (toast: NotifyInput) => pushNotification({ id: ID, ephemeral: true, source: 'device', ...toast });
 
-function openAction(item: any): NotifyAction {
-  return {
-    label: tr('Open item'),
-    onClick: () => {
-      store.set(islandItemAtom, item.data ?? null);
-      store.set(islandPaneAtom, 'item');
-      store.set(islandModeAtom, 'surface');
-    },
-  };
-}
-
-function saveAction(item: any, tag: string, kg: number): NotifyAction {
-  return {
-    label: trf('Save to {tag}', { tag }),
-    onClick: () => {
-      scan = null; // the next weight belongs to another item
-      updateInventoryItem(String(item.row ?? item.id), { weight_kg: kg }).then(
-        () => toast.success(trf('Saved {weight} to {tag}', { weight: `${kg} kg`, tag })),
-        (e: Error) => toast.error(e.message),
-      );
-    },
-  };
-}
+const badge = (background: string, color: string, glyph: React.ReactNode, className = '') => (
+  <span className={`oti-vendor ${className}`} style={{ background, color }} aria-hidden="true">{glyph}</span>
+);
+// oti-vendor--weight also sets the large figure in the CSS
+const scaleBadge = (background: string) => badge(background, '#0B0D10', <ScaleGlyph size={20} />, 'oti-vendor--weight');
 
 function showScan(s: Scan) {
-  const item = itemOf(s);
-  const by = s.source === 'stick' ? tr('Read by the stick') : tr('Read by the robot');
+  const item = itemOf(s.tag);
+  const by = s.source === 'stick' ? tr('Read by the stick') : tr('Read by Chan');
   const what = item ? item.data?.shortDescription || item.data?.shape || '' : tr('not in the list');
-  const { color, ink } = resolveItemTag({ item_id: `${/^[A-Z]+/.exec(s.tag)?.[0] ?? ''}-0`, book_barcode: s.tag });
-  pushNotification({
-    id: ID, ephemeral: true, source: 'device', kind: 'info', duration: 8000,
+  const prefix = /^[A-Z]+/.exec(s.tag)?.[0] ?? '';
+  const vendor = prefix in vendors;
+  const { color, ink } = resolveItemTag({ item_id: `${prefix}-0`, book_barcode: s.tag });
+  push({
+    kind: 'info', duration: 8000,
     title: s.tag,
     message: what ? `${by} · ${what}` : by,
-    icon: <span className="oti-vendor" style={{ background: color, color: ink }}><Barcode size={17} aria-hidden="true" /></span>,
-    actions: item ? [openAction(item)] : [],
+    icon: badge(vendor ? color : '#FF6594', vendor ? ink : '#0B0D10', <BarGlyph size={18} />, vendor ? 'oti-vendor--ring' : ''),
+    actions: item ? [openAction(s.tag)] : [],
   });
 }
 
-function showWeight(w: Weight) {
-  const linked = scan && Date.now() - scan.at < SCAN_LINK_MS ? scan : null;
-  const item = itemOf(linked);
-  const kg = savableKg(w);
+function showWeight(state: RobotState, w: Weight) {
+  const tag = pairedRead(state, Date.now())?.tag;
+  const item = itemOf(tag);
   // Same people who may edit items in the app and in the database (inventory UPDATE policy).
   const mayEdit = ['Developer', 'Admin'].includes(store.get(userAtom)?.role ?? '');
-  const save = item && kg !== null && mayEdit;
+  const save = !!item && offerKg(state) !== null && mayEdit;
   const old = Number(item?.data?.weightKg ?? item?.data?.weight_kg) || 0;
   lastShown = w.value;
-  pushNotification({
-    id: ID, ephemeral: true, source: 'device',
-    kind: w.stable ? 'success' : 'loading',
+  push({
+    kind: w.stable ? 'success' : 'info',
     duration: save ? 20000 : 8000,
     title: w.text,
-    message: [w.stable ? tr('Stable weight') : tr('Weighing...'), linked?.tag, save && old ? trf('now {weight} kg', { weight: old }) : '']
+    message: [w.stable ? tr('Stable weight') : tr('Weighing...'), tag, save && old ? trf('now {weight}', { weight: `${old} kg` }) : '']
       .filter(Boolean).join(' · '),
-    icon: <Scale size={17} aria-hidden="true" />,
-    actions: item ? [...(save ? [saveAction(item, linked!.tag, kg!)] : []), openAction(item)] : [],
+    icon: scaleBadge(w.stable ? '#22C55E' : '#F59E0B'),
+    actions: item
+      ? [...(save ? [{ label: tr('Save weight'), onClick: () => { void saveWeight(); } }] : []), openAction(tag!)]
+      : [],
   });
 }
 
-/** Feeds one message from the robot's live socket. Unknown messages are ignored. */
-export function robotMessage(msg: any): void {
-  if (msg?.type === 'scan' && typeof msg.tagId === 'string' && msg.tagId) {
-    scan = { tag: msg.tagId.trim().toUpperCase(), source: String(msg.source ?? ''), at: Date.now() };
-    if (savableKg(weight) !== null) showWeight(weight!); // already on the scale: weight and tag together
-    else showScan(scan);
-  } else if (msg?.type === 'weight' && typeof msg.text === 'string') {
-    const next: Weight = { text: msg.text, value: Number(msg.value) || 0, unit: String(msg.unit ?? ''), stable: !!msg.stable };
-    if (!next.text || next.value === 0) { // scale clear: the next piece needs its own read
-      if (savableKg(weight) !== null) scan = null;
-      if (lastShown !== null) dismissNotification(ID);
-      weight = null;
-      lastShown = null;
-      return;
-    }
-    weight = next;
-    // Closed or timed out: small wobbles must not bring the toast back, a new stable weight does.
-    const changed = lastShown === null || (next.stable && Math.abs(next.value - lastShown) > Math.abs(lastShown) * 0.02);
-    if (isNotificationLive(ID) || changed) showWeight(next);
-  }
+function showSaved(state: RobotState) {
+  const { saved, weight } = state;
+  if (!saved) return;
+  const kg = `${saved.kg} kg`;
+  lastShown = weight?.value ?? saved.kg;
+  push({
+    kind: 'success', duration: 20000,
+    title: weight?.text ?? kg,
+    message: trf('Saved {weight} to {tag}', { weight: kg, tag: saved.tag }),
+    icon: scaleBadge('#22C55E'),
+    actions: [{ label: tr('Undo'), onClick: () => { void undoSave(); } }, ...(itemOf(saved.tag) ? [openAction(saved.tag)] : [])],
+  });
 }
 
-/** The link dropped: the last weight is no longer known. */
-export function robotLinkClosed(): void {
-  weight = null;
-  lastShown = null;
+/** Called after the state has taken in the event. */
+export function showRobotToast(event: 'scan' | 'weight' | 'saved' | 'clear', state: RobotState): void {
+  if (event === 'clear') { // the next piece starts over
+    if (lastShown !== null) dismissNotification(ID);
+    lastShown = null;
+    return;
+  }
+  if (inView()) return;
+  const w = state.weight;
+  if (event === 'saved') showSaved(state);
+  else if (event === 'scan') {
+    if (w && offerKg(state) !== null) showWeight(state, w); // already on the scale: weight and tag together
+    else if (state.read) showScan(state.read);
+  } else if (w) {
+    // the Saved toast stays while the same piece wobbles on the scale
+    const kg = savableKg({ ...w, stable: true });
+    if (state.saved && kg !== null && Math.abs(kg - state.saved.kg) <= state.saved.kg * 0.02) return;
+    // Closed or timed out: small wobbles must not bring the toast back, a new stable weight does.
+    const changed = lastShown === null || (w.stable && Math.abs(w.value - lastShown) > Math.abs(lastShown) * 0.02);
+    if (isNotificationLive(ID) || changed) showWeight(state, w);
+  }
 }

@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => {
                 // Media (public/hero, public/img, mascots, tutorial) and the
                 // Affinity (.af) brand sources were never in the globs and must
                 // not be added.
-                globPatterns: ['**/*.{js,css,html}', 'favicon.png', 'favicon.svg', 'apple-touch-icon*.png', 'icon-192.png'],
+                globPatterns: ['assets/onyxFace-*.wasm', '**/*.{js,css,html}', 'favicon.png', 'favicon.svg', 'apple-touch-icon*.png', 'icon-192.png'],
                 globIgnores: [
                     // Export and print libraries: only loaded when a user exports.
                     'assets/vendor-excel-*.js',

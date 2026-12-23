@@ -1,0 +1,75 @@
+/* The device's own colours: the bubble copies the device screen, so they are the same in both themes. */
+:root {
+    --dbub-bg: #2A3340; --dbub-ink: #F8FAFC; --dbub-note: #CBD5E1;
+    --dev-ok: #22C55E; --dev-warn: #F59E0B; --dev-scan: #FF6594; --dev-chat: #4A92E7;
+}
+
+/* A device's screen: stone canvas, face, bubble. */
+.dchan {
+    position: relative; width: 100%; max-width: 608px; justify-self: center; aspect-ratio: 4 / 3;
+    overflow: hidden; border-radius: 16px; background: #000;
+}
+.dchan > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dchan--stick { aspect-ratio: 16 / 9; border-radius: 12px; }
+.dchan-stone { image-rendering: pixelated; object-fit: cover; }
+.dchan--dim .dchan-stone { filter: brightness(.34); }
+.dchan--dim .dchan-face { opacity: .6; }
+
+.dbub {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 12px; box-sizing: border-box;
+    width: max-content; max-width: calc(100% - 20px); height: 64px; padding: 0 22px 0 12px;
+    border-radius: 20px; background: var(--dbub-bg); color: var(--dbub-ink);
+}
+.dbub::before {
+    content: ""; position: absolute; left: 50%; top: -10px; margin-left: -11px;
+    border: 11px solid transparent; border-top: 0; border-bottom: 10px solid var(--dbub-bg);
+}
+.dbub-badge {
+    display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+    transition: background-color .15s;
+}
+.dbub-badge--ring { box-shadow: 0 0 0 2px var(--dbub-bg), 0 0 0 4px #fff; }
+.dbub-body { min-width: 0; }
+.dbub-title, .dbub-note { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dbub-title { font-size: 20px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dbub--weight .dbub-title { font-size: 30px; }
+.dbub-note { font-size: 12px; color: var(--dbub-note); }
+.dbub--message { width: calc(100% - 24px); height: auto; min-height: 64px; padding: 10px 18px 10px 12px; }
+.dbub--message .dbub-title { white-space: normal; overflow-wrap: anywhere; font-size: 15px; font-weight: 400; line-height: 1.35; }
+
+@container (max-width: 359px) {
+    .dbub { height: 52px; bottom: 8px; gap: 8px; padding: 0 14px 0 8px; border-radius: 16px; }
+    .dbub-badge { width: 32px; height: 32px; }
+    .dbub-title { font-size: 16px; }
+    .dbub--weight .dbub-title { font-size: 24px; }
+    .dbub--message { height: auto; min-height: 52px; padding: 8px 12px 8px 8px; }
+    .dbub--message .dbub-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 13px; line-height: 1.3; }
+}
+
+/* Chan's screen on a phone */
+@container (max-width: 240px) {
+    .dbub { height: 44px; bottom: 6px; gap: 7px; padding: 0 11px 0 7px; border-radius: 14px; max-width: calc(100% - 10px); }
+    .dbub::before { top: -7px; margin-left: -8px; border-width: 0 8px 8px; }
+    .dbub-badge { width: 26px; height: 26px; }
+    .dbub-badge > svg { width: 60%; height: 60%; }
+    .dbub-title { font-size: 14px; }
+    .dbub--weight .dbub-title { font-size: 20px; }
+    .dbub-note { font-size: 11px; }
+    .dbub--message { height: auto; min-height: 44px; padding: 6px 9px 6px 7px; }
+    .dbub--message .dbub-title { font-size: 12px; }
+}
+/* The stick's screen: the tag only */
+.dchan--stick .dbub { height: 34px; bottom: 6px; gap: 6px; padding: 0 11px 0 6px; border-radius: 11px; max-width: calc(100% - 10px); }
+.dchan--stick .dbub::before { display: none; }
+.dchan--stick .dbub-badge { width: 22px; height: 22px; }
+.dchan--stick .dbub-badge > svg { width: 60%; height: 60%; }
+.dchan--stick .dbub-title { font-size: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dbub { animation: dbub-in .18s ease-out; }
+    @keyframes dbub-in { from { opacity: 0; translate: 0 6px; } }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dbub-badge { transition: none; }
+}

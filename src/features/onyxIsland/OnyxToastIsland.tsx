@@ -119,7 +119,8 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
   const springTransition = isReduced ? { duration: 0 } : expanded ? SPRING_SLOW : SPRING;
 
   const currentId = current?.id ?? '';
-  const device = current?.source === 'device';   // robot readouts: second line and main action without expanding
+  const live = current?.id === 'robot-live';     // robot readouts: larger, with both actions without expanding
+  const device = current?.source === 'device';   // second line without expanding
   const visibleActions = (current?.actions ?? []).slice(0, 2);
   const peekText = current
     ? (current.title || current.message || (current.kind === 'loading' ? tr('Working') : tr('New notification')))
@@ -155,7 +156,7 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                   : (info.offset.y >= 28 || info.velocity.y >= 260);
                 if (dismissSwipe) dismissNotification(currentId);
               }}
-              className={`oti-pill oti-pill--${current.kind}${expanded ? ' oti-pill--expanded' : ''}`}
+              className={`oti-pill oti-pill--${current.kind}${live ? ' oti-pill--device' : ''}${expanded ? ' oti-pill--expanded' : ''}`}
               data-paused={paused ? 'true' : 'false'}
               onPointerEnter={() => {
                 setPaused(true);
@@ -212,19 +213,20 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                     </div>
                   )}
 
-                  {(visibleActions.length === 1 || (device && visibleActions.length > 1)) && (
+                  {(live || visibleActions.length === 1) && visibleActions.map((act, i) => (
                     <button
+                      key={i}
                       type="button"
-                      className="oti-action-btn oti-action-btn--primary"
+                      className={`oti-action-btn${i === 0 ? ' oti-action-btn--primary' : ''}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        visibleActions[0].onClick();
+                        act.onClick();
                         dismissNotification(currentId);
                       }}
                     >
-                      {visibleActions[0].label}
+                      {act.label}
                     </button>
-                  )}
+                  ))}
 
                   <button
                     type="button"

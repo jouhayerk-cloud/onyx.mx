@@ -1,190 +1,269 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { useDeviceFleet, useNow } from '../surfaces/useDeviceFleet';
-import { connectivity } from '../surfaces/types';
-import { FleetSection } from '../surfaces/FleetSection';
-import { ViewSkeleton } from '../../../components/ui/ViewSkeleton';
-import { userAtom } from '../../../lib/atoms';
-import { picoRealtimePayloadAtom, picoWorkflowStateAtom } from '../../../lib/picoAtoms';
-import { tr } from '../../../lib/i18n';
-import {
-  blockedByMixedContent,
-  ONYXCHAN_TAILNET_URL,
-  pickRobotAddress,
-  useOnyxChanLive,
-} from '../live/useOnyxChanLive';
-import { robotAutoConnectAtom, robotPanelLinkAtom } from '../live/useRobotLink';
-import { DevicesLiveStudio } from './DevicesLiveStudio';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
+import { useAtom, useAtomValue } from 'jotai';
+import { Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, ScanBarcode, Send, SlidersHorizontal, Smile } from 'lucide-react';
+import { Input, ItemTag, Key, resolveItemTag } from '../../../components/ui';
+import { inventoryAtom, storeInventoryAtom, userAtom } from '../../../lib/atoms';
+import { findItemByCode } from '../../../lib/companionHardware';
+import { vendors } from '../../../lib/consts';
+import { tr, trf } from '../../../lib/i18n';
+import { canSee } from '../../../lib/navAccess';
+import { openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendText, undoSave } from '../live/robotLink';
+import { offerKg, pairedRead, savableKg, type Scan, type Status } from '../live/robotModel';
+import { ChanFace } from './ChanFace';
+import type { Look } from './DeviceFace';
+import { DeviceBubble, ScaleGlyph } from './DeviceBubble';
+import { DeviceSettings } from './DeviceSettings';
 import './devices.css';
 
-const ScansTab = React.lazy(() => import('./ScansTab'));
-const AdminTab = React.lazy(() => import('./AdminTab'));
-const DeviceDetailDrawer = React.lazy(() => import('./detail/DeviceDetailDrawer').then(m => ({ default: m.DeviceDetailDrawer })));
+const SCAN_MS = 6000;
+const MESSAGE_MS = 3500;
+const INK = '#0b0d10';
 
-const TABS = ['Live', 'Fleet', 'Activity', 'Setup'] as const;
-type TabType = typeof TABS[number];
+const FACES: [string, string][] = [['neutral', 'Calm'], ['happy', 'Smile'], ['love', 'Love'], ['curious', 'Curious'], ['winking', 'Wink'], ['sleepy', 'Sleepy']];
+const LOOKS = [
+  ['look_left', 'Look left', ChevronLeft], ['look_up', 'Look up', ChevronUp], ['center', 'Center', Crosshair],
+  ['look_down', 'Look down', ChevronDown], ['look_right', 'Look right', ChevronRight],
+] as const;
 
-const LEGACY_TAB_MAP: Record<string, TabType> = {
-  Control: 'Live',
-  Scans: 'Activity',
-  Workflows: 'Fleet',
-  Admin: 'Setup',
-};
+const prefixOf = (tag: string) => /^[A-Z]+/.exec(tag)?.[0] ?? '';
+const fakeRow = (tag: string) => ({ item_id: `${prefixOf(tag)}-0`, book_barcode: tag });
+const nameOf = (item: any): string => item?.data?.shortDescription || item?.data?.shape || '';
+const byOf = (s: Scan) => tr(s.source === 'stick' ? 'Read by the stick' : 'Read by Chan');
 
-/** Unified Liquid Onyx Devices studio: Live hardware control, Cloud Fleet, Activity log, and Setup. */
+type Dot = 'on' | 'wait' | 'off';
+
+function DeviceChip({ name, icon, state, dot, onOpen }: { name: string; icon: React.ReactNode; state: string; dot: Dot; onOpen?: () => void }) {
+  const body = (
+    <>
+      {icon}
+      <span className="dev-chip__text">
+        <b>{name}</b>
+        <small><span className="dev-chip__dot" aria-hidden="true" />{state}</small>
+      </span>
+      {onOpen && dot === 'on' && <SlidersHorizontal className="dev-chip__go" size={15} aria-hidden="true" />}
+    </>
+  );
+  const cls = `dev-chip dev-chip--${dot}`;
+  return onOpen
+    ? <button type="button" className={cls} aria-label={trf('{name}, {state}. Settings', { name, state })} onClick={onOpen}>{body}</button>
+    : <span className={cls}>{body}</span>;
+}
+
+/** The Devices view is the devices' own screens: Chan's face with the bubble, the stick's beside it, and the one action under them. */
 export const DevicesView: React.FC = () => {
-  const fleet = useDeviceFleet();
-  const now = useNow();
-  const userEmail = useAtomValue(userAtom)?.email;
-  const setRealtimePayload = useSetAtom(picoRealtimePayloadAtom);
-  const workflow = useAtomValue(picoWorkflowStateAtom);
-  const [auto, setAuto] = useAtom(robotAutoConnectAtom);
-  const setPanelLink = useSetAtom(robotPanelLinkAtom);
+  const robot = useAtomValue(robotAtom);
+  const [choice, setEnabled] = useAtom(robotEnabledAtom);
+  const role = useAtomValue(userAtom)?.role;
+  // findItemByCode reads these from the store: subscribe so a tag is found once the inventory arrives.
+  useAtomValue(inventoryAtom);
+  useAtomValue(storeInventoryAtom);
 
-  const [activeTab, setActiveTab] = useState<TabType>('Live');
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<'robot' | 'stick' | null>(null);
+  const [faces, setFaces] = useState(false);
+  const [text, setText] = useState('');
+  const faceKey = useRef<HTMLButtonElement>(null);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
 
-  const [lanAddress, setLanAddress] = useState(() => {
-    const old = localStorage.getItem('onyxchan.live.address') || '';
-    return localStorage.getItem('onyxchan.live.lan') ?? (/^(wss|https):/i.test(old) ? '' : old);
-  });
-  const [tailnetAddress, setTailnetAddress] = useState(() => localStorage.getItem('onyxchan.live.tailnet') || ONYXCHAN_TAILNET_URL);
-  const [camKey, setCamKey] = useState(() => localStorage.getItem('onyxchan.live.key') || '');
-  const [forwardScans, setForwardScans] = useState(() => localStorage.getItem('onyxchan.live.forward') !== '0');
-  const { address, useTailnet } = pickRobotAddress(lanAddress, tailnetAddress);
-  const mixed = blockedByMixedContent(address);
+  const status: Status = !(choice ?? canSee(role, 'devices')) ? 'off' : robot.status === 'off' ? 'connecting' : robot.status;
+  const linked = status === 'linked';
+  const mayEdit = role === 'Developer' || role === 'Admin';
 
-  const forwardRef = useRef(false);
-  forwardRef.current = forwardScans && workflow !== 'idle';
+  const now = Date.now();
+  const latest = robot.reads[0];
+  const scan = linked && latest && now - latest.at < SCAN_MS ? latest : null;
+  const message = linked && robot.message && now - robot.message.at < MESSAGE_MS ? robot.message : null;
+  const paired = linked ? pairedRead(robot, now) : null;
+  const weight = linked ? robot.weight : null;
+  const saved = linked ? robot.saved : null;
 
-  const live = useOnyxChanLive(address, camKey, scan => {
-    if (forwardRef.current) {
-      setRealtimePayload({
-        deviceId: scan.source === 'stick' ? 'onyxstick-live' : 'onyxchan-live',
-        scanType: 'BARCODE',
-        tagId: scan.tagId,
-        timestamp: scan.at,
-      });
-    }
-  }, userEmail);
-
-  const connected = live.status === 'connected';
-  const linkOpen = connected || live.status === 'connecting';
-
-  useEffect(() => { if (auto) live.connect(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (connected) setAuto(true); }, [connected, setAuto]);
+  const timed = !!(scan || message || paired);
   useEffect(() => {
-    setPanelLink(linkOpen);
-    return () => setPanelLink(false);
-  }, [linkOpen, setPanelLink]);
+    if (!timed) return;
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [timed]);
 
-  useEffect(() => { localStorage.setItem('onyxchan.live.lan', lanAddress); }, [lanAddress]);
-  useEffect(() => { localStorage.setItem('onyxchan.live.tailnet', tailnetAddress); }, [tailnetAddress]);
-  useEffect(() => { localStorage.setItem('onyxchan.live.key', camKey); }, [camKey]);
-  useEffect(() => { localStorage.setItem('onyxchan.live.forward', forwardScans ? '1' : '0'); }, [forwardScans]);
+  const ctxTag = saved?.tag ?? paired?.tag ?? scan?.tag;
+  const item = ctxTag ? findItemByCode(ctxTag) : undefined;
+  const oldKg = Number(item?.data?.weightKg ?? item?.data?.weight_kg) || 0;
+  const kg = linked ? offerKg(robot) : null;
+  const canSave = !saved && !!paired && !!item && mayEdit;
 
-  useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem('onyx.devices.tab');
-      if (saved && (TABS as readonly string[]).includes(saved)) {
-        setActiveTab(saved as TabType);
-      } else if (saved && saved in LEGACY_TAB_MAP) {
-        setActiveTab(LEGACY_TAB_MAP[saved]);
-      }
-    } catch { /* ignore storage errors */ }
-  }, []);
+  let bubble: React.ReactNode = null;
+  let stickBubble: React.ReactNode = null; // only on the screen that read it, without the note
+  let mood = status === 'connecting' || linked ? 'neutral' : 'sleepy';
+  let label = tr('Nothing read yet');
+  if (scan) {
+    const vendor = prefixOf(scan.tag) in vendors ? resolveItemTag(fakeRow(scan.tag)) : null;
+    const found = findItemByCode(scan.tag);
+    const note = [byOf(scan), found ? nameOf(found) : tr('not in the list')].filter(Boolean).join(' · ');
+    bubble = <DeviceBubble kind="scan" title={scan.tag} note={note} color={vendor?.color ?? 'var(--dev-scan)'} ink={vendor?.ink ?? INK} ring={!!vendor} />;
+    if (scan.source === 'stick') stickBubble = <DeviceBubble kind="scan" title={scan.tag} color={vendor?.color ?? 'var(--dev-scan)'} ink={vendor?.ink ?? INK} ring={!!vendor} />;
+    mood = 'happy';
+    label = `${scan.tag}, ${note}`;
+  } else if (message) {
+    bubble = <DeviceBubble kind="message" title={message.text} color="var(--dev-chat)" ink={INK} />;
+    mood = 'happy';
+    label = message.text;
+  } else if (weight) {
+    const note = tr(weight.stable ? 'Stable weight' : 'Weighing...');
+    bubble = <DeviceBubble kind="weight" title={weight.text} note={note} color={weight.stable ? 'var(--dev-ok)' : 'var(--dev-warn)'} ink={INK} />;
+    mood = weight.stable ? 'happy' : 'curious';
+    label = `${weight.text}, ${note}`;
+  }
 
-  const handleTabChange = (tab: TabType) => {
-    setActiveTab(tab);
-    try {
-      sessionStorage.setItem('onyx.devices.tab', tab);
-    } catch { /* ignore storage errors */ }
+  // What the stage says while there is no link, and the one way out of each.
+  let empty: { title: string; note?: string; action?: React.ReactNode } | null = null;
+  const connection = <Key onClick={() => setPanel('robot')}>{tr('Connection')}</Key>;
+  if (status === 'off') empty = { title: tr('Connection is off'), action: <Key variant="go" onClick={() => setEnabled(true)}>{tr('Connect')}</Key> };
+  else if (status === 'connecting') empty = { title: tr('Connecting to Chan') };
+  else if (status === 'offline') empty = { title: tr('Chan is off or asleep'), note: tr('Turn it on, on the same network. If it stays off, check its address.'), action: connection };
+  else if (status === 'blocked') empty = { title: tr('This page needs the secure address'), note: tr("Set Chan's Tailscale address."), action: connection };
+  else if (status === 'lost') empty = { title: tr('Lost Chan. Trying again'), note: tr('The last weight is cleared so it cannot be saved by mistake.'), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
+  else if (status === 'other') empty = { title: tr('Chan is linked to another account'), note: tr("Its reads and weights go to that person. To use it, change the email on Chan's setup page."), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
+  if (empty) label = empty.title;
+  else if (!weight && !ctxTag) empty = { title: tr('Nothing read yet'), note: tr('Scan a tag or put a piece on the scale.') };
+
+  const devices = linked && robot.devices !== 'old' ? robot.devices : null;
+  const own: Look = { face: mood, at: [0, 0] }; // until the device says what its face shows
+  const chan: [Dot, string] =
+    linked ? ['on', devices ? `${devices.robot.bat} %` : tr('On')]
+    : status === 'connecting' ? ['wait', tr('Connecting')]
+    : status === 'lost' ? ['wait', tr('Lost')]
+    : ['off', tr(status === 'other' ? 'Not yours' : 'Off')];
+
+  const reads = status === 'other' ? [] : robot.reads.filter((r, i) => !(i === 0 && r.tag === ctxTag)).slice(0, 5);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (text.trim() && sendText(text.trim())) setText('');
   };
-
-  let online = 0;
-  let stale = 0;
-  let offline = 0;
-  fleet.devices.forEach(d => {
-    const c = connectivity(d, now);
-    if (c === 'online') online++;
-    else if (c === 'stale') stale++;
-    else offline++;
-  });
 
   return (
     <div className="ui-root dev-root animate-fade-in">
-      <header className="dev-header">
-        <div className="dev-header__left">
-          <h1 className="dev-title">{tr('Devices')}</h1>
-          <div className="dev-meters">
-            <span className={`dev-pill ${connected ? 'dev-pill--ok' : live.status === 'connecting' ? 'dev-pill--warn' : ''}`}>
-              <span className="dev-dot" />
-              {connected ? tr('Live') : live.status === 'connecting' ? tr('connecting') : tr('Offline')}
-            </span>
-            {fleet.source === 'mock' && (
-              <span className="dev-pill dev-pill--warn">{tr('Simulated data')}</span>
-            )}
-            {fleet.devices.length > 0 && (
+      <div className="dev-view">
+        <header className="dev-head">
+          <h1>{tr('Devices')}</h1>
+          <div className="dev-chips">
+            <DeviceChip name={tr('Chan')} icon={<Bot size={18} aria-hidden="true" />} dot={chan[0]} state={chan[1]} onOpen={() => setPanel('robot')} />
+            {devices && (
               <>
-                <span className="dev-pill dev-pill--ok">{online} {tr('Online')}</span>
-                {stale > 0 && <span className="dev-pill dev-pill--warn">{stale} {tr('Stale')}</span>}
-                {offline > 0 && <span className="dev-pill">{offline} {tr('Offline')}</span>}
+                <DeviceChip
+                  name={tr('Stick')}
+                  icon={<ScanBarcode size={18} aria-hidden="true" />}
+                  dot={devices.stick.online ? 'on' : 'off'}
+                  state={!devices.stick.online ? tr('Off') : devices.stick.bat === undefined ? tr('On') : `${devices.stick.bat} %`}
+                  onOpen={devices.stick.online ? () => setPanel('stick') : undefined}
+                />
+                <DeviceChip name={tr('Scales')} icon={<ScaleGlyph size={18} />} dot={devices.scale.online ? 'on' : 'off'} state={tr(devices.scale.online ? 'On' : 'Off')} />
               </>
             )}
           </div>
-        </div>
+        </header>
 
-        <div role="tablist" aria-label={tr('Devices')} className="dev-tabs">
-          {TABS.map(tab => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab}
-              onClick={() => handleTabChange(tab)}
-              className={`dev-tab${activeTab === tab ? ' dev-tab--active' : ''}`}
-            >
-              {tr(tab)}
-            </button>
-          ))}
-        </div>
-      </header>
+        <div className="dev-main">
+          <div className={`dev-stage${devices ? '' : ' dev-stage--one'}`}>
+            <ChanFace look={devices?.robot.look ?? own} stone={robot.settings?.robot.stone ?? 1} dim={!linked} still={!!panel} label={label}>{bubble}</ChanFace>
+            {devices && (
+              <ChanFace
+                device="stick"
+                look={devices.stick.online ? devices.stick.look ?? own : { face: 'sleepy', at: [0, 0] }}
+                stone={robot.settings?.stick?.stone ?? 1}
+                dim={!devices.stick.online}
+                still={!!panel}
+                label={`${tr('Stick')}, ${stickBubble && scan ? scan.tag : tr(devices.stick.online ? 'On' : 'Off')}`}
+              >{devices.stick.online && stickBubble}</ChanFace>
+            )}
+          </div>
+          {/* A new tag and a stable weight are announced; weighing ticks are not. */}
+          <p className="sr-only" aria-live="polite">
+            <span>{linked ? latest?.tag : ''}</span> <span>{weight?.stable ? `${tr('Stable weight')} ${weight.text}` : ''}</span>
+          </p>
 
-      <div className="flex-1 min-w-0">
-        <Suspense fallback={<ViewSkeleton />}>
-          {activeTab === 'Live' && (
-            <DevicesLiveStudio
-              fleetDevices={fleet.devices}
-              live={live}
-              connectionProps={{
-                lanAddress, setLanAddress,
-                tailnetAddress, setTailnetAddress,
-                address, useTailnet,
-                camKey, setCamKey,
-                auto, setAuto,
-                mixed,
-                forwardScans, setForwardScans,
-              }}
-            />
+          {linked && ctxTag && (saved || item) && (
+            <div className="dev-act">
+              {item && (
+                <div className="dev-ctx">
+                  <ItemTag item={item.data ?? item} size="lg" />
+                  <span>{nameOf(item)}</span>
+                  {saved
+                    ? <small>{trf('saved {weight}', { weight: `${saved.kg} kg` })}</small>
+                    : oldKg > 0 && <small>{trf('now {weight}', { weight: `${oldKg} kg` })}</small>}
+                </div>
+              )}
+              {saved && <Key className="dev-sec" onClick={() => undoSave()}>{tr('Undo')}</Key>}
+              {canSave && weight && !weight.stable && <Key variant="go" disabled>{tr('Waiting for stable')}</Key>}
+              {canSave && kg !== null && <Key variant="go" onClick={() => saveWeight()}>{trf('Save {weight}', { weight: `${kg} kg` })}</Key>}
+              {item && <Key className="dev-sec" variant={saved || (canSave && weight) ? 'default' : 'go'} onClick={() => openItem(ctxTag)}>{tr('Open item')}</Key>}
+            </div>
           )}
-          {activeTab === 'Fleet' && <FleetSection fleet={fleet} onSelect={setSelectedDeviceId} />}
-          {activeTab === 'Activity' && <ScansTab devices={fleet.devices} liveScans={live.scans} />}
-          {activeTab === 'Setup' && <AdminTab devices={fleet.devices} />}
-        </Suspense>
+          {mayEdit && kg !== null && !saved && !paired && <p className="dev-note">{tr('Scan the item to save this weight')}</p>}
+
+          {empty && (
+            <div className="dev-empty">
+              <h2>{empty.title}</h2>
+              {empty.note && <p>{empty.note}</p>}
+              {empty.action}
+            </div>
+          )}
+
+          {linked && (
+            <div className="dev-talk" onKeyDown={e => { if (e.key === 'Escape' && faces) { setFaces(false); faceKey.current?.focus(); } }}>
+              <form className="dev-say" onSubmit={submit}>
+                <Input value={text} onChange={e => setText(e.target.value)} maxLength={120} placeholder={tr("Show on Chan's screen")} aria-label={tr("Show on Chan's screen")} />
+                <Key type="submit" iconOnly icon={<Send size={18} />} label={tr('Send')} />
+                <Key ref={faceKey} iconOnly icon={<Smile size={18} />} label={tr('Face and head')} pressed={faces} aria-expanded={faces} onClick={() => setFaces(!faces)} />
+              </form>
+              {faces && (
+                <div className="dev-pop" role="group" aria-label={tr('Face and head')}>
+                  <div className="dev-faces">
+                    {FACES.map(([face, name]) => (
+                      <button key={face} type="button" onClick={() => sendFace(face)}>
+                        <span aria-hidden="true"><ChanFace look={{ face, at: [0, 0] }} stone={robot.settings?.robot.stone ?? 1} dim={false} still label="" /></span>
+                        {tr(name)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="dev-act">
+                    <Key className="dev-half" onClick={() => sendGesture('nod')}>{tr('Nod')}</Key>
+                    <Key className="dev-half" onClick={() => sendGesture('shake')}>{tr('Shake')}</Key>
+                  </div>
+                  <div className="dev-looks">
+                    {LOOKS.map(([gesture, name, Icon]) => (
+                      <Key key={gesture} iconOnly icon={<Icon size={18} />} label={tr(name)} onClick={() => sendGesture(gesture)} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {reads.length > 0 && (
+          <aside className="dev-side">
+            <h2>{tr('Read earlier')}</h2>
+            <ul className="dev-reads">
+              {reads.map(r => {
+                const found = findItemByCode(r.tag);
+                const by = r.source ? tr(r.source === 'stick' ? 'Stick' : 'Chan') : '';
+                return (
+                  <li key={`${r.tag}-${r.at}`}>
+                    <button type="button" disabled={!found} onClick={() => openItem(r.tag)}>
+                      <ItemTag item={found ? found.data ?? found : fakeRow(r.tag)} />
+                      <span className="dev-reads__what">
+                        <span>{found ? nameOf(found) : tr('not in the list')}</span>
+                        {[by, new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+        )}
       </div>
 
-      {selectedDeviceId && (
-        <Suspense fallback={null}>
-          <DeviceDetailDrawer
-            deviceId={selectedDeviceId}
-            onClose={() => setSelectedDeviceId(null)}
-            devices={fleet.devices}
-            telemetryFor={fleet.telemetryFor}
-            runs={fleet.runs}
-            commands={fleet.commands}
-          />
-        </Suspense>
-      )}
+      {panel && <DeviceSettings device={panel} onClose={() => setPanel(null)} />}
     </div>
   );
 };
