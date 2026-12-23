@@ -1,7 +1,5 @@
-/* Settings kit (wave SET2, 2026-10-16, owned by Juan117).
-   Compact grouped-list primitives for Studio Settings, in the style of macOS System Settings / iOS
-   inset grouped lists. Colours come only from the --ss-* tokens in studioSettings.css, so the dark
-   and Aqua (light) themes both work. Lives inside .ss-sheet, which carries .ui-root. */
+/* Settings kit — Compact grouped-list primitives for Studio Settings & CloudBatchPanel.
+   Colours come from --lq-* and --ss-* tokens for dark Talan and light Aqua parity. */
 
 .sk-scroll {
   container-type: inline-size;
@@ -11,13 +9,13 @@
 .sk-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .sk-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 18px;
   align-items: start;
 }
 
@@ -30,11 +28,11 @@
   }
 }
 
-/* ── Section: eyebrow header + one group ─────────────────────────────── */
+/* ── Section: calm Apple-HIG sentence-case header + grouped card ────── */
 .sk-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -48,18 +46,18 @@
 }
 
 .sk-eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ss-fg2);
   white-space: nowrap;
 }
 
 .sk-footnote {
-  padding: 0 4px;
+  padding: 0 6px;
   font-size: 11.5px;
-  line-height: 1.35;
+  line-height: 1.4;
   color: var(--ss-fg3);
 }
 
@@ -81,20 +79,21 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: var(--sk-row, 36px);
-  padding: 4px 12px;
+  min-height: var(--sk-row, 40px);
+  padding: 6px 14px;
   font-size: 13px;
-  line-height: 1.25;
+  line-height: 1.3;
   color: var(--ss-fg);
 }
 
 .sk-row + .sk-row::before,
 .sk-row + .sk-disclosure::before,
-.sk-disclosure + .sk-row::before {
+.sk-disclosure + .sk-row::before,
+.sk-disclosure + .sk-disclosure::before {
   content: '';
   position: absolute;
   top: 0;
-  left: 12px;
+  left: 14px;
   right: 0;
   height: 1px;
   background: var(--lq-rim-subtle, var(--ss-sep));
@@ -105,9 +104,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background-color: var(--lq-fill-control, var(--ss-field));
+  border: 1px solid var(--lq-rim-subtle, var(--ss-sep));
   color: var(--ss-fg2);
 }
 
@@ -117,6 +118,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  gap: 1px;
 }
 
 .sk-row-title {
@@ -139,39 +141,44 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   font-size: 12.5px;
   color: var(--ss-fg2);
 }
 
-/* A whole row that is a button (opens an inline editor or navigates). */
+/* Full-row button (opens an inline editor or navigates). */
 .sk-row-button {
   width: 100%;
   text-align: left;
   cursor: pointer;
   background: transparent;
   border: 0;
-  transition: background-color .15s ease;
+  transition: background-color 140ms ease;
 }
 .sk-row-button:hover {
   background-color: var(--lq-fill-control-hover, var(--ss-fill-hover));
 }
 
-/* Inline editor opened under a row: a quieter inset area, same group. */
+/* Inline editor opened under a row: supports both horizontal wrap and vertical stacks. */
 .sk-row-editor {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px 10px;
+  gap: 8px;
+  padding: 10px 14px 12px;
   background-color: var(--lq-fill-control, var(--ss-field));
   border-top: 1px solid var(--lq-rim-subtle, var(--ss-sep));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
+.sk-row-editor--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .sk-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -199,11 +206,12 @@
 .sk-badge {
   display: inline-flex;
   align-items: center;
-  height: 18px;
-  padding: 0 6px;
+  height: 19px;
+  padding: 0 7px;
   border-radius: 6px;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--ss-fg2);
   background-color: var(--lq-fill-control, var(--ss-field));
@@ -235,8 +243,8 @@
   justify-content: center;
   gap: 5px;
   height: 26px;
-  min-width: 28px;
-  padding: 0 9px;
+  min-width: 30px;
+  padding: 0 10px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -245,7 +253,7 @@
   white-space: nowrap;
   color: var(--ss-fg2);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .sk-seg-btn:hover {
   color: var(--lq-ink, var(--ss-fg));
@@ -255,12 +263,12 @@
 .sk-seg-btn[aria-selected='true'] {
   color: var(--ss-on-accent);
   background-color: var(--ss-accent);
+  font-weight: 600;
   box-shadow:
-    0 2px 8px color-mix(in srgb, var(--ss-accent) 35%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ss-accent) 32%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-/* Narrow containers: segmented buttons drop their text and keep the icon (aria-label required). */
 @container sk (max-width: 440px) {
   .sk-seg:not(.sk-seg-keep) .sk-seg-btn .sk-seg-label {
     display: none;
@@ -274,15 +282,15 @@
   gap: 6px;
   flex: 1 1 160px;
   min-width: 0;
-  height: 28px;
-  padding: 0 8px;
+  height: 30px;
+  padding: 0 9px;
   border-radius: var(--lq-radius-control, 8px);
   background-color: var(--lq-fill-control, var(--ss-field));
   border: 1px solid var(--lq-rim-subtle, var(--ss-sep));
   color: var(--lq-ink, var(--ss-fg));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .sk-field > input,
 .sk-field > select {
@@ -304,7 +312,7 @@
 }
 .sk-field:focus-within {
   border-color: var(--ss-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ss-accent) 32%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ss-accent) 30%, transparent);
 }
 
 /* ── Buttons ───────────────────────────────────────────────────────── */
@@ -314,9 +322,9 @@
   justify-content: center;
   gap: 5px;
   flex: none;
-  height: 28px;
-  min-width: 28px;
-  padding: 0 10px;
+  height: 29px;
+  min-width: 29px;
+  padding: 0 11px;
   border-radius: var(--lq-radius-control, 8px);
   border: 1px solid var(--lq-rim-subtle, var(--ss-sep));
   background-color: var(--lq-fill-control, var(--ss-field));
@@ -327,7 +335,7 @@
   cursor: pointer;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 .sk-btn:hover {
   background-color: var(--lq-fill-control-hover, var(--ss-fill-hover));
@@ -337,7 +345,7 @@
   background-color: var(--ss-accent);
   color: var(--ss-on-accent);
   box-shadow:
-    0 2px 8px color-mix(in srgb, var(--ss-accent) 35%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ss-accent) 32%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .sk-btn[data-variant='plain'] {
@@ -346,9 +354,11 @@
   color: var(--ss-accent);
   box-shadow: none;
 }
-.sk-btn[data-variant='danger'] { color: var(--ss-danger); }
+.sk-btn[data-variant='danger'] {
+  color: var(--ss-danger);
+}
 .sk-btn[data-icon-only] {
-  width: 28px;
+  width: 29px;
   padding: 0;
 }
 .sk-btn:disabled {
@@ -368,7 +378,7 @@
   cursor: pointer;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  transition: background-color 0.18s var(--ss-spring), border-color 0.18s var(--ss-spring);
+  transition: background-color 180ms var(--ss-spring), border-color 180ms var(--ss-spring);
 }
 .sk-switch::after {
   content: '';
@@ -378,9 +388,9 @@
   width: 16px;
   height: 16px;
   border-radius: 999px;
-  background: #fff;
+  background: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  transition: transform 0.18s var(--ss-spring);
+  transition: transform 180ms var(--ss-spring);
 }
 .sk-switch[aria-checked='true'] {
   border-color: transparent;
@@ -401,7 +411,7 @@
 .sk-disclosure > summary {
   list-style: none;
   cursor: pointer;
-  transition: background-color .15s ease;
+  transition: background-color 140ms ease;
 }
 .sk-disclosure > summary::-webkit-details-marker {
   display: none;
@@ -412,7 +422,7 @@
 .sk-chevron {
   flex: none;
   color: var(--ss-fg3);
-  transition: transform 0.18s var(--ss-spring);
+  transition: transform 180ms var(--ss-spring);
 }
 .sk-disclosure[open] > summary .sk-chevron {
   transform: rotate(90deg);
@@ -432,10 +442,13 @@
   .sk-row { --sk-row: 44px; }
   .sk-btn,
   .sk-seg-btn,
-  .sk-field { height: 36px; }
-  .sk-btn { min-width: 36px; }
-  .sk-btn[data-icon-only] { width: 36px; }
-  .sk-seg-btn { min-width: 36px; }
+  .sk-field {
+    min-height: 44px;
+    height: auto;
+  }
+  .sk-btn { min-width: 44px; }
+  .sk-btn[data-icon-only] { width: 44px; }
+  .sk-seg-btn { min-width: 44px; }
   .sk-switch { width: 44px; height: 26px; }
   .sk-switch::after { width: 20px; height: 20px; }
   .sk-switch[aria-checked='true']::after { transform: translateX(18px); }
@@ -444,13 +457,17 @@
 @media (prefers-reduced-motion: reduce) {
   .sk-switch,
   .sk-switch::after,
-  .sk-chevron { transition: none; }
+  .sk-chevron,
+  .sk-btn,
+  .sk-seg-btn,
+  .sk-row-button,
+  .sk-disclosure > summary {
+    transition: none;
+  }
 }
 
 /* ── Aqua theme text legibility ────────────────────────────────────── */
-html.theme-aqua .sk-group {
-  color: var(--lq-ink, #0b2a33);
-}
+html.theme-aqua .sk-group,
 html.theme-aqua .sk-row {
   color: var(--lq-ink, #0b2a33);
 }
@@ -474,6 +491,21 @@ html.theme-aqua .sk-row {
   .sk-row-button:hover,
   .sk-disclosure > summary:hover {
     background-color: var(--lq-solid-control, #1a202c);
+  }
+  html.theme-aqua .sk-group {
+    background-color: var(--lq-solid-panel, #ffffff);
+  }
+  html.theme-aqua .sk-btn,
+  html.theme-aqua .sk-field,
+  html.theme-aqua .sk-seg,
+  html.theme-aqua .sk-switch,
+  html.theme-aqua .sk-badge,
+  html.theme-aqua .sk-row-editor,
+  html.theme-aqua .sk-btn:hover,
+  html.theme-aqua .sk-seg-btn:hover,
+  html.theme-aqua .sk-row-button:hover,
+  html.theme-aqua .sk-disclosure > summary:hover {
+    background-color: var(--lq-solid-control, #eef4f6);
   }
 }
 

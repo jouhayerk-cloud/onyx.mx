@@ -11,6 +11,7 @@ import {
     Loader2,
     Mic,
     ChevronRight,
+    Globe,
     Terminal,
 } from 'lucide-react';
 import { buildSiriSetupPrompt, resolveSiriEndpoint } from './siriPrompt';
@@ -44,10 +45,24 @@ export const SiriAccessPanel: React.FC = () => {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const [copiedToken, setCopiedToken] = useState<boolean>(false);
+    const [copiedEndpoint, setCopiedEndpoint] = useState<boolean>(false);
     const [promptCopied, setPromptCopied] = useState<boolean>(false);
+    const [showFallback, setShowFallback] = useState<string | null>(null);
+    const fallbackRef = useRef<HTMLTextAreaElement>(null);
 
     const [language] = useAtom(languageAtom);
     const isBusy = isLoading || isCreating || revokingId !== null;
+    const siriEndpoint = resolveSiriEndpoint(import.meta.env.VITE_SUPABASE_URL);
+
+    const copyText = async (text: string, onSuccess: () => void) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            onSuccess();
+            setShowFallback(null);
+        } catch {
+            setShowFallback(text);
+        }
+    };
 
     const fetchTokens = useCallback(async () => {
         setIsLoading(true);
@@ -80,6 +95,19 @@ export const SiriAccessPanel: React.FC = () => {
     useEffect(() => {
         void fetchTokens();
     }, [fetchTokens]);
+
+    useEffect(() => {
+        if (!confirmRevokeId) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                e.preventDefault();
+                setConfirmRevokeId(null);
+            }
+        };
+        document.addEventListener('keydown', handleKeyDown, true);
+        return () => document.removeEventListener('keydown', handleKeyDown, true);
+    }, [confirmRevokeId]);
 
     useEffect(() => {
         setTokenPending(createdToken !== null);
@@ -196,35 +224,29 @@ export const SiriAccessPanel: React.FC = () => {
     };
 
     const promptText = buildSiriSetupPrompt({
-        endpoint: resolveSiriEndpoint(import.meta.env.VITE_SUPABASE_URL),
+        endpoint: siriEndpoint,
         lang: language === 'es' ? 'es' : 'en',
     });
 
     const handleCopyPrompt = async () => {
-        try {
-            await navigator.clipboard.writeText(promptText);
+        await copyText(promptText, () => {
             setPromptCopied(true);
             setTimeout(() => setPromptCopied(false), 1800);
-        } catch {
-            // ignore
-        }
+        });
     };
 
     const handleCopyToken = async () => {
         if (!createdToken) return;
-        try {
-            await navigator.clipboard.writeText(createdToken);
+        await copyText(createdToken, () => {
             setCopiedToken(true);
             setTimeout(() => setCopiedToken(false), 1800);
-        } catch {
-            // ignore
-        }
+        });
     };
 
     const handleCopyLogin = () => {
         const t = loginTokenRef.current;
         if (!t) return;
-        void navigator.clipboard.writeText(t).then(() => {
+        void copyText(t, () => {
             setLoginCopied(true);
             setTimeout(() => setLoginCopied(false), 1800);
         });
@@ -260,53 +282,50 @@ export const SiriAccessPanel: React.FC = () => {
                     </div>
                 )}
 
-                {/* 1. Voice shortcuts row */}
+                {/* 1. Endpoint row */}
                 <div className="sk-row">
                     <div className="sk-row-icon">
-                        <Mic size={14} />
+                        <Globe size={14} />
                     </div>
                     <div className="sk-row-label">
-                        <span className="sk-row-title">{tr("Voice shortcuts")}</span>
-                        <span className="sk-row-sub">
-                            {tr("Voice inventory search & spec lookup")}
-                        </span>
+                        <span className="sk-row-title">{tr("Endpoint")}</span>
                     </div>
                     <div className="sk-row-value">
-                        {canCopyLogin && (
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                onClick={handleCopyLogin}
-                                title={tr("Copy Developer Session JWT")}
-                                aria-label={tr("Copy Developer Session JWT")}
-                            >
-                                <Terminal size={12} />
-                                <span>{loginCopied ? tr("Copied") : 'JWT'}</span>
-                            </button>
-                        )}
+                        <span className="sk-mono sk-truncate" title={siriEndpoint}>
+                            {siriEndpoint}
+                        </span>
                         <button
                             type="button"
                             className="sk-btn"
-                            data-variant="primary"
-                            onClick={() => void handleCopyPrompt()}
+                            data-icon-only
+                            aria-label={tr("Copy URL")}
+                            title={tr("Copy URL")}
+                            onClick={() =>
+                                copyText(siriEndpoint, () => {
+                                    setCopiedEndpoint(true);
+                                    setTimeout(() => setCopiedEndpoint(false), 1800);
+                                })
+                            }
                         >
-                            {promptCopied ? <Check size={12} /> : <Copy size={12} />}
-                            <span>{promptCopied ? tr("Copied") : tr("Copy prompt")}</span>
+                            {copiedEndpoint ? <Check size={14} /> : <Copy size={14} />}
                         </button>
                     </div>
                 </div>
 
                 {/* 2. Token creation row */}
-                <div className="sk-row">
+                <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 8 }}>
                     <div className="sk-row-label" style={{ flex: '0 0 auto' }}>
                         <span className="sk-row-title">{tr("Token")}</span>
-                        <span className="sk-row-sub">
+                        <span className="sk-row-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
                             {hasActiveToken
                                 ? (activeTokens.length > 1 ? trf("{n} active", { n: activeTokens.length }) : tr("1 active"))
                                 : tr("No active token")}
                         </span>
                     </div>
-                    <div className="sk-row-value" style={{ flex: '1 1 auto' }}>
+                    <div
+                        className="sk-row-value"
+                        style={{ flex: '1 1 200px', flexWrap: 'nowrap' }}
+                    >
                         <div className="sk-field">
                             <input
                                 type="text"
@@ -340,9 +359,25 @@ export const SiriAccessPanel: React.FC = () => {
 
                 {/* One-time token reveal flow */}
                 {createdToken && (
-                    <div className="sk-row-editor" role="status">
-                        <div className="sk-row-label" style={{ flex: '1 1 auto', minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div
+                        className="sk-row-editor"
+                        role="status"
+                        style={{
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            gap: 8,
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                flexWrap: 'wrap',
+                                gap: 8,
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                                 <span className="sk-badge" data-tone="ok">
                                     {tr("New token")}
                                 </span>
@@ -350,29 +385,26 @@ export const SiriAccessPanel: React.FC = () => {
                                     {tr("Copy now — will not be shown again")}
                                 </span>
                             </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    data-variant="primary"
+                                    onClick={() => void handleCopyToken()}
+                                >
+                                    {copiedToken ? <Check size={12} /> : <Copy size={12} />}
+                                    <span>{copiedToken ? tr("Copied") : tr("Copy token")}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    onClick={() => setCreatedToken(null)}
+                                >
+                                    {tr("Done")}
+                                </button>
+                            </div>
                         </div>
-                        <div className="sk-row-value" style={{ gap: '6px' }}>
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                data-variant="primary"
-                                onClick={() => void handleCopyToken()}
-                            >
-                                {copiedToken ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{copiedToken ? tr("Copied") : tr("Copy token")}</span>
-                            </button>
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                onClick={() => setCreatedToken(null)}
-                            >
-                                {tr("Done")}
-                            </button>
-                        </div>
-                        <div
-                            className="sk-field sk-mono"
-                            style={{ width: '100%', flex: '1 1 100%', marginTop: '4px' }}
-                        >
+                        <div className="sk-field sk-mono" style={{ flex: '1 1 auto' }}>
                             <input
                                 type="text"
                                 readOnly
@@ -381,6 +413,9 @@ export const SiriAccessPanel: React.FC = () => {
                                 onFocus={(e) => e.currentTarget.select()}
                                 aria-label={tr("Generated token")}
                             />
+                        </div>
+                        <div className="sk-footnote" style={{ padding: 0 }}>
+                            {tr("Copy your token before closing. It is shown only once.")}
                         </div>
                     </div>
                 )}
@@ -394,7 +429,10 @@ export const SiriAccessPanel: React.FC = () => {
                             <span className="sk-row-sub">{tr("Active and past tokens")}</span>
                         </span>
                         <span className="sk-row-value">
-                            <span className="sk-badge" data-tone={activeTokens.length >= 5 ? 'warn' : undefined}>
+                            <span
+                                className="sk-badge sk-mono"
+                                data-tone={activeTokens.length >= 5 ? 'warn' : undefined}
+                            >
                                 {activeTokens.length}/5
                             </span>
                         </span>
@@ -420,7 +458,10 @@ export const SiriAccessPanel: React.FC = () => {
                                 <div key={token.id} className="sk-row">
                                     <div className="sk-row-label">
                                         <span className="sk-row-title">{token.label}</span>
-                                        <span className="sk-row-sub">
+                                        <span
+                                            className="sk-row-sub"
+                                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                                        >
                                             {token.prefix ? `${token.prefix}… · ` : ''}{formatDate(token.created_at)}
                                         </span>
                                     </div>
@@ -476,15 +517,62 @@ export const SiriAccessPanel: React.FC = () => {
                     )}
                 </details>
 
-                {/* 4. Instructions disclosure */}
+                {/* 4. Client setup disclosure */}
                 <details className="sk-disclosure">
                     <summary className="sk-row">
                         <ChevronRight size={14} className="sk-chevron" />
                         <span className="sk-row-label">
-                            <span className="sk-row-title">{tr("How to set up")}</span>
+                            <span className="sk-row-title">{tr("Client setup")}</span>
                             <span className="sk-row-sub">{tr("4 steps to configure iOS Shortcuts")}</span>
                         </span>
                     </summary>
+                    <div className="sk-row">
+                        <div className="sk-row-icon">
+                            <Mic size={14} />
+                        </div>
+                        <div className="sk-row-label" style={{ minWidth: 0 }}>
+                            <span className="sk-row-title">{tr("Setup prompt")}</span>
+                            <span className="sk-row-sub">
+                                {tr("Voice inventory search & spec lookup")}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <button
+                                type="button"
+                                className="sk-btn"
+                                data-variant="primary"
+                                onClick={() => void handleCopyPrompt()}
+                            >
+                                {promptCopied ? <Check size={12} /> : <Copy size={12} />}
+                                <span>{promptCopied ? tr("Copied") : tr("Copy")}</span>
+                            </button>
+                        </div>
+                    </div>
+                    {canCopyLogin && (
+                        <div className="sk-row">
+                            <div className="sk-row-icon">
+                                <Terminal size={14} />
+                            </div>
+                            <div className="sk-row-label" style={{ minWidth: 0 }}>
+                                <span className="sk-row-title">{tr("Copy login token")}</span>
+                                <span className="sk-row-sub">
+                                    {tr("Copy Developer Session JWT")}
+                                </span>
+                            </div>
+                            <div className="sk-row-value">
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    onClick={handleCopyLogin}
+                                    title={tr("Copy Developer Session JWT")}
+                                    aria-label={tr("Copy Developer Session JWT")}
+                                >
+                                    {loginCopied ? <Check size={12} /> : <Copy size={12} />}
+                                    <span>{loginCopied ? tr("Copied") : tr("Copy")}</span>
+                                </button>
+                            </div>
+                        </div>
+                    )}
                     <div className="sk-row">
                         <div className="sk-row-label">
                             <span className="sk-row-title">{tr("1. Generate token")}</span>
@@ -510,13 +598,29 @@ export const SiriAccessPanel: React.FC = () => {
                         </div>
                     </div>
                 </details>
-            </div>
 
-            {createdToken && (
-                <div className="sk-footnote" role="alert">
-                    {tr("Copy your token before closing. It is shown only once.")}
-                </div>
-            )}
+                {showFallback && (
+                    <div className="sk-row-editor">
+                        <textarea
+                            ref={fallbackRef}
+                            readOnly
+                            value={showFallback}
+                            className="sk-mono"
+                            style={{
+                                width: '100%',
+                                height: '48px',
+                                padding: '6px',
+                                fontSize: '11px',
+                                background: 'transparent',
+                                border: '1px solid var(--ss-sep)',
+                                borderRadius: '6px',
+                                color: 'var(--ss-fg)',
+                            }}
+                            onFocus={(e) => e.currentTarget.select()}
+                        />
+                    </div>
+                )}
+            </div>
         </>
     );
 };

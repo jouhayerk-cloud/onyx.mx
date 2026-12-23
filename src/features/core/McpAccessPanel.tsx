@@ -290,16 +290,19 @@ export const McpAccessPanel: React.FC = () => {
                 </div>
 
                 {/* 2. Token creation row */}
-                <div className="sk-row">
+                <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 8 }}>
                     <div className="sk-row-label" style={{ flex: '0 0 auto' }}>
                         <span className="sk-row-title">{tr("Token")}</span>
-                        <span className="sk-row-sub">
+                        <span className="sk-row-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
                             {hasActiveToken
                                 ? (activeTokens.length > 1 ? trf("{n} active", { n: activeTokens.length }) : tr("1 active"))
                                 : tr("No active token")}
                         </span>
                     </div>
-                    <div className="sk-row-value" style={{ flex: '1 1 auto' }}>
+                    <div
+                        className="sk-row-value"
+                        style={{ flex: '1 1 200px', flexWrap: 'nowrap' }}
+                    >
                         <div className="sk-field">
                             <input
                                 type="text"
@@ -333,9 +336,25 @@ export const McpAccessPanel: React.FC = () => {
 
                 {/* One-time token reveal flow */}
                 {createdToken && (
-                    <div className="sk-row-editor" role="status">
-                        <div className="sk-row-label" style={{ flex: '1 1 auto', minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div
+                        className="sk-row-editor"
+                        role="status"
+                        style={{
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            gap: 8,
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                flexWrap: 'wrap',
+                                gap: 8,
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                                 <span className="sk-badge" data-tone="ok">
                                     {tr("New token")}
                                 </span>
@@ -343,34 +362,31 @@ export const McpAccessPanel: React.FC = () => {
                                     {tr("Copy now — will not be shown again")}
                                 </span>
                             </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    data-variant="primary"
+                                    onClick={() =>
+                                        copyText(createdToken, () => {
+                                            setCopiedToken(true);
+                                            setTimeout(() => setCopiedToken(false), 1800);
+                                        })
+                                    }
+                                >
+                                    {copiedToken ? <Check size={12} /> : <Copy size={12} />}
+                                    <span>{copiedToken ? tr("Copied") : tr("Copy token")}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    onClick={() => setCreatedToken(null)}
+                                >
+                                    {tr("Done")}
+                                </button>
+                            </div>
                         </div>
-                        <div className="sk-row-value" style={{ gap: '6px' }}>
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                data-variant="primary"
-                                onClick={() =>
-                                    copyText(createdToken, () => {
-                                        setCopiedToken(true);
-                                        setTimeout(() => setCopiedToken(false), 1800);
-                                    })
-                                }
-                            >
-                                {copiedToken ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{copiedToken ? tr("Copied") : tr("Copy token")}</span>
-                            </button>
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                onClick={() => setCreatedToken(null)}
-                            >
-                                {tr("Done")}
-                            </button>
-                        </div>
-                        <div
-                            className="sk-field sk-mono"
-                            style={{ width: '100%', flex: '1 1 100%', marginTop: '4px' }}
-                        >
+                        <div className="sk-field sk-mono" style={{ flex: '1 1 auto' }}>
                             <input
                                 type="text"
                                 readOnly
@@ -379,6 +395,9 @@ export const McpAccessPanel: React.FC = () => {
                                 onFocus={(e) => e.currentTarget.select()}
                                 aria-label={tr("Generated token")}
                             />
+                        </div>
+                        <div className="sk-footnote" style={{ padding: 0 }}>
+                            {tr("Copy your token before closing. It is shown only once.")}
                         </div>
                     </div>
                 )}
@@ -392,7 +411,10 @@ export const McpAccessPanel: React.FC = () => {
                             <span className="sk-row-sub">{tr("Active and past tokens")}</span>
                         </span>
                         <span className="sk-row-value">
-                            <span className="sk-badge" data-tone={activeTokens.length >= 5 ? 'warn' : undefined}>
+                            <span
+                                className="sk-badge sk-mono"
+                                data-tone={activeTokens.length >= 5 ? 'warn' : undefined}
+                            >
                                 {activeTokens.length}/5
                             </span>
                         </span>
@@ -419,7 +441,10 @@ export const McpAccessPanel: React.FC = () => {
                                 <div key={token.id} className="sk-row">
                                     <div className="sk-row-label">
                                         <span className="sk-row-title">{token.label}</span>
-                                        <span className="sk-row-sub">
+                                        <span
+                                            className="sk-row-sub"
+                                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                                        >
                                             {prefix ? `${prefix}… · ` : ''}{formatDate(token.created_at)}
                                         </span>
                                     </div>
@@ -485,7 +510,7 @@ export const McpAccessPanel: React.FC = () => {
                         </span>
                     </summary>
                     <div className="sk-row">
-                        <div className="sk-row-label">
+                        <div className="sk-row-label" style={{ minWidth: 0 }}>
                             <span className="sk-row-title">Cursor / Antigravity</span>
                             <span className="sk-row-sub sk-mono sk-truncate">{tr("JSON configuration")}</span>
                         </div>
@@ -507,7 +532,7 @@ export const McpAccessPanel: React.FC = () => {
                         </div>
                     </div>
                     <div className="sk-row">
-                        <div className="sk-row-label">
+                        <div className="sk-row-label" style={{ minWidth: 0 }}>
                             <span className="sk-row-title">Claude CLI</span>
                             <span className="sk-row-sub sk-mono sk-truncate">{getSnippetForTab('claude')}</span>
                         </div>
@@ -529,7 +554,7 @@ export const McpAccessPanel: React.FC = () => {
                         </div>
                     </div>
                     <div className="sk-row">
-                        <div className="sk-row-label">
+                        <div className="sk-row-label" style={{ minWidth: 0 }}>
                             <span className="sk-row-title">Colibrì STDIO</span>
                             <span className="sk-row-sub sk-mono sk-truncate">{getSnippetForTab('colibri')}</span>
                         </div>
@@ -574,12 +599,6 @@ export const McpAccessPanel: React.FC = () => {
                     </div>
                 )}
             </div>
-
-            {createdToken && (
-                <div className="sk-footnote" role="alert">
-                    {tr("Copy your token before closing. It is shown only once.")}
-                </div>
-            )}
         </>
     );
 };

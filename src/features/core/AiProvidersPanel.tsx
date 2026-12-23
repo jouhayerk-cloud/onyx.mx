@@ -8,13 +8,12 @@ import {
     ChevronRight,
     ExternalLink,
     RefreshCw,
-    Sparkles,
     Trash2,
     X,
 } from 'lucide-react';
 import { geminiKeyStatus } from '../../lib/ai/keyPrompt';
 import { PROVIDER_INFOS, getProvider } from '../../lib/ai/providers';
-import { COLIBRI_DEFAULT_BASE_URL, COLIBRI_TAILSCALE_URL } from '../../lib/ai/providers/colibri';
+import { COLIBRI_DEFAULT_BASE_URL } from '../../lib/ai/providers/colibri';
 import { COLIBRI_MODELS, GEMINI_4_HYDROGEN, GEMINI_SELECTABLE_MODELS } from '../../lib/ai/models';
 import type { ProviderConfig, ProviderId } from '../../lib/ai/providers/types';
 import {
@@ -27,7 +26,6 @@ import {
 import {
     getRoute,
     setRoute,
-    ROUTABLE_JOBS,
     providerAllowedForJob,
     type RouteJob,
     type Route,
@@ -158,7 +156,7 @@ export const AiProvidersPanel: React.FC = () => {
         chat: getRoute('chat'),
     }));
 
-    const [selectedProvider, setSelectedProvider] = useState<ProviderId | null>('gemini');
+    const [selectedProvider, setSelectedProvider] = useState<ProviderId | null>(null);
 
     const refreshState = useCallback(() => {
         setConfiguredKeys({
@@ -353,14 +351,29 @@ export const AiProvidersPanel: React.FC = () => {
     const activeChatRoute = routes.chat || { provider: 'gemini' };
 
     const orderedJobs: RouteJob[] = UI_JOBS;
+    const providerList = PROVIDER_INFOS.filter((p) => p.id !== 'colibri');
+
+    const fieldRowStyle: React.CSSProperties = {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+    };
+
+    const fieldLabelStyle: React.CSSProperties = {
+        flex: '0 0 68px',
+        fontSize: 12,
+        fontWeight: 500,
+        color: 'var(--ss-fg2)',
+    };
 
     return (
         <>
-            {/* 1. Routing section */}
+            {/* 1. Task routing section */}
             {isDevOrAdmin && (
                 <section className="sk-section">
                     <div className="sk-section-head">
-                        <span className="sk-eyebrow">{tr("Routing")}</span>
+                        <span className="sk-eyebrow">{tr("Task routing")}</span>
                     </div>
                     <div className="sk-group">
                         {orderedJobs.map((job) => {
@@ -376,7 +389,10 @@ export const AiProvidersPanel: React.FC = () => {
                                         )}
                                     </div>
                                     <div className="sk-row-value">
-                                        <div className="sk-field">
+                                        <div
+                                            className="sk-field"
+                                            style={{ flex: '0 0 auto', minWidth: 140 }}
+                                        >
                                             <select
                                                 value={currentRoute.provider}
                                                 onChange={(e) => {
@@ -412,7 +428,7 @@ export const AiProvidersPanel: React.FC = () => {
             )}
 
             {/* 2. Providers section */}
-            <section className="sk-section sk-span-2">
+            <section className="sk-section">
                 <div className="sk-section-head">
                     <span className="sk-eyebrow">{tr("Providers")}</span>
                     <span className="sk-badge" data-tone="accent">
@@ -420,11 +436,11 @@ export const AiProvidersPanel: React.FC = () => {
                     </span>
                 </div>
                 <div className="sk-group">
-                    {PROVIDER_INFOS.map((p) => {
+                    {providerList.map((p, idx) => {
                         const isSelected = selectedProvider === p.id;
+                        const isLast = idx === providerList.length - 1;
                         const hasKey = configuredKeys[p.id];
                         const isKeylessAvailable =
-                            p.id === 'colibri' ||
                             (p.id === 'companion' && hasProviderKey('companion')) ||
                             (p.id === 'compat' && hasProviderKey('compat') && !draftKeys[p.id]);
                         const isOk = Boolean(hasKey || isKeylessAvailable);
@@ -460,7 +476,7 @@ export const AiProvidersPanel: React.FC = () => {
                                         </span>
                                     </span>
                                     <span className="sk-row-value">
-                                        {p.id === 'colibri' || p.id === 'companion' ? (
+                                        {p.id === 'companion' ? (
                                             <span className="sk-badge">{tr("On device")}</span>
                                         ) : hasKey ? (
                                             <span className="sk-badge" data-tone="ok">
@@ -471,7 +487,7 @@ export const AiProvidersPanel: React.FC = () => {
                                         )}
                                         <span
                                             className={`${savedModel ? 'sk-mono ' : ''}sk-truncate`}
-                                            style={{ maxWidth: 160 }}
+                                            style={{ maxWidth: 148 }}
                                         >
                                             {savedModel || tr("No model")}
                                         </span>
@@ -488,272 +504,254 @@ export const AiProvidersPanel: React.FC = () => {
                                 {isSelected && (
                                     <div
                                         className="sk-row-editor"
-                                        style={{ borderBottom: '1px solid var(--ss-sep)' }}
+                                        style={{
+                                            flexDirection: 'column',
+                                            alignItems: 'stretch',
+                                            gap: 10,
+                                            borderBottom: isLast ? undefined : '1px solid var(--ss-sep)',
+                                        }}
                                     >
-                                        {/* Key field */}
-                                        {p.id === 'companion' || p.id === 'colibri' ? (
-                                            <div className="sk-field sk-mono">
-                                                <Check
-                                                    size={12}
-                                                    style={{ color: 'var(--ss-ok)', flex: 'none' }}
-                                                />
-                                                {p.id === 'colibri' ? (
-                                                    <span className="sk-seg" role="radiogroup" aria-label={tr("Colibrì link")}>
-                                                        {([['local', tr("Local"), COLIBRI_DEFAULT_BASE_URL], ['tailscale', tr("Tailscale"), COLIBRI_TAILSCALE_URL]] as const).map(([key, label, url]) => {
-                                                            const current = (draftBaseUrls.colibri || COLIBRI_DEFAULT_BASE_URL).replace(/\/+$/, '');
-                                                            return (
-                                                                <button
-                                                                    key={key}
-                                                                    type="button"
-                                                                    role="radio"
-                                                                    aria-checked={current === url}
-                                                                    title={url}
-                                                                    className="sk-seg-btn"
-                                                                    onClick={() => {
-                                                                        setDraftBaseUrls((prev) => ({ ...prev, colibri: url }));
-                                                                        setProviderConfig('colibri', { baseUrl: url });
-                                                                    }}
-                                                                >
-                                                                    <span className="sk-seg-label">{label}</span>
-                                                                </button>
-                                                            );
-                                                        })}
+                                        {/* API key row */}
+                                        <div style={fieldRowStyle}>
+                                            <span style={fieldLabelStyle}>{tr("API key")}</span>
+                                            {p.id === 'companion' ? (
+                                                <div className="sk-field sk-mono" style={{ flex: '1 1 180px' }}>
+                                                    <Check
+                                                        size={12}
+                                                        style={{ color: 'var(--ss-ok)', flex: 'none' }}
+                                                    />
+                                                    <span className="sk-truncate">
+                                                        {tr("iOS A17 Native Bridge")}
                                                     </span>
-                                                ) : (
-                                                    <span className="sk-truncate">{tr("iOS A17 Native Bridge")}</span>
-                                                )}
-                                            </div>
-                                        ) : hasKey && !isReplacing ? (
-                                            <div className="sk-field">
-                                                <span
-                                                    className="sk-mono"
-                                                    style={{
-                                                        flex: '1 1 auto',
-                                                        color: 'var(--ss-ok)',
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: 4,
-                                                    }}
-                                                >
-                                                    <Check size={12} /> {p.id === 'gemini' ? geminiKeyStatus() : '••••••••'}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    className="sk-btn"
-                                                    data-variant="plain"
-                                                    style={{ height: 22, padding: '0 6px', fontSize: 11 }}
-                                                    onClick={() =>
-                                                        setReplacingKey((prev) => ({
-                                                            ...prev,
-                                                            [p.id]: true,
-                                                        }))
-                                                    }
-                                                >
-                                                    {tr("Change")}
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <div className="sk-field">
-                                                <input
-                                                    type="password"
-                                                    autoComplete="off"
-                                                    placeholder={p.id === 'gemini' ? `${geminiKeyStatus()} - ${p.keyHint || tr("API key")}` : (p.keyHint || tr("API key"))}
-                                                    value={keyDraft}
-                                                    onChange={(e) =>
-                                                        setDraftKeys((prev) => ({
-                                                            ...prev,
-                                                            [p.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    aria-label={tr("API key")}
-                                                />
-                                                {isReplacing && (
+                                                </div>
+                                            ) : hasKey && !isReplacing ? (
+                                                <div className="sk-field" style={{ flex: '1 1 180px' }}>
+                                                    <span
+                                                        className="sk-mono sk-truncate"
+                                                        style={{
+                                                            flex: '1 1 auto',
+                                                            color: 'var(--ss-ok)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            gap: 6,
+                                                        }}
+                                                    >
+                                                        <Check size={12} style={{ flex: 'none' }} />
+                                                        <span className="sk-truncate">
+                                                            {p.id === 'gemini' ? geminiKeyStatus() : '••••••••'}
+                                                        </span>
+                                                    </span>
                                                     <button
                                                         type="button"
                                                         className="sk-btn"
                                                         data-variant="plain"
-                                                        data-icon-only
-                                                        style={{ width: 20, height: 20 }}
+                                                        style={{ height: 22, padding: '0 6px', fontSize: 11 }}
                                                         onClick={() =>
                                                             setReplacingKey((prev) => ({
                                                                 ...prev,
-                                                                [p.id]: false,
+                                                                [p.id]: true,
                                                             }))
                                                         }
-                                                        aria-label={tr("Cancel")}
                                                     >
-                                                        <X size={12} />
+                                                        {tr("Change")}
                                                     </button>
-                                                )}
+                                                </div>
+                                            ) : (
+                                                <div className="sk-field" style={{ flex: '1 1 180px' }}>
+                                                    <input
+                                                        type="password"
+                                                        autoComplete="off"
+                                                        placeholder={
+                                                            p.id === 'gemini'
+                                                                ? `${geminiKeyStatus()} - ${p.keyHint || tr("API key")}`
+                                                                : (p.keyHint || tr("API key"))
+                                                        }
+                                                        value={keyDraft}
+                                                        onChange={(e) =>
+                                                            setDraftKeys((prev) => ({
+                                                                ...prev,
+                                                                [p.id]: e.target.value,
+                                                            }))
+                                                        }
+                                                        aria-label={tr("API key")}
+                                                    />
+                                                    {isReplacing && (
+                                                        <button
+                                                            type="button"
+                                                            className="sk-btn"
+                                                            data-variant="plain"
+                                                            data-icon-only
+                                                            style={{ width: 20, height: 20 }}
+                                                            onClick={() =>
+                                                                setReplacingKey((prev) => ({
+                                                                    ...prev,
+                                                                    [p.id]: false,
+                                                                }))
+                                                            }
+                                                            aria-label={tr("Cancel")}
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Base URL row (Compat / needsBaseUrl) */}
+                                        {p.needsBaseUrl && (
+                                            <div style={fieldRowStyle}>
+                                                <span style={fieldLabelStyle}>{tr("Base URL")}</span>
+                                                <div className="sk-field" style={{ flex: '1 1 180px' }}>
+                                                    <input
+                                                        type="url"
+                                                        value={baseUrlDraft}
+                                                        onChange={(e) =>
+                                                            setDraftBaseUrls((prev) => ({
+                                                                ...prev,
+                                                                [p.id]: e.target.value,
+                                                            }))
+                                                        }
+                                                        placeholder={
+                                                            p.defaultBaseUrl || 'http://localhost:11434/v1'
+                                                        }
+                                                        aria-label={tr("Base URL")}
+                                                        className="sk-mono"
+                                                    />
+                                                </div>
                                             </div>
                                         )}
 
-                                        {/* Base URL (Compat / needsBaseUrl) */}
-                                        {p.needsBaseUrl && (
-                                            <div className="sk-field" style={{ flexBasis: '100%' }}>
+                                        {/* Model row */}
+                                        <div style={fieldRowStyle}>
+                                            <span style={fieldLabelStyle}>{tr("Model")}</span>
+                                            <div className="sk-field" style={{ flex: '1 1 180px' }}>
                                                 <input
-                                                    type="url"
-                                                    value={baseUrlDraft}
+                                                    list={`ap-models-${p.id}`}
+                                                    value={modelDraft}
                                                     onChange={(e) =>
-                                                        setDraftBaseUrls((prev) => ({
+                                                        setDraftModels((prev) => ({
                                                             ...prev,
                                                             [p.id]: e.target.value,
                                                         }))
                                                     }
                                                     placeholder={
-                                                        p.defaultBaseUrl || 'http://localhost:11434/v1'
+                                                        p.id === 'gemini'
+                                                            ? tr("gemini-4-hydrogen (Auto)")
+                                                            : tr("Model ID")
                                                     }
-                                                    aria-label={tr("Base URL")}
+                                                    aria-label={tr("Model ID")}
+                                                    className="sk-mono"
                                                 />
+                                                <datalist id={`ap-models-${p.id}`}>
+                                                    {models.map((mItem) => (
+                                                        <option
+                                                            key={mItem}
+                                                            value={mItem}
+                                                            label={mItem}
+                                                        />
+                                                    ))}
+                                                </datalist>
+                                                {getProvider(p.id)?.listModels && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleLoadModels(p.id)}
+                                                        disabled={isLoadingMods}
+                                                        title={tr("Fetch models")}
+                                                        aria-label={tr("Fetch models")}
+                                                        className="sk-btn"
+                                                        data-variant="plain"
+                                                        data-icon-only
+                                                        style={{ width: 22, height: 22 }}
+                                                    >
+                                                        <RefreshCw
+                                                            size={12}
+                                                            className={
+                                                                isLoadingMods ? 'animate-spin' : undefined
+                                                            }
+                                                        />
+                                                    </button>
+                                                )}
                                             </div>
-                                        )}
-
-                                        {/* Model field */}
-                                        <div className="sk-field">
-                                            <input
-                                                list={`ap-models-${p.id}`}
-                                                value={modelDraft}
-                                                onChange={(e) =>
-                                                    setDraftModels((prev) => ({
-                                                        ...prev,
-                                                        [p.id]: e.target.value,
-                                                    }))
-                                                }
-                                                placeholder={
-                                                    p.id === 'gemini'
-                                                        ? tr("gemini-4-hydrogen (Auto)")
-                                                        : p.id === 'colibri'
-                                                        ? tr("auto (MoE Routing)")
-                                                        : tr("Model ID")
-                                                }
-                                                aria-label={tr("Model ID")}
-                                            />
-                                            <datalist id={`ap-models-${p.id}`}>
-                                                {models.map((mItem) => (
-                                                    <option
-                                                        key={mItem}
-                                                        value={mItem}
-                                                        label={
-                                                            mItem === 'auto' && p.id === 'colibri'
-                                                                ? tr("auto (MoE Routing)")
-                                                                : mItem
-                                                        }
-                                                    />
-                                                ))}
-                                            </datalist>
-                                            {getProvider(p.id)?.listModels && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleLoadModels(p.id)}
-                                                    disabled={isLoadingMods}
-                                                    title={tr("Fetch models")}
-                                                    aria-label={tr("Fetch models")}
-                                                    className="sk-btn"
-                                                    data-variant="plain"
-                                                    data-icon-only
-                                                    style={{ width: 22, height: 22 }}
-                                                >
-                                                    <RefreshCw
-                                                        size={12}
-                                                        className={
-                                                            isLoadingMods ? 'animate-spin' : undefined
-                                                        }
-                                                    />
-                                                </button>
-                                            )}
                                         </div>
 
-                                        {/* Action buttons */}
-                                        <button
-                                            type="button"
-                                            onClick={() => handleSave(p.id)}
-                                            className="sk-btn"
-                                            data-variant="primary"
+                                        {/* Bottom action bar */}
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'space-between',
+                                                flexWrap: 'wrap',
+                                                gap: 8,
+                                                paddingTop: 2,
+                                            }}
                                         >
-                                            {tr("Save")}
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => handleTest(p.id)}
-                                            disabled={isTesting}
-                                            className="sk-btn"
-                                        >
-                                            {isTesting ? '…' : tr("Test")}
-                                        </button>
-
-                                        {hasKey && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemove(p.id)}
-                                                className="sk-btn"
-                                                data-variant="danger"
-                                                data-icon-only
-                                                aria-label={tr("Delete key")}
-                                                title={tr("Delete key")}
-                                            >
-                                                <Trash2 size={13} />
-                                            </button>
-                                        )}
-
-                                        {p.docsUrl && (
-                                            <a
-                                                href={p.docsUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="sk-btn"
-                                                data-variant="plain"
-                                            >
-                                                <span>{tr("Get key")}</span>
-                                                <ExternalLink size={11} />
-                                            </a>
-                                        )}
-
-                                        {/* Colibri MoE Hint */}
-                                        {p.id === 'colibri' && (modelDraft === 'auto' || !modelDraft) && (
-                                            <div
-                                                className="sk-footnote"
-                                                style={{
-                                                    width: '100%',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: 6,
-                                                    color: 'var(--ss-fg2)',
-                                                    marginTop: 2,
-                                                }}
-                                            >
-                                                <Sparkles
-                                                    size={12}
-                                                    style={{ color: 'var(--ss-accent)', flex: 'none' }}
-                                                />
-                                                <span className="sk-truncate">
-                                                    <strong style={{ color: 'var(--ss-fg)' }}>
-                                                        {tr("Auto MoE")}:
-                                                    </strong>{' '}
-                                                    {tr("Chat -> GLM-5.2 · Translate -> Qwen-2.5 · Content/JSON -> Kimi-K3")}
-                                                </span>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSave(p.id)}
+                                                    className="sk-btn"
+                                                    data-variant="primary"
+                                                >
+                                                    {tr("Save")}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleTest(p.id)}
+                                                    disabled={isTesting}
+                                                    className="sk-btn"
+                                                >
+                                                    {isTesting ? '…' : tr("Test")}
+                                                </button>
                                             </div>
-                                        )}
+
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                {p.docsUrl && (
+                                                    <a
+                                                        href={p.docsUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="sk-btn"
+                                                        data-variant="plain"
+                                                    >
+                                                        <span>{tr("Get key")}</span>
+                                                        <ExternalLink size={11} />
+                                                    </a>
+                                                )}
+                                                {hasKey && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemove(p.id)}
+                                                        className="sk-btn"
+                                                        data-variant="danger"
+                                                        data-icon-only
+                                                        aria-label={tr("Delete key")}
+                                                        title={tr("Delete key")}
+                                                    >
+                                                        <Trash2 size={13} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
 
                                         {/* Test Status Feedback */}
                                         {testResult && (
                                             <div
                                                 className="sk-footnote"
+                                                role="status"
                                                 style={{
-                                                    width: '100%',
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     gap: 6,
+                                                    padding: 0,
                                                     color: testResult.ok
                                                         ? 'var(--ss-ok)'
                                                         : 'var(--ss-warn)',
-                                                    marginTop: 2,
                                                 }}
                                             >
                                                 {testResult.ok ? (
-                                                    <Check size={12} />
+                                                    <Check size={12} style={{ flex: 'none' }} />
                                                 ) : (
-                                                    <AlertCircle size={12} />
+                                                    <AlertCircle size={12} style={{ flex: 'none' }} />
                                                 )}
                                                 <span className="sk-truncate">
                                                     {testResult.message}

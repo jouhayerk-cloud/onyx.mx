@@ -4454,4 +4454,16 @@ export const esCatalog: Record<string, string> = {
   'description': 'descripción',
   'colours': 'colores',
   'colour band': 'banda de colores',
+  // Settings redesign (4-pane shell + AI/MCP labels)
+  'AI & Models': 'IA y Modelos',
+  'MCP & Siri': 'MCP y Siri',
+  'Task routing': 'Enrutamiento de tareas',
+  'Endpoints & jobs': 'Endpoints y trabajos',
+  'Cloud Vision (L4)': 'Cloud Vision (L4)',
+  'Logs': 'Registros',
+  'Accent color': 'Color de acento',
+  'Changelog & System Logs': 'Cambios y registros del sistema',
+  'Settings category': 'Categoría de ajustes',
+  'Border': 'Borde',
+  'Setup prompt': 'Instrucciones de configuración',
 };

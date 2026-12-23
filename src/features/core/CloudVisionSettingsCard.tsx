@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAtomValue } from 'jotai';
-import { Cloud, Play, RefreshCw, RotateCcw } from 'lucide-react';
+import { ChevronRight, Cloud, Play, RefreshCw, RotateCcw } from 'lucide-react';
 import { userAtom } from '../../lib/atoms';
 import { tr } from '../../lib/i18n';
 import {
@@ -139,42 +139,45 @@ export const CloudVisionSettingsCard: React.FC = () => {
     const ioDot = !iopaintStatus ? (iopaintUrl ? 'error' : 'warn') : 'ok';
     const batchDot = !batchUrl ? 'warn' : batchStatus?.ok ? 'ok' : 'error';
 
+    const endpointRowStyle: React.CSSProperties = {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+    };
+
+    const endpointLabelStyle: React.CSSProperties = {
+        flex: '0 0 116px',
+        fontSize: 12,
+        fontWeight: 500,
+        color: 'var(--ss-fg2)',
+    };
+
     return (
-        <div className="sk-section" style={{ marginTop: 10 }}>
+        <section className="sk-section">
             <div className="sk-section-head">
-                <span className="sk-eyebrow">{tr('Cloud Run Vision (L4)')}</span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                        type="button"
-                        onClick={handleResetDefaults}
-                        disabled={checking}
-                        className="sk-btn"
-                        title={tr('Reset defaults')}
-                    >
-                        <RotateCcw size={12} />
-                        <span>{tr('Reset')}</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => void refreshAll(true)}
-                        disabled={checking}
-                        className="sk-btn"
-                        aria-label={tr('Ping cloud services')}
-                    >
-                        <RefreshCw size={12} className={checking ? 'animate-spin' : ''} />
-                        <span>{tr('Ping')}</span>
-                    </button>
-                </div>
+                <span className="sk-eyebrow">{tr('Cloud Vision (L4)')}</span>
+                <button
+                    type="button"
+                    onClick={() => void refreshAll(true)}
+                    disabled={checking}
+                    className="sk-btn"
+                    aria-label={tr('Ping cloud services')}
+                >
+                    <RefreshCw size={12} className={checking ? 'animate-spin' : ''} />
+                    <span>{tr('Ping')}</span>
+                </button>
             </div>
 
             <div className="sk-group">
-                <div className="sk-row">
+                {/* 1. Routing segmented control */}
+                <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 6 }}>
                     <div className="sk-row-label">
                         <span className="sk-row-title">{tr('Routing')}</span>
                         <span className="sk-row-sub">{tr('Preferred order for segmentation & cleanup')}</span>
                     </div>
                     <div className="sk-row-value">
-                        <div className="sk-seg" role="radiogroup" aria-label={tr('Cloud routing')}>
+                        <div className="sk-seg sk-seg-keep" role="radiogroup" aria-label={tr('Cloud routing')}>
                             {ROUTING_OPTIONS.map((opt) => (
                                 <button
                                     key={opt.id}
@@ -191,11 +194,15 @@ export const CloudVisionSettingsCard: React.FC = () => {
                     </div>
                 </div>
 
+                {/* 2. Compact health rows */}
                 <div className="sk-row">
                     <span className="sk-dot" data-state={segDot} />
                     <div className="sk-row-label">
                         <span className="sk-row-title">{tr('Cloud Seg L4')}</span>
-                        <span className="sk-row-sub">
+                        <span
+                            className="sk-row-sub"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                        >
                             {segStatus
                                 ? `${segStatus.samBackend || (segStatus.isCloud ? 'sam3' : 'sam2')}${segStatus.gpuName ? ` · ${segStatus.gpuName}` : ''}${segStatus.latencyMs !== undefined ? ` · ${segStatus.latencyMs} ms` : ''}`
                                 : tr('Offline / fallback active')}
@@ -205,25 +212,15 @@ export const CloudVisionSettingsCard: React.FC = () => {
                         {segStatus?.isCloud ? 'L4' : segStatus ? 'LOCAL' : 'OFF'}
                     </span>
                 </div>
-                <div className="sk-row-editor">
-                    <div className="sk-field">
-                        <Cloud size={12} />
-                        <input
-                            type="url"
-                            value={segUrl}
-                            onChange={(e) => setSegUrl(e.target.value)}
-                            onBlur={saveUrls}
-                            placeholder="https://onyx-seg-gpu-....a.run.app"
-                            aria-label={tr('Cloud Seg L4 URL')}
-                        />
-                    </div>
-                </div>
 
                 <div className="sk-row">
                     <span className="sk-dot" data-state={ioDot} />
                     <div className="sk-row-label">
                         <span className="sk-row-title">{tr('Cloud IOPaint L4')}</span>
-                        <span className="sk-row-sub">
+                        <span
+                            className="sk-row-sub"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                        >
                             {iopaintStatus
                                 ? `LaMa (${iopaintStatus.model})${iopaintStatus.latencyMs !== undefined ? ` · ${iopaintStatus.latencyMs} ms` : ''}`
                                 : tr('Offline')}
@@ -233,25 +230,15 @@ export const CloudVisionSettingsCard: React.FC = () => {
                         {iopaintStatus?.isCloud ? 'L4' : iopaintStatus ? 'LOCAL' : 'OFF'}
                     </span>
                 </div>
-                <div className="sk-row-editor">
-                    <div className="sk-field">
-                        <Cloud size={12} />
-                        <input
-                            type="url"
-                            value={iopaintUrl}
-                            onChange={(e) => setIopaintUrl(e.target.value)}
-                            onBlur={saveUrls}
-                            placeholder="https://onyx-iopaint-gpu-....a.run.app"
-                            aria-label={tr('Cloud IOPaint L4 URL')}
-                        />
-                    </div>
-                </div>
 
                 <div className="sk-row">
                     <span className="sk-dot" data-state={batchDot} />
                     <div className="sk-row-label">
                         <span className="sk-row-title">{tr('Cloud Batch CPU')}</span>
-                        <span className="sk-row-sub">
+                        <span
+                            className="sk-row-sub"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                        >
                             {batchStatus?.ok
                                 ? `${tr('Veins + 50% Gemini Batch + Jobs')}${batchStatus.latencyMs !== undefined ? ` · ${batchStatus.latencyMs} ms` : ''}`
                                 : tr('Offline')}
@@ -261,50 +248,131 @@ export const CloudVisionSettingsCard: React.FC = () => {
                         {batchStatus?.ok ? 'FREE' : 'OFF'}
                     </span>
                 </div>
-                <div className="sk-row-editor">
-                    <div className="sk-field">
-                        <Cloud size={12} />
-                        <input
-                            type="url"
-                            value={batchUrl}
-                            onChange={(e) => setBatchUrl(e.target.value)}
-                            onBlur={saveUrls}
-                            placeholder="https://onyx-batch-cpu-....a.run.app"
-                            aria-label={tr('Cloud Batch CPU URL')}
-                        />
-                    </div>
-                    <button type="button" onClick={saveUrls} className="sk-btn" data-variant="primary">
-                        {tr('Save')}
-                    </button>
-                </div>
 
-                <div className="sk-row">
-                    <div className="sk-row-label">
-                        <span className="sk-row-title">{tr('Batch GPU Jobs (v826 Dry Run)')}</span>
-                        {jobMessage && <span className="sk-row-sub sk-mono">{jobMessage}</span>}
-                    </div>
-                    <div className="sk-row-value">
-                        <button
-                            type="button"
-                            className="sk-btn"
-                            disabled={!batchStatus?.ok || runningJob !== null}
-                            onClick={() => void handleTriggerDryRun('onyx-resegment-job')}
+                {/* 3. Collapsed Endpoints & jobs disclosure */}
+                <details className="sk-disclosure">
+                    <summary className="sk-row">
+                        <span className="sk-row-label">
+                            <span className="sk-row-title">{tr('Endpoints & jobs')}</span>
+                        </span>
+                        <ChevronRight size={14} className="sk-chevron" />
+                    </summary>
+
+                    <div
+                        className="sk-row-editor"
+                        style={{
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            gap: 10,
+                            borderBottom: '1px solid var(--ss-sep)',
+                        }}
+                    >
+                        <div style={endpointRowStyle}>
+                            <span style={endpointLabelStyle}>{tr('Cloud Seg L4 URL')}</span>
+                            <div className="sk-field" style={{ flex: '1 1 200px' }}>
+                                <Cloud size={12} style={{ flex: 'none', color: 'var(--ss-fg3)' }} />
+                                <input
+                                    type="url"
+                                    value={segUrl}
+                                    onChange={(e) => setSegUrl(e.target.value)}
+                                    onBlur={saveUrls}
+                                    placeholder="https://onyx-seg-gpu-....a.run.app"
+                                    aria-label={tr('Cloud Seg L4 URL')}
+                                    className="sk-mono"
+                                />
+                            </div>
+                        </div>
+
+                        <div style={endpointRowStyle}>
+                            <span style={endpointLabelStyle}>{tr('Cloud IOPaint L4 URL')}</span>
+                            <div className="sk-field" style={{ flex: '1 1 200px' }}>
+                                <Cloud size={12} style={{ flex: 'none', color: 'var(--ss-fg3)' }} />
+                                <input
+                                    type="url"
+                                    value={iopaintUrl}
+                                    onChange={(e) => setIopaintUrl(e.target.value)}
+                                    onBlur={saveUrls}
+                                    placeholder="https://onyx-iopaint-gpu-....a.run.app"
+                                    aria-label={tr('Cloud IOPaint L4 URL')}
+                                    className="sk-mono"
+                                />
+                            </div>
+                        </div>
+
+                        <div style={endpointRowStyle}>
+                            <span style={endpointLabelStyle}>{tr('Cloud Batch CPU URL')}</span>
+                            <div className="sk-field" style={{ flex: '1 1 200px' }}>
+                                <Cloud size={12} style={{ flex: 'none', color: 'var(--ss-fg3)' }} />
+                                <input
+                                    type="url"
+                                    value={batchUrl}
+                                    onChange={(e) => setBatchUrl(e.target.value)}
+                                    onBlur={saveUrls}
+                                    placeholder="https://onyx-batch-cpu-....a.run.app"
+                                    aria-label={tr('Cloud Batch CPU URL')}
+                                    className="sk-mono"
+                                />
+                            </div>
+                        </div>
+
+                        <div
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'flex-end',
+                                gap: 6,
+                                paddingTop: 2,
+                            }}
                         >
-                            <Play size={11} />
-                            <span>{runningJob === 'onyx-resegment-job' ? '...' : 'SAM3'}</span>
-                        </button>
-                        <button
-                            type="button"
-                            className="sk-btn"
-                            disabled={!batchStatus?.ok || runningJob !== null}
-                            onClick={() => void handleTriggerDryRun('onyx-hunyuan3d-job')}
-                        >
-                            <Play size={11} />
-                            <span>{runningJob === 'onyx-hunyuan3d-job' ? '...' : '3D'}</span>
-                        </button>
+                            <button
+                                type="button"
+                                onClick={handleResetDefaults}
+                                disabled={checking}
+                                className="sk-btn"
+                                title={tr('Reset defaults')}
+                            >
+                                <RotateCcw size={12} />
+                                <span>{tr('Reset')}</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={saveUrls}
+                                className="sk-btn"
+                                data-variant="primary"
+                            >
+                                {tr('Save')}
+                            </button>
+                        </div>
                     </div>
-                </div>
+
+                    <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr('Batch GPU Jobs (v826 Dry Run)')}</span>
+                            {jobMessage && <span className="sk-row-sub sk-mono">{jobMessage}</span>}
+                        </div>
+                        <div className="sk-row-value">
+                            <button
+                                type="button"
+                                className="sk-btn"
+                                disabled={!batchStatus?.ok || runningJob !== null}
+                                onClick={() => void handleTriggerDryRun('onyx-resegment-job')}
+                            >
+                                <Play size={11} />
+                                <span>{runningJob === 'onyx-resegment-job' ? '…' : 'SAM3'}</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="sk-btn"
+                                disabled={!batchStatus?.ok || runningJob !== null}
+                                onClick={() => void handleTriggerDryRun('onyx-hunyuan3d-job')}
+                            >
+                                <Play size={11} />
+                                <span>{runningJob === 'onyx-hunyuan3d-job' ? '…' : '3D'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </details>
             </div>
-        </div>
+        </section>
     );
 };

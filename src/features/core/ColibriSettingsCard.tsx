@@ -219,210 +219,212 @@ export const ColibriSettingsCard: React.FC = () => {
     ];
 
     return (
-        <section className="sk-section" data-theme={theme}>
-            {/* Section head with eyebrow and Ping action */}
-            <div className="sk-section-head">
-                <span className="sk-eyebrow">{tr("Local engine")}</span>
-                <button
-                    type="button"
-                    onClick={handleTestConnection}
-                    disabled={isTesting}
-                    className="sk-btn"
-                    aria-label={tr("Ping")}
-                >
-                    <RefreshCw size={12} className={isTesting ? 'animate-spin' : ''} />
-                    <span>{tr("Ping")}</span>
-                </button>
-            </div>
-
-            <div className="sk-group">
-                {/* (a) Status row: connection dot, title, state word, Chan toggle */}
-                <div className="sk-row">
-                    <span
-                        className="sk-dot"
-                        data-state={
-                            isTesting || onlineStatus === null
-                                ? 'warn'
-                                : onlineStatus
-                                ? 'ok'
-                                : 'error'
-                        }
-                    />
-                    <div className="sk-row-label">
-                        <span className="sk-row-title">{tr("Colibri")}</span>
-                        <span className="sk-row-sub">
-                            {isTesting
-                                ? tr("Connecting")
-                                : onlineStatus === true
-                                ? telemetry || tr("Online")
-                                : onlineStatus === false
-                                ? tr("Offline")
-                                : tr("Standby")}
-                        </span>
-                    </div>
-                    <div className="sk-row-value">
-                        <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isChanActive}
-                            aria-label={tr("Use in Chan")}
-                            onClick={() => handleToggleChanChat(!isChanActive)}
-                            className="sk-switch"
-                        />
-                    </div>
+        <>
+            <section className="sk-section" data-theme={theme}>
+                {/* Section head with eyebrow and Ping action */}
+                <div className="sk-section-head">
+                    <span className="sk-eyebrow">{tr("Local engine")}</span>
+                    <button
+                        type="button"
+                        onClick={handleTestConnection}
+                        disabled={isTesting}
+                        className="sk-btn"
+                        aria-label={tr("Ping")}
+                    >
+                        <RefreshCw size={12} className={isTesting ? 'animate-spin' : ''} />
+                        <span>{tr("Ping")}</span>
+                    </button>
                 </div>
 
-                {/* Ping connection result row (if tested) */}
-                {testResult && (
+                <div className="sk-group">
+                    {/* Row 1: Colibrì status dot + telemetry subtitle + Use in Chan switch */}
                     <div className="sk-row">
                         <span
                             className="sk-dot"
-                            data-state={testResult.ok ? 'ok' : 'error'}
+                            data-state={
+                                isTesting || onlineStatus === null
+                                    ? 'warn'
+                                    : onlineStatus
+                                    ? 'ok'
+                                    : 'error'
+                            }
                         />
                         <div className="sk-row-label">
-                            <span className="sk-row-title">
-                                {testResult.ok ? tr("Connected") : tr("Connection failed")}
-                            </span>
-                            <span className="sk-row-sub" title={testResult.message}>
-                                {testResult.message}
+                            <span className="sk-row-title">{tr("Colibri")}</span>
+                            <span
+                                className="sk-row-sub"
+                                style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                                {isTesting
+                                    ? tr("Connecting")
+                                    : onlineStatus === true
+                                    ? telemetry || tr("Online")
+                                    : onlineStatus === false
+                                    ? tr("Offline")
+                                    : tr("Standby")}
                             </span>
                         </div>
                         <div className="sk-row-value">
                             <button
                                 type="button"
-                                onClick={() => setTestResult(null)}
-                                className="sk-btn"
-                                data-icon-only=""
-                                aria-label={tr("Dismiss")}
-                            >
-                                <X size={12} />
-                            </button>
+                                role="switch"
+                                aria-checked={isChanActive}
+                                aria-label={tr("Use in Chan")}
+                                onClick={() => handleToggleChanChat(!isChanActive)}
+                                className="sk-switch"
+                            />
                         </div>
                     </div>
-                )}
 
-                {/* (b) Link row: transport mode radiogroup */}
-                <div className="sk-row">
-                    <div className="sk-row-label">
-                        <span className="sk-row-title">{tr("Link")}</span>
+                    {/* Row 2 (conditional): Ping connection result row */}
+                    {testResult && (
+                        <div className="sk-row" role="status">
+                            <span
+                                className="sk-dot"
+                                data-state={testResult.ok ? 'ok' : 'error'}
+                            />
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">
+                                    {testResult.ok ? tr("Connected") : tr("Connection failed")}
+                                </span>
+                                <span className="sk-row-sub" title={testResult.message}>
+                                    {testResult.message}
+                                </span>
+                            </div>
+                            <div className="sk-row-value">
+                                <button
+                                    type="button"
+                                    onClick={() => setTestResult(null)}
+                                    className="sk-btn"
+                                    data-icon-only=""
+                                    aria-label={tr("Dismiss")}
+                                >
+                                    <X size={12} />
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Row 3: Link transport mode radiogroup */}
+                    <div className="sk-row">
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Link")}</span>
+                        </div>
+                        <div className="sk-row-value">
+                            <div className="sk-seg" role="radiogroup" aria-label={tr("Transport mode")}>
+                                {transportModes.map((item) => {
+                                    const Icon = item.icon;
+                                    const isChecked = activeMode === item.id;
+                                    return (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={isChecked}
+                                            aria-label={item.fullName}
+                                            title={item.fullName}
+                                            onClick={() => handleSelectMode(item.id)}
+                                            className="sk-seg-btn"
+                                        >
+                                            <Icon size={13} />
+                                            <span className="sk-seg-label">{item.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
                     </div>
-                    <div className="sk-row-value">
-                        <div className="sk-seg" role="radiogroup" aria-label={tr("Transport mode")}>
-                            {transportModes.map((item) => {
-                                const Icon = item.icon;
-                                const isChecked = activeMode === item.id;
-                                const isDisabled = false;
-                                return (
+
+                    {/* Row 4: Model selector */}
+                    <div className="sk-row">
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Model")}</span>
+                        </div>
+                        <div className="sk-row-value">
+                            <div className="sk-field" style={{ flex: '0 1 220px' }}>
+                                <select
+                                    value={model}
+                                    onChange={(e) => {
+                                        const newModel = e.target.value;
+                                        setModel(newModel);
+                                        handleSave(undefined, newModel);
+                                        if (isChanActive) {
+                                            setRoute('chat', { provider: 'colibri', model: newModel });
+                                        }
+                                    }}
+                                    aria-label={tr("Model")}
+                                    className="sk-mono"
+                                >
+                                    <option value="auto">{tr("Auto (Task / MoE Routing)")}</option>
+                                    {COLIBRI_MODELS.filter((id) => id !== 'auto').map((id) => (
+                                        <option key={id} value={id}>{COLIBRI_MODEL_SPECS[id].name}</option>
+                                    ))}
+                                    {model !== 'auto' && !(COLIBRI_MODELS as readonly string[]).includes(model) && (
+                                        <option value={model}>{model}</option>
+                                    )}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Row 5: Local segmentation service (SAM 2) */}
+                    <div className="sk-row">
+                        <span className="sk-dot" data-state={segState} />
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Local segmentation (SAM 2)")}</span>
+                            <span className="sk-row-sub">
+                                {segState === 'ok' ? tr("Ready") : segState === 'warn' ? tr("Loading") : tr("Offline")}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <div className="sk-seg" role="radiogroup" aria-label={tr("Local segmentation (SAM 2)")}>
+                                {(['auto', 'off'] as const).map((v) => (
                                     <button
-                                        key={item.id}
+                                        key={v}
                                         type="button"
                                         role="radio"
-                                        aria-checked={isChecked}
-                                        aria-disabled={isDisabled ? 'true' : undefined}
-                                        disabled={isDisabled}
-                                        aria-label={item.fullName}
-                                        title={item.fullName}
-                                        onClick={() => {
-                                            if (!isDisabled) {
-                                                handleSelectMode(item.id);
-                                            }
-                                        }}
+                                        aria-checked={segSwitch === v}
+                                        onClick={() => { setSegLocal(v); setSegSwitch(v); void refreshSeg(); }}
                                         className="sk-seg-btn"
-                                        style={isDisabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
                                     >
-                                        <Icon size={13} />
-                                        <span className="sk-seg-label">{item.label}</span>
+                                        <span className="sk-seg-label">{v === 'auto' ? tr("Auto") : tr("Off")}</span>
                                     </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-                </div>
-
-                {/* (c) Model row: model selector in mono */}
-                <div className="sk-row">
-                    <div className="sk-row-label">
-                        <span className="sk-row-title">{tr("Model")}</span>
-                    </div>
-                    <div className="sk-row-value">
-                        <div className="sk-field">
-                            <select
-                                value={model}
-                                onChange={(e) => {
-                                    const newModel = e.target.value;
-                                    setModel(newModel);
-                                    handleSave(undefined, newModel);
-                                    if (isChanActive) {
-                                        setRoute('chat', { provider: 'colibri', model: newModel });
-                                    }
-                                }}
-                                aria-label={tr("Model")}
-                                className="sk-mono"
-                            >
-                                <option value="auto">{tr("Auto (Task / MoE Routing)")}</option>
-                                {COLIBRI_MODELS.filter((id) => id !== 'auto').map((id) => (
-                                    <option key={id} value={id}>{COLIBRI_MODEL_SPECS[id].name}</option>
                                 ))}
-                                {model !== 'auto' && !(COLIBRI_MODELS as readonly string[]).includes(model) && (
-                                    <option value={model}>{model}</option>
-                                )}
-                            </select>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                {/* Local segmentation service (SAM 2) */}
-                <div className="sk-row">
-                    <span className="sk-dot" data-state={segState} />
-                    <div className="sk-row-label">
-                        <span className="sk-row-title">{tr("Local segmentation (SAM 2)")}</span>
-                        <span className="sk-row-sub">
-                            {segState === 'ok' ? tr("Ready") : segState === 'warn' ? tr("Loading") : tr("Offline")}
-                        </span>
-                    </div>
-                    <div className="sk-row-value">
-                        <div className="sk-seg" role="radiogroup" aria-label={tr("Local segmentation (SAM 2)")}>
-                            {(['auto', 'off'] as const).map((v) => (
-                                <button
-                                    key={v}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={segSwitch === v}
-                                    onClick={() => { setSegLocal(v); setSegSwitch(v); void refreshSeg(); }}
-                                    className="sk-seg-btn"
-                                >
-                                    <span className="sk-seg-label">{v === 'auto' ? tr("Auto") : tr("Off")}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </div>
+                    {/* Row 6 (Dev/Admin): Collapsed Mesh nodes disclosure */}
+                    {isDevOrAdmin && (
+                        <details
+                            className="sk-disclosure"
+                            open={relayDrawerOpen}
+                            onToggle={(e) => {
+                                const isOpen = e.currentTarget.open;
+                                setRelayDrawerOpen(isOpen);
+                                if (isOpen) {
+                                    void handlePingAllNodes();
+                                }
+                            }}
+                        >
+                            <summary className="sk-row">
+                                <span className="sk-row-label">
+                                    <span className="sk-row-title">{tr("Mesh nodes")}</span>
+                                </span>
+                                <span className="sk-row-value">
+                                    <span
+                                        className="sk-badge sk-mono"
+                                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                                    >
+                                        {MESH_NODES.length}
+                                    </span>
+                                    <ChevronRight size={14} className="sk-chevron" />
+                                </span>
+                            </summary>
 
-                {/* (d) Advanced disclosure */}
-                {isDevOrAdmin && (
-                <details
-                    className="sk-disclosure"
-                    open={relayDrawerOpen}
-                    onToggle={(e) => {
-                        const isOpen = e.currentTarget.open;
-                        setRelayDrawerOpen(isOpen);
-                        if (isOpen) {
-                            void handlePingAllNodes();
-                        }
-                    }}
-                >
-                    <summary className="sk-row">
-                        <span className="sk-row-label">
-                            <span className="sk-row-title">{tr("Advanced")}</span>
-                        </span>
-                        <ChevronRight size={14} className="sk-chevron" />
-                    </summary>
-
-                    <>
-                            {/* Mesh nodes section action */}
                             <div className="sk-row">
                                 <div className="sk-row-label">
-                                    <span className="sk-row-title">{tr("Mesh nodes")}</span>
+                                    <span className="sk-row-sub">{tr("Mesh nodes")}</span>
                                 </div>
                                 <div className="sk-row-value">
                                     <button
@@ -438,7 +440,6 @@ export const ColibriSettingsCard: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Mesh nodes list */}
                             {MESH_NODES.map((node) => {
                                 const ping = nodePings[node.id];
                                 const dotState = ping === undefined ? 'warn' : ping.ok ? 'ok' : 'error';
@@ -461,11 +462,12 @@ export const ColibriSettingsCard: React.FC = () => {
                                     </div>
                                 );
                             })}
-                    </>
-                </details>
-                )}
-            </div>
+                        </details>
+                    )}
+                </div>
+            </section>
+
             <CloudVisionSettingsCard />
-        </section>
+        </>
     );
 };
