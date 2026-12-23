@@ -154,9 +154,22 @@ public struct WebContainer: UIViewRepresentable {
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView else { return }
                 self.isPageLoaded = true
+                OnyxHardwareHub.shared.markInitialPageLoaded()
                 if let route = OnyxRouter.shared.consumePendingRoute() {
                     self.evaluateRoute(route, in: webView)
                 }
+            }
+        }
+
+        public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            Task { @MainActor in
+                OnyxHardwareHub.shared.markInitialPageLoaded()
+            }
+        }
+
+        public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            Task { @MainActor in
+                OnyxHardwareHub.shared.markInitialPageLoaded()
             }
         }
 

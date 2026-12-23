@@ -56,7 +56,7 @@ if (typeof window !== 'undefined') {
                     listener.onDone({
                         text: event.text || '',
                         toolCalls: event.toolCalls || [],
-                        model: 'qwen2.5-1.5b-instruct',
+                        model: 'apple-on-device',
                     });
                 }
                 activeStreams.delete(event.streamId);
@@ -114,7 +114,7 @@ export const companionProvider: AiProviderImpl = {
         const result = await this.chat!(cfg, chatReq);
         return {
             text: result.text,
-            model: result.model || 'qwen2.5-1.5b-instruct',
+            model: result.model || 'apple-on-device',
         };
     },
 
@@ -172,7 +172,7 @@ export const companionProvider: AiProviderImpl = {
     },
 
     async listModels(_cfg: ProviderConfig): Promise<string[]> {
-        if (!isCompanionAvailable()) return ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it'];
+        if (!isCompanionAvailable()) return ['apple-on-device'];
         try {
             const res = await postToNative('models_list');
             return Array.isArray(res?.models) ? res.models : [];

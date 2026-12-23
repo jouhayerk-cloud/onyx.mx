@@ -330,7 +330,7 @@ async function callProviderText(
     }
     const cfg: ProviderConfig = {
         ...savedCfg,
-        model: model || 'qwen2.5-1.5b-instruct',
+        model: model || (providerId === 'companion' ? 'apple-on-device' : ''),
     };
     const req: AiRequest & { job?: string } = {
         prompt: opts.prompt,
@@ -381,7 +381,7 @@ async function callProviderJson<T>(
     }
     const cfg: ProviderConfig = {
         ...savedCfg,
-        model: model || 'qwen2.5-1.5b-instruct',
+        model: model || (providerId === 'companion' ? 'apple-on-device' : ''),
     };
     const req: AiRequest & { job?: string } = {
         prompt: opts.prompt,

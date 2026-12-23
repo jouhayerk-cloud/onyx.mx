@@ -23,6 +23,19 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
     /// Minimum threshold for a valid model file: 1 MB (1,000,000 bytes).
     private static let minimumModelSizeBytes: Int64 = 1_000_000
 
+    /// Maximum size for a local chat `.litertlm` model compatible with iOS free-profile mmap limits (~1.2 GB).
+    private static let maximumCompatibleChatModelBytes: Int64 = 1_200_000_000
+
+    /// Returns rounded file size in megabytes for display in status indicators.
+    public func fileSizeMB(for url: URL) -> Int? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let bytes = values.fileSize,
+              bytes > 0 else {
+            return nil
+        }
+        return max(1, Int((Double(bytes) / 1_048_576.0).rounded()))
+    }
+
     @Published public private(set) var state: State = .missing
     @Published public private(set) var chatState: State = .missing
 
@@ -143,27 +156,20 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
         return pickLargestValidModel(from: candidates)
     }
 
+    private func isCompatibleChatModel(_ url: URL) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        guard url.pathExtension.lowercased() == "litertlm",
+              !name.contains("embed"),
+              let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map({ Int64($0) }),
+              size > Self.minimumModelSizeBytes,
+              size <= Self.maximumCompatibleChatModelBytes else {
+            return false
+        }
+        return true
+    }
+
     private func findChatInDocuments() -> URL? {
-        guard let modelsDir = getModelsDirectory() else { return nil }
-        let chatSubdir = modelsDir.appendingPathComponent("chat", isDirectory: true)
-
-        var candidates: [URL] = []
-        if let urls = try? FileManager.default.contentsOfDirectory(at: chatSubdir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
-            candidates.append(contentsOf: urls.filter { $0.pathExtension.lowercased() == "litertlm" })
-        }
-
-        if let urls = try? FileManager.default.contentsOfDirectory(at: modelsDir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
-            let rootModels = urls.filter { $0.pathExtension.lowercased() == "litertlm" }
-            for u in rootModels {
-                let name = u.lastPathComponent.lowercased()
-                let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                // Match chat keywords or size threshold (>= 800 MB)
-                if name.contains("qwen") || name.contains("instruct") || name.contains("chat") || (size >= 800_000_000 && !name.contains("embed")) {
-                    candidates.append(u)
-                }
-            }
-        }
-        return pickLargestValidModel(from: candidates)
+        return pickLargestValidModel(from: findAllChatModelFiles(), maxSizeBytes: Self.maximumCompatibleChatModelBytes)
     }
 
     private func findAllChatModelFiles() -> [URL] {
@@ -172,15 +178,15 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
         let chatSubdir = modelsDir.appendingPathComponent("chat", isDirectory: true)
 
         if let urls = try? FileManager.default.contentsOfDirectory(at: chatSubdir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
-            all.append(contentsOf: urls.filter { $0.pathExtension.lowercased() == "litertlm" })
+            all.append(contentsOf: urls.filter { isCompatibleChatModel($0) })
         }
 
         if let urls = try? FileManager.default.contentsOfDirectory(at: modelsDir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
-            let rootModels = urls.filter { $0.pathExtension.lowercased() == "litertlm" }
+            let rootModels = urls.filter { isCompatibleChatModel($0) }
             for u in rootModels {
                 let name = u.lastPathComponent.lowercased()
                 let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                if name.contains("qwen") || name.contains("instruct") || name.contains("chat") || (size >= 800_000_000 && !name.contains("embed")) {
+                if name.contains("qwen") || name.contains("instruct") || name.contains("chat") || size >= 800_000_000 {
                     if !all.contains(u) { all.append(u) }
                 }
             }
@@ -202,18 +208,18 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
     private func findChatInBundle() -> URL? {
         var candidates: [URL] = []
         if let bundleURLs = Bundle.main.urls(forResourcesWithExtension: "litertlm", subdirectory: "chat") {
-            candidates.append(contentsOf: bundleURLs)
+            candidates.append(contentsOf: bundleURLs.filter { !$0.lastPathComponent.lowercased().contains("embed") })
         }
         if let bundleURLs = Bundle.main.urls(forResourcesWithExtension: "litertlm", subdirectory: nil) {
             candidates.append(contentsOf: bundleURLs.filter {
                 let n = $0.lastPathComponent.lowercased()
-                return n.contains("qwen") || n.contains("instruct") || n.contains("chat")
+                return !n.contains("embed") && (n.contains("qwen") || n.contains("instruct") || n.contains("chat"))
             })
         }
-        return pickLargestValidModel(from: candidates)
+        return pickLargestValidModel(from: candidates, maxSizeBytes: Self.maximumCompatibleChatModelBytes)
     }
 
-    private func pickLargestValidModel(from urls: [URL]) -> URL? {
+    private func pickLargestValidModel(from urls: [URL], maxSizeBytes: Int64? = nil) -> URL? {
         var largestURL: URL? = nil
         var largestSize: Int64 = -1
 
@@ -221,6 +227,9 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
                   let size = values.fileSize.map({ Int64($0) }),
                   size > Self.minimumModelSizeBytes else {
+                continue
+            }
+            if let maxSizeBytes, size > maxSizeBytes {
                 continue
             }
             if size > largestSize {

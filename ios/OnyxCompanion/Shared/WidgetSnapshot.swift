@@ -60,6 +60,7 @@ enum WidgetSnapshot {
     }
 
     static var cardsFile: URL? { folder?.appendingPathComponent("cards.json") }
+    static var indexFile: URL? { folder?.appendingPathComponent("index.txt") }
 
     static func imageFile(for id: String) -> URL? {
         // ids are row ids; keep only file-safe characters
@@ -70,5 +71,39 @@ enum WidgetSnapshot {
     static func load() -> [WidgetCard] {
         guard let url = cardsFile, let data = try? Data(contentsOf: url) else { return [] }
         return (try? JSONDecoder().decode([WidgetCard].self, from: data)) ?? []
+    }
+
+    static func loadSelectedIndex(count: Int) -> Int {
+        guard count > 0,
+              let url = indexFile,
+              let raw = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              let value = Int(raw) else {
+            return 0
+        }
+        return ((value % count) + count) % count
+    }
+
+    static func setSelectedIndex(_ index: Int) {
+        guard let folder, let url = indexFile else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? String(index).write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    @discardableResult
+    static func stepSelectedIndex(delta: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        let current = loadSelectedIndex(count: count)
+        let next = ((current + delta) % count + count) % count
+        setSelectedIndex(next)
+        return next
+    }
+
+    static func isCacheFresh(maxAge: TimeInterval) -> Bool {
+        guard let url = cardsFile,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let modified = attrs[.modificationDate] as? Date else {
+            return false
+        }
+        return Date().timeIntervalSince(modified) < maxAge
     }
 }

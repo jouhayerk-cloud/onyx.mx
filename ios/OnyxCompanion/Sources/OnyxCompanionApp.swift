@@ -48,17 +48,33 @@ struct OnyxMainView: View {
     @ObservedObject var modelStore: ModelStore
     @ObservedObject private var screenContext = OnyxScreenContext.shared
     @ObservedObject private var hardwareHub = OnyxHardwareHub.shared
+    @State private var showBootSplash = true
 
     var body: some View {
         // True edge-to-edge: the webview ignores every safe area (including the home indicator
-        // strip), and the floating dock overlays above the home indicator without reserving space.
-        ZStack(alignment: .bottomTrailing) {
+        // strip), with status indicators at bottom-left and camera/reader at bottom-right.
+        ZStack {
             WebContainer(modelStore: modelStore)
                 .ignoresSafeArea()
 
-            OnyxLiquidGlassDock(modelStore: modelStore, hardwareHub: hardwareHub)
-                .padding(.trailing, 8)
-                .padding(.bottom, 18)
+            if !showBootSplash {
+                OnyxStatusIndicatorDock(modelStore: modelStore, hardwareHub: hardwareHub)
+                    .padding(.leading, 8)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+
+                OnyxCameraDock(hardwareHub: hardwareHub)
+                    .padding(.trailing, 8)
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+
+            if showBootSplash {
+                OnyxBootSplashView(isPageLoaded: hardwareHub.isInitialPageLoaded) {
+                    showBootSplash = false
+                }
+                .zIndex(10)
+            }
         }
         .fullScreenCover(item: $hardwareHub.activeSheet) { sheet in
             switch sheet {

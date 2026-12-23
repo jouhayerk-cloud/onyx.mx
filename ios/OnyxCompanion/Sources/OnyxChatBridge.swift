@@ -166,11 +166,12 @@ actor ChatWorker {
     }
 
     func listModels() async -> [String] {
-        let urls = await modelStore.availableChatModels()
-        var models = urls.map { $0.lastPathComponent }
+        var models: [String] = []
         if OnyxAppleModel.isAvailable {
             models.append(OnyxAppleModel.modelId)
         }
+        let urls = await modelStore.availableChatModels()
+        models.append(contentsOf: urls.map { $0.lastPathComponent })
         return models
     }
 

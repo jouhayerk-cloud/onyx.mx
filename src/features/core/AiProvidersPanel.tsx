@@ -116,7 +116,7 @@ export const AiProvidersPanel: React.FC = () => {
         anthropic: ['claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
         openai: ['gpt-4o', 'gpt-4o-mini', 'o3-mini'],
         compat: [],
-        companion: isCompanionAvailable() ? [] : ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it', 'apple-on-device'],
+        companion: isCompanionAvailable() ? [] : ['apple-on-device'],
         colibri: [...COLIBRI_MODELS],
     }));
 
@@ -217,10 +217,22 @@ export const AiProvidersPanel: React.FC = () => {
         setLoadingModels((prev) => ({ ...prev, companion: true }));
         const impl = getProvider('companion');
         const cfg = getProviderConfig('companion');
+        const isIncompatibleCompanionModel = (id: string) => /qwen2\.5-1\.5b|gemma-2-2b/i.test(id);
         impl?.listModels?.(cfg)
             .then((list) => {
                 if (!alive || !Array.isArray(list)) return;
-                setAvailableModels((prev) => ({ ...prev, companion: list }));
+                const compatible = list.filter((m) => m && !isIncompatibleCompanionModel(m));
+                setAvailableModels((prev) => ({ ...prev, companion: compatible }));
+                const saved = getProviderConfig('companion').model?.trim() || '';
+                if (
+                    saved &&
+                    saved !== 'auto' &&
+                    (isIncompatibleCompanionModel(saved) || (compatible.length > 0 && !compatible.includes(saved)))
+                ) {
+                    setProviderConfig('companion', { model: '' });
+                    setDraftModels((prev) => ({ ...prev, companion: 'auto' }));
+                    setSavedModels((prev) => ({ ...prev, companion: 'auto' }));
+                }
             })
             .catch(() => {
                 /* ignore */
@@ -512,13 +524,8 @@ export const AiProvidersPanel: React.FC = () => {
                                         className="sk-mono"
                                     >
                                         <option value="auto">{tr("Auto (best on-device)")}</option>
-                                        {activeSavedModel &&
-                                            activeSavedModel !== 'auto' &&
-                                            !(availableModels.companion || []).includes(activeSavedModel) && (
-                                                <option value={activeSavedModel}>{activeSavedModel}</option>
-                                            )}
                                         {(availableModels.companion || [])
-                                            .filter((mItem) => mItem !== 'auto')
+                                            .filter((mItem) => mItem !== 'auto' && !/qwen2\.5-1\.5b|gemma-2-2b/i.test(mItem))
                                             .map((mItem) => (
                                                 <option key={mItem} value={mItem}>
                                                     {mItem}
