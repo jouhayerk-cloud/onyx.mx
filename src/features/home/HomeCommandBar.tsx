@@ -213,7 +213,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
         setActiveProvider(next);
         if (next === 'gemini') setRoute('chat', { provider: 'gemini', model: 'gemini-4-hydrogen' });
         else if (next === 'colibri') setRoute('chat', { provider: 'colibri', model: 'auto' });
-        else setRoute('chat', { provider: 'companion', model: 'qwen2.5-1.5b-instruct' });
+        else setRoute('chat', { provider: 'companion' });
     };
 
     const handleSend = () => {

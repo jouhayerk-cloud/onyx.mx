@@ -12,7 +12,7 @@ import {
     X,
 } from 'lucide-react';
 import { geminiKeyStatus } from '../../lib/ai/keyPrompt';
-import { PROVIDER_INFOS, getProvider } from '../../lib/ai/providers';
+import { PROVIDER_INFOS, getProvider, isCompanionAvailable } from '../../lib/ai/providers';
 import { COLIBRI_DEFAULT_BASE_URL } from '../../lib/ai/providers/colibri';
 import { COLIBRI_MODELS, GEMINI_4_HYDROGEN, GEMINI_SELECTABLE_MODELS } from '../../lib/ai/models';
 import type { ProviderConfig, ProviderId } from '../../lib/ai/providers/types';
@@ -91,7 +91,7 @@ export const AiProvidersPanel: React.FC = () => {
         anthropic: getProviderConfig('anthropic').model || '',
         openai: getProviderConfig('openai').model || '',
         compat: getProviderConfig('compat').model || '',
-        companion: getProviderConfig('companion').model || 'qwen2.5-1.5b-instruct',
+        companion: getProviderConfig('companion').model || 'auto',
         colibri: getProviderConfig('colibri').model || 'auto',
     }));
 
@@ -100,7 +100,7 @@ export const AiProvidersPanel: React.FC = () => {
         anthropic: getProviderConfig('anthropic').model || '',
         openai: getProviderConfig('openai').model || '',
         compat: getProviderConfig('compat').model || '',
-        companion: getProviderConfig('companion').model || 'qwen2.5-1.5b-instruct',
+        companion: getProviderConfig('companion').model || 'auto',
         colibri: getProviderConfig('colibri').model || 'auto',
     }));
 
@@ -113,14 +113,14 @@ export const AiProvidersPanel: React.FC = () => {
         colibri: false,
     });
 
-    const [availableModels, setAvailableModels] = useState<Record<ProviderId, string[]>>({
+    const [availableModels, setAvailableModels] = useState<Record<ProviderId, string[]>>(() => ({
         gemini: [...GEMINI_SELECTABLE_MODELS],
         anthropic: ['claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
         openai: ['gpt-4o', 'gpt-4o-mini', 'o3-mini'],
         compat: [],
-        companion: ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it', 'apple-on-device'],
+        companion: isCompanionAvailable() ? [] : ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it', 'apple-on-device'],
         colibri: [...COLIBRI_MODELS],
-    });
+    }));
 
     const [loadingModels, setLoadingModels] = useState<Record<ProviderId, boolean>>({
         gemini: false,
@@ -193,7 +193,7 @@ export const AiProvidersPanel: React.FC = () => {
             anthropic: prev.anthropic || anthropicCfg.model || '',
             openai: prev.openai || openaiCfg.model || '',
             compat: prev.compat || compatCfg.model || '',
-            companion: prev.companion || companionCfg.model || 'qwen2.5-1.5b-instruct',
+            companion: prev.companion || companionCfg.model || 'auto',
             colibri: prev.colibri || colibriCfg.model || 'auto',
         }));
 
@@ -202,7 +202,7 @@ export const AiProvidersPanel: React.FC = () => {
             anthropic: getProviderConfig('anthropic').model || '',
             openai: getProviderConfig('openai').model || '',
             compat: getProviderConfig('compat').model || '',
-            companion: getProviderConfig('companion').model || 'qwen2.5-1.5b-instruct',
+            companion: getProviderConfig('companion').model || 'auto',
             colibri: getProviderConfig('colibri').model || 'auto',
         });
     }, []);
@@ -212,6 +212,28 @@ export const AiProvidersPanel: React.FC = () => {
         window.addEventListener(AI_CONFIG_EVENT, refreshState);
         return () => window.removeEventListener(AI_CONFIG_EVENT, refreshState);
     }, [refreshState]);
+
+    useEffect(() => {
+        if (!isCompanionAvailable()) return;
+        let alive = true;
+        setLoadingModels((prev) => ({ ...prev, companion: true }));
+        const impl = getProvider('companion');
+        const cfg = getProviderConfig('companion');
+        impl?.listModels?.(cfg)
+            .then((list) => {
+                if (!alive || !Array.isArray(list)) return;
+                setAvailableModels((prev) => ({ ...prev, companion: list }));
+            })
+            .catch(() => {
+                /* ignore */
+            })
+            .finally(() => {
+                if (alive) setLoadingModels((prev) => ({ ...prev, companion: false }));
+            });
+        return () => {
+            alive = false;
+        };
+    }, []);
 
     const handleSave = (id: ProviderId) => {
         const info = PROVIDER_INFOS.find((p) => p.id === id);
@@ -226,11 +248,16 @@ export const AiProvidersPanel: React.FC = () => {
         }
         if (id === 'colibri') {
             patch.model = modelVal || 'auto';
+        } else if (id === 'companion') {
+            patch.model = modelVal === 'auto' ? '' : modelVal;
         } else {
             patch.model = modelVal;
         }
 
         setProviderConfig(id, patch);
+        if (routes.chat?.provider === id && routes.chat?.model) {
+            setRoute('chat', { provider: id });
+        }
         setDraftKeys((prev) => ({ ...prev, [id]: '' }));
         setReplacingKey((prev) => ({ ...prev, [id]: false }));
         setTestStatus((prev) => ({ ...prev, [id]: { ok: true, message: tr("Saved") } }));
@@ -241,7 +268,7 @@ export const AiProvidersPanel: React.FC = () => {
                 : id === 'colibri'
                 ? (modelVal || 'auto')
                 : id === 'companion'
-                ? (modelVal || 'qwen2.5-1.5b-instruct')
+                ? (modelVal || 'auto')
                 : modelVal;
         setSavedModels((prev) => ({ ...prev, [id]: savedModelVal }));
     };
@@ -315,9 +342,15 @@ export const AiProvidersPanel: React.FC = () => {
                 model: (draftModels[id] ?? '').trim() || currentCfg.model,
             };
             const list = await impl.listModels(cfg);
-            if (Array.isArray(list) && list.length > 0) {
-                setAvailableModels((prev) => ({ ...prev, [id]: list }));
-                setTestStatus((prev) => ({ ...prev, [id]: { ok: true, message: `${list.length} models` } }));
+            if (Array.isArray(list)) {
+                if (list.length > 0 || id === 'companion') {
+                    setAvailableModels((prev) => ({ ...prev, [id]: list }));
+                }
+                if (list.length > 0) {
+                    setTestStatus((prev) => ({ ...prev, [id]: { ok: true, message: `${list.length} models` } }));
+                } else if (id === 'companion') {
+                    setTestStatus((prev) => ({ ...prev, [id]: { ok: false, message: tr("No on-device models found") } }));
+                }
             }
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : tr("Load error");
@@ -341,7 +374,7 @@ export const AiProvidersPanel: React.FC = () => {
                 : id === 'colibri'
                 ? 'auto'
                 : id === 'companion'
-                ? 'qwen2.5-1.5b-instruct'
+                ? 'auto'
                 : '',
         }));
     };
@@ -409,7 +442,9 @@ export const AiProvidersPanel: React.FC = () => {
                                                 {providerAllowedForJob('colibri', job) && (
                                                     <option value="colibri">Colibrì MoE</option>
                                                 )}
-                                                <option value="companion">iOS A17</option>
+                                                {providerAllowedForJob('companion', job) && (
+                                                    <option value="companion">iOS A17</option>
+                                                )}
                                                 {otherConfigured
                                                     .filter((p) => p !== 'colibri' && p !== 'companion')
                                                     .map((pId) => (
@@ -625,32 +660,75 @@ export const AiProvidersPanel: React.FC = () => {
                                         <div style={fieldRowStyle}>
                                             <span style={fieldLabelStyle}>{tr("Model")}</span>
                                             <div className="sk-field" style={{ flex: '1 1 180px' }}>
-                                                <input
-                                                    list={`ap-models-${p.id}`}
-                                                    value={modelDraft}
-                                                    onChange={(e) =>
-                                                        setDraftModels((prev) => ({
-                                                            ...prev,
-                                                            [p.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    placeholder={
-                                                        p.id === 'gemini'
-                                                            ? tr("gemini-4-hydrogen (Auto)")
-                                                            : tr("Model ID")
-                                                    }
-                                                    aria-label={tr("Model ID")}
-                                                    className="sk-mono"
-                                                />
-                                                <datalist id={`ap-models-${p.id}`}>
-                                                    {models.map((mItem) => (
-                                                        <option
-                                                            key={mItem}
-                                                            value={mItem}
-                                                            label={mItem}
+                                                {p.id === 'companion' ? (
+                                                    <select
+                                                        value={modelDraft.trim() || 'auto'}
+                                                        onChange={(e) => {
+                                                            const nextVal = e.target.value;
+                                                            setDraftModels((prev) => ({
+                                                                ...prev,
+                                                                companion: nextVal,
+                                                            }));
+                                                            setProviderConfig('companion', {
+                                                                model: nextVal === 'auto' ? '' : nextVal,
+                                                            });
+                                                            setSavedModels((prev) => ({
+                                                                ...prev,
+                                                                companion: nextVal,
+                                                            }));
+                                                            if (routes.chat?.provider === 'companion') {
+                                                                setRoute('chat', { provider: 'companion' });
+                                                            }
+                                                        }}
+                                                        aria-label={tr("Model ID")}
+                                                        className="sk-mono"
+                                                    >
+                                                        <option value="auto">{tr("Auto (best on-device)")}</option>
+                                                        {modelDraft.trim() &&
+                                                            modelDraft.trim() !== 'auto' &&
+                                                            !models.includes(modelDraft.trim()) && (
+                                                                <option value={modelDraft.trim()}>
+                                                                    {modelDraft.trim()}
+                                                                </option>
+                                                            )}
+                                                        {models
+                                                            .filter((mItem) => mItem !== 'auto')
+                                                            .map((mItem) => (
+                                                                <option key={mItem} value={mItem}>
+                                                                    {mItem}
+                                                                </option>
+                                                            ))}
+                                                    </select>
+                                                ) : (
+                                                    <>
+                                                        <input
+                                                            list={`ap-models-${p.id}`}
+                                                            value={modelDraft}
+                                                            onChange={(e) =>
+                                                                setDraftModels((prev) => ({
+                                                                    ...prev,
+                                                                    [p.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            placeholder={
+                                                                p.id === 'gemini'
+                                                                    ? tr("gemini-4-hydrogen (Auto)")
+                                                                    : tr("Model ID")
+                                                            }
+                                                            aria-label={tr("Model ID")}
+                                                            className="sk-mono"
                                                         />
-                                                    ))}
-                                                </datalist>
+                                                        <datalist id={`ap-models-${p.id}`}>
+                                                            {models.map((mItem) => (
+                                                                <option
+                                                                    key={mItem}
+                                                                    value={mItem}
+                                                                    label={mItem}
+                                                                />
+                                                            ))}
+                                                        </datalist>
+                                                    </>
+                                                )}
                                                 {getProvider(p.id)?.listModels && (
                                                     <button
                                                         type="button"

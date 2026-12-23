@@ -58,6 +58,16 @@ enum OnyxAppleModel {
     }
 
     @available(iOS 26.0, *)
+    private static func isContextWindowError(_ error: Error) -> Bool {
+        if let genError = error as? LanguageModelSession.GenerationError,
+           case .exceededContextWindowSize = genError {
+            return true
+        }
+        let desc = error.localizedDescription.lowercased()
+        return desc.contains("context") || desc.contains("window") || desc.contains("token")
+    }
+
+    @available(iOS 26.0, *)
     private static func respondIOS26(system: String?, prompt: String) async throws -> String {
         if let reason = unavailableReasonIOS26() {
             throw BridgeError.modelMissing("Apple on-device model unavailable: \(reason)")
@@ -68,8 +78,22 @@ enum OnyxAppleModel {
         } else {
             session = LanguageModelSession()
         }
-        let response = try await session.respond(to: prompt)
-        return response.content
+        do {
+            let response = try await session.respond(to: prompt)
+            return response.content
+        } catch {
+            guard isContextWindowError(error) else {
+                throw error
+            }
+            let baseSystem = (system?.isEmpty == false)
+                ? system!
+                : "You are Onyx Intelligence, a concise warehouse assistant."
+            let minimalSystem = String(baseSystem.prefix(350))
+            let trimmedPrompt = prompt.count > 1200 ? String(prompt.suffix(1200)) : prompt
+            let retrySession = LanguageModelSession(instructions: minimalSystem)
+            let retryResponse = try await retrySession.respond(to: trimmedPrompt)
+            return retryResponse.content
+        }
     }
 #endif
 }

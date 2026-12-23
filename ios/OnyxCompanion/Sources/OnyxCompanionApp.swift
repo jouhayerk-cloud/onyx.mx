@@ -48,13 +48,13 @@ struct OnyxMainView: View {
     var body: some View {
         // True edge-to-edge: the webview ignores every safe area (including the home indicator
         // strip), and the floating dock overlays above the home indicator without reserving space.
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .bottomTrailing) {
             WebContainer(modelStore: modelStore)
                 .ignoresSafeArea()
 
             OnyxLiquidGlassDock(modelStore: modelStore, hardwareHub: hardwareHub)
-                .padding(.bottom, 12)
-                .padding(.horizontal, 12)
+                .padding(.trailing, 8)
+                .padding(.bottom, 18)
         }
         .fullScreenCover(item: $hardwareHub.activeSheet) { sheet in
             switch sheet {

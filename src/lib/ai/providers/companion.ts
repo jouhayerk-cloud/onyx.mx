@@ -140,7 +140,15 @@ export const companionProvider: AiProviderImpl = {
         }
         try {
             const info = await postToNative('info');
-            const modelName = info?.model || 'Qwen 2.5 1.5B';
+            if (!info?.ready && !info?.appleOnDeviceAvailable) {
+                return {
+                    ok: false,
+                    message:
+                        info?.appleOnDeviceReason ||
+                        tr('No on-device model ready (copy a .litertlm file or enable Apple Intelligence)'),
+                };
+            }
+            const modelName = info?.model || 'apple-on-device';
             return {
                 ok: true,
                 message: `On-device SLM active (${modelName})`,
@@ -157,13 +165,10 @@ export const companionProvider: AiProviderImpl = {
         if (!isCompanionAvailable()) return ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it'];
         try {
             const res = await postToNative('models_list');
-            if (Array.isArray(res?.models) && res.models.length > 0) {
-                return res.models;
-            }
+            return Array.isArray(res?.models) ? res.models : [];
         } catch {
-            /* ignore */
+            return [];
         }
-        return ['qwen2.5-1.5b-instruct', 'gemma-2-2b-it'];
     },
 
     async chat(cfg: ProviderConfig, req: ChatRequest): Promise<ChatResult> {
@@ -213,21 +218,40 @@ export const companionProvider: AiProviderImpl = {
                 },
             });
 
+            const modelToSend = cfg.model?.trim() || undefined;
+
             // Start streaming from native LiteRT-LM
             postToNative('chat_stream', {
                 streamId,
-                model: cfg.model,
+                model: modelToSend,
                 system: req.system,
                 turns: req.turns,
                 tools: req.tools,
                 temperature: req.temperature,
                 maxTokens: req.maxTokens,
-            }).catch((err) => {
-                activeStreams.delete(streamId);
-                if (timer) clearTimeout(timer);
-                req.signal?.removeEventListener('abort', onAbort);
-                reject(new AiProviderError(err?.message || tr('Failed to dispatch chat_stream'), undefined, 'server'));
-            });
+            })
+                .then((res) => {
+                    if (res?.error || res?.started === false) {
+                        activeStreams.delete(streamId);
+                        if (timer) clearTimeout(timer);
+                        req.signal?.removeEventListener('abort', onAbort);
+                        reject(
+                            new AiProviderError(
+                                typeof res?.error === 'string' && res.error
+                                    ? res.error
+                                    : tr('On-device model failed to start stream'),
+                                undefined,
+                                'server'
+                            )
+                        );
+                    }
+                })
+                .catch((err) => {
+                    activeStreams.delete(streamId);
+                    if (timer) clearTimeout(timer);
+                    req.signal?.removeEventListener('abort', onAbort);
+                    reject(new AiProviderError(err?.message || tr('Failed to dispatch chat_stream'), undefined, 'server'));
+                });
         });
     },
 };

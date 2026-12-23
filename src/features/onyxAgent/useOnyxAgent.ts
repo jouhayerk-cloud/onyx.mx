@@ -168,7 +168,9 @@ function resolveChatRoute(route: Route): ChatRouteSetup {
         return { ok: false, message: tr('Set up the agent chat provider in Settings') };
     }
     const saved = getProviderConfig(route.provider);
-    const model = route.model || saved.model || (route.provider === 'companion' ? 'qwen2.5-1.5b-instruct' : undefined);
+    const model = route.provider === 'companion'
+        ? (saved.model?.trim() || route.model?.trim() || 'auto')
+        : (route.model || saved.model);
     if (!model) return { ok: false, message: tr('Pick a model for the agent chat in Settings') };
     return { ok: true, impl, cfg: { ...saved, model } };
 }
@@ -451,9 +453,13 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                     resp = await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal);
                 } catch (e: any) {
                     if (signal.aborted) throw e;
+                    const errMsg = aiErrorMessage(e);
+                    if (route.provider === 'companion' && !apiKey) {
+                        throw e;
+                    }
                     console.warn(`[onyxAgent] ${route.provider} call failed, falling back to Gemini:`, e);
                     const providerLabel = chatSetup.impl.info?.label || route.provider;
-                    fallbackNotice = `${providerLabel} ${tr('is offline or unreachable. Falling back to Gemini for this turn.')}`;
+                    fallbackNotice = `${providerLabel}: ${errMsg}. ${tr('Falling back to Gemini for this turn.')}`;
                     effectiveViaGemini = true;
                 }
             }
@@ -776,9 +782,13 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                             resp = await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal);
                         } catch (e: any) {
                             if (signal.aborted) throw e;
+                            const errMsg = aiErrorMessage(e);
+                            if (route.provider === 'companion' && !apiKey) {
+                                throw e;
+                            }
                             console.warn(`[onyxAgent] ${route.provider} mid-turn call failed, falling back to Gemini:`, e);
                             const providerLabel = chatSetup.impl.info?.label || route.provider;
-                            fallbackNotice = `${providerLabel} ${tr('is offline or unreachable. Falling back to Gemini for this turn.')}`;
+                            fallbackNotice = `${providerLabel}: ${errMsg}. ${tr('Falling back to Gemini for this turn.')}`;
                             effectiveViaGemini = true;
                             if (!apiKey && await requestGeminiKey()) apiKey = getGeminiKey();
                             resp = await callGeminiWithFallback(contents, usedModel || undefined);

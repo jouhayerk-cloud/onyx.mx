@@ -462,7 +462,7 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
                             title={tr('LiteRT-LM On-Device Model (iPhone 15 Pro)')}
                             onClick={() => {
                                 const current = getRoute('chat');
-                                setRoute('chat', current.provider === 'companion' ? null : { provider: 'companion', model: 'qwen2.5-1.5b-instruct' });
+                                setRoute('chat', current.provider === 'companion' ? null : { provider: 'companion' });
                             }}
                         >
                             <span className="chan-local-dot" />

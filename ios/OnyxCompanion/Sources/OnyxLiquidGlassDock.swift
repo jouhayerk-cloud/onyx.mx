@@ -20,79 +20,101 @@ final class OnyxChromeBridge: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// Floating Liquid Glass hardware & status dock overlaid at the bottom of the companion app.
+/// Floating vertical Liquid Glass hardware & status dock overlaid on the bottom-right edge.
 struct OnyxLiquidGlassDock: View {
+    private enum DockState: Equatable {
+        case hidden
+        case collapsed
+        case expanded
+    }
+
     @ObservedObject var modelStore: ModelStore
     @ObservedObject var hardwareHub: OnyxHardwareHub
-    @State private var isExpanded = false
+    @State private var dockState: DockState = .collapsed
+    @State private var idleTask: Task<Void, Never>?
     @Namespace private var glassNS
 
     var body: some View {
         if hardwareHub.isDockVisible {
             dockContainer
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+                .onAppear {
+                    scheduleAutoCollapseOrHide()
+                }
+                .onDisappear {
+                    idleTask?.cancel()
+                    idleTask = nil
+                }
+                .onChange(of: dockState) { _, _ in
+                    scheduleAutoCollapseOrHide()
+                }
+                .onChange(of: hardwareHub.activeSheet != nil) { _, _ in
+                    scheduleAutoCollapseOrHide()
+                }
         }
     }
 
     @ViewBuilder
     private var dockContainer: some View {
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 10) {
-                dockStack
+            GlassEffectContainer(spacing: 8) {
+                dockContent
             }
         } else {
-            dockStack
+            dockContent
         }
     }
 
-    private var dockStack: some View {
-        VStack(spacing: 10) {
-            if isExpanded {
-                detailPill
-                    .onyxDockPillChrome(id: "dock-detail", namespace: glassNS)
-                    .transition(.scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
-            }
+    @ViewBuilder
+    private var dockContent: some View {
+        switch dockState {
+        case .expanded:
+            expandedDock
+                .transition(.scale(scale: 0.92, anchor: .bottomTrailing).combined(with: .opacity))
+        case .collapsed:
+            collapsedPill
+                .onyxDockPillChrome(id: "dock-pill", namespace: glassNS)
+                .transition(.scale(scale: 0.92, anchor: .trailing).combined(with: .opacity))
+        case .hidden:
+            hiddenGrabber
+                .transition(.opacity)
+        }
+    }
 
-            mainPill
+    private var expandedDock: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            statusReadoutCard
+                .onyxDockCardChrome(id: "dock-detail", namespace: glassNS)
+
+            expandedVerticalPill
                 .onyxDockPillChrome(id: "dock-pill", namespace: glassNS)
         }
     }
 
-    private var detailPill: some View {
-        HStack(spacing: 10) {
+    private var statusReadoutCard: some View {
+        VStack(alignment: .leading, spacing: 5) {
             statusSegment(color: statusIndicatorColor(for: modelStore.state), text: embeddingStatusText)
-
-            Divider()
-                .frame(height: 12)
-
             statusSegment(color: statusIndicatorColor(for: modelStore.chatState), text: chatStatusText)
-
-            Divider()
-                .frame(height: 12)
+            statusSegment(color: appleAIStatusColor, text: appleAIStatusText)
 
             if hasAppGroup {
                 statusSegment(color: .green, text: "AppGroup: OK")
-            } else {
-                statusSegment(color: .red, text: "Widget: no App Group")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
     }
 
-    private var mainPill: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 6) {
+    private var expandedVerticalPill: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 5) {
                 statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
                 statusDot(color: statusIndicatorColor(for: modelStore.chatState), label: chatStatusText)
-                statusDot(
-                    color: hasAppGroup ? .green : .red,
-                    label: hasAppGroup ? "AppGroup: OK" : "Widget: no App Group"
-                )
+                statusDot(color: appleAIStatusColor, label: appleAIStatusText)
             }
 
             Divider()
-                .frame(height: 16)
+                .frame(width: 16)
 
             Button {
                 hardwareHub.openQuickScan()
@@ -117,27 +139,123 @@ struct OnyxLiquidGlassDock: View {
             .accessibilityLabel("Quick Capture Photo")
 
             Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                    isExpanded.toggle()
-                }
+                setDockState(.collapsed)
             } label: {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
+                Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 30)
+                    .frame(width: 30, height: 28)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isExpanded ? "Collapse Status" : "Expand Status")
+            .accessibilityLabel("Collapse Controls")
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 10)
+    }
+
+    private var collapsedPill: some View {
+        VStack(spacing: 7) {
+            statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
+            statusDot(color: statusIndicatorColor(for: modelStore.chatState), label: chatStatusText)
+            statusDot(color: appleAIStatusColor, label: appleAIStatusText)
+
+            Image(systemName: "chevron.left")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .contentShape(Capsule())
+        .onTapGesture {
+            setDockState(.expanded)
+        }
+        .gesture(
+            DragGesture(minimumDistance: 10)
+                .onEnded { value in
+                    if value.translation.width < -10 {
+                        setDockState(.expanded)
+                    }
+                }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Expand Onyx Companion Controls")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var hiddenGrabber: some View {
+        ZStack(alignment: .trailing) {
+            Color.clear
+                .frame(width: 28, height: 54)
+
+            Capsule()
+                .fill(aggregateStatusColor.opacity(0.55))
+                .frame(width: 5, height: 40)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 5)
+                .onyxDockPillChrome(id: "dock-pill", namespace: glassNS)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            setDockState(.expanded)
+        }
+        .gesture(
+            DragGesture(minimumDistance: 10)
+                .onEnded { value in
+                    if value.translation.width < -10 {
+                        setDockState(.expanded)
+                    }
+                }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Show Onyx Companion Controls")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    @MainActor
+    private func setDockState(_ newState: DockState) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            dockState = newState
+        }
+    }
+
+    @MainActor
+    private func scheduleAutoCollapseOrHide() {
+        idleTask?.cancel()
+        idleTask = nil
+
+        guard hardwareHub.activeSheet == nil else {
+            return
+        }
+
+        let nextState: DockState
+        switch dockState {
+        case .expanded:
+            nextState = .collapsed
+        case .collapsed:
+            nextState = .hidden
+        case .hidden:
+            return
+        }
+
+        idleTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, hardwareHub.activeSheet == nil else {
+                return
+            }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                dockState = nextState
+            }
+            if nextState == .collapsed {
+                scheduleAutoCollapseOrHide()
+            }
+        }
     }
 
     private func statusDot(color: Color, label: String) -> some View {
         Circle()
             .fill(color)
-            .frame(width: 8, height: 8)
+            .frame(width: 7, height: 7)
             .accessibilityLabel(label)
     }
 
@@ -145,7 +263,7 @@ struct OnyxLiquidGlassDock: View {
         HStack(spacing: 6) {
             Circle()
                 .fill(color)
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
 
             Text(text)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -163,6 +281,41 @@ struct OnyxLiquidGlassDock: View {
         case .missing:
             return .red
         }
+    }
+
+    private var appleAIStatusColor: Color {
+        OnyxAppleModel.isAvailable ? .green : .orange
+    }
+
+    private var appleAIStatusText: String {
+        OnyxAppleModel.isAvailable ? "Apple AI: Ready" : "Apple AI: Unavailable"
+    }
+
+    private var aggregateStatusColor: Color {
+        let embedReady = isReady(modelStore.state)
+        let chatReady = isReady(modelStore.chatState)
+        let appleReady = OnyxAppleModel.isAvailable
+
+        if case .downloading = modelStore.state {
+            return .orange
+        }
+        if case .downloading = modelStore.chatState {
+            return .orange
+        }
+        if embedReady && (chatReady || appleReady) {
+            return .green
+        }
+        if embedReady || chatReady || appleReady {
+            return .orange
+        }
+        return .red
+    }
+
+    private func isReady(_ state: ModelStore.State) -> Bool {
+        if case .ready = state {
+            return true
+        }
+        return false
     }
 
     /// The real App Group container, not WidgetSnapshot.folder (that falls back to Application Support).
@@ -207,6 +360,22 @@ private extension View {
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(
                     Capsule()
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                )
+        }
+    }
+
+    @ViewBuilder
+    func onyxDockCardChrome(id: String, namespace: Namespace.ID) -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                .glassEffectID(id, in: namespace)
+        } else {
+            self
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                 )
         }
