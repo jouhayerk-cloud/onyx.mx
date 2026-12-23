@@ -4542,4 +4542,5 @@ export const esCatalog: Record<string, string> = {
   'No answer': 'Sin respuesta',
   'Not linked to you': 'No está enlazado contigo',
   'That value is not allowed': 'Ese valor no se permite',
+  "Drag to move Chan's head": 'Arrastra para mover la cabeza de Chan',
 };

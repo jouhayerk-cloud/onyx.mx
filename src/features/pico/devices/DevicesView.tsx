@@ -1,18 +1,19 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { useAtom, useAtomValue } from 'jotai';
-import { Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, ScanBarcode, Send, SlidersHorizontal, Smile } from 'lucide-react';
+import { Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Gamepad2, ScanBarcode, Send, SlidersHorizontal, Smile } from 'lucide-react';
 import { Input, ItemTag, Key, resolveItemTag } from '../../../components/ui';
 import { inventoryAtom, storeInventoryAtom, userAtom } from '../../../lib/atoms';
 import { findItemByCode } from '../../../lib/companionHardware';
 import { vendors } from '../../../lib/consts';
 import { tr, trf } from '../../../lib/i18n';
 import { canSee } from '../../../lib/navAccess';
-import { openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendText, undoSave } from '../live/robotLink';
+import { openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendServo, sendText, undoSave } from '../live/robotLink';
 import { offerKg, pairedRead, savableKg, type Scan, type Status } from '../live/robotModel';
 import { ChanFace } from './ChanFace';
 import type { Look } from './DeviceFace';
 import { DeviceBubble, ScaleGlyph } from './DeviceBubble';
 import { DeviceSettings } from './DeviceSettings';
+import { ServoJoystick } from './ServoJoystick';
 import './devices.css';
 
 const SCAN_MS = 6000;
@@ -60,8 +61,10 @@ export const DevicesView: React.FC = () => {
 
   const [panel, setPanel] = useState<'robot' | 'stick' | null>(null);
   const [faces, setFaces] = useState(false);
+  const [joy, setJoy] = useState(false);
   const [text, setText] = useState('');
   const faceKey = useRef<HTMLButtonElement>(null);
+  const joyKey = useRef<HTMLButtonElement>(null);
   const [, tick] = useReducer((n: number) => n + 1, 0);
 
   const status: Status = !(choice ?? canSee(role, 'devices')) ? 'off' : robot.status === 'off' ? 'connecting' : robot.status;
@@ -208,12 +211,27 @@ export const DevicesView: React.FC = () => {
           )}
 
           {linked && (
-            <div className="dev-talk" onKeyDown={e => { if (e.key === 'Escape' && faces) { setFaces(false); faceKey.current?.focus(); } }}>
+            <div className="dev-talk" onKeyDown={e => {
+              if (e.key !== 'Escape') return;
+              if (joy) { setJoy(false); joyKey.current?.focus(); }
+              else if (faces) { setFaces(false); faceKey.current?.focus(); }
+            }}>
               <form className="dev-say" onSubmit={submit}>
                 <Input value={text} onChange={e => setText(e.target.value)} maxLength={120} placeholder={tr("Show on Chan's screen")} aria-label={tr("Show on Chan's screen")} />
                 <Key type="submit" iconOnly icon={<Send size={18} />} label={tr('Send')} />
-                <Key ref={faceKey} iconOnly icon={<Smile size={18} />} label={tr('Face and head')} pressed={faces} aria-expanded={faces} onClick={() => setFaces(!faces)} />
+                <Key ref={joyKey} iconOnly icon={<Gamepad2 size={18} />} label={tr('Remote control')} pressed={joy} aria-expanded={joy} onClick={() => { setJoy(!joy); if (!joy) setFaces(false); }} />
+                <Key ref={faceKey} iconOnly icon={<Smile size={18} />} label={tr('Face and head')} pressed={faces} aria-expanded={faces} onClick={() => { setFaces(!faces); if (!faces) setJoy(false); }} />
               </form>
+              {joy && (
+                <div className="dev-pop dev-joy-pop" role="group" aria-label={tr('Remote control')}>
+                  <ServoJoystick />
+                  <div className="dev-act">
+                    <Key className="dev-half" onClick={() => sendGesture('nod')}>{tr('Nod')}</Key>
+                    <Key className="dev-half" onClick={() => sendGesture('shake')}>{tr('Shake')}</Key>
+                    <Key className="dev-half" onClick={() => sendServo(0, 12, 350)}>{tr('Center')}</Key>
+                  </div>
+                </div>
+              )}
               {faces && (
                 <div className="dev-pop" role="group" aria-label={tr('Face and head')}>
                   <div className="dev-faces">

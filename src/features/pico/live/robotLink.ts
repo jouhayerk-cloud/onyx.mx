@@ -317,6 +317,14 @@ export const sendFace = (name: string): boolean => send({ type: 'face', expressi
 
 export const sendGesture = (name: string): boolean => send({ type: 'gesture', name });
 
+/** Normalized -1..1 joystick frame for Chan's head servos (pan ±45 deg, tilt 12 + y*24 deg). */
+export const sendJoystick = (x: number, y: number): boolean =>
+  send({ type: 'joystick', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
+
+/** Direct servo target (not rate-limited by the joystick gate; ideal for centering on release). */
+export const sendServo = (pan: number, tilt: number, ms = 300): boolean =>
+  send({ type: 'servo', pan, tilt, ms });
+
 export function sendText(text: string): boolean {
   const t = text.trim().slice(0, 120); // the robot takes less than 1 KB a message
   if (!t || !send({ type: 'tts', text: t })) return false;
