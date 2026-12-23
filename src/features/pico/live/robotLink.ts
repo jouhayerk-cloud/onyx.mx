@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { atom, getDefaultStore, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import { activeViewAtom, userAtom } from '../../../lib/atoms';
+import { supabase } from '../../../lib/supabase';
 import { findItemByCode } from '../../../lib/companionHardware';
 import { loadInventoryRow, updateInventoryItem } from '../../../lib/inventoryCreate';
 import { canSee } from '../../../lib/navAccess';
@@ -19,13 +20,25 @@ import { islandItemAtom, islandModeAtom, islandPaneAtom } from '../../onyxIsland
 import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, RobotState, savableKg } from './robotModel';
 import { showRobotToast } from './robotToasts';
 
-/** Robot published on the owner's tailnet by `tailscale serve` on g7 (tailnet devices only). */
-export const ONYXCHAN_TAILNET_URL = 'wss://g7.tail2a809e.ts.net:10443';
+/** Cloud relay (Cloudflare Workers + Durable Object) joined by Chan and its owner's app from any network. */
+export const ONYXCHAN_RELAY_URL = 'wss://onyxchan-relay.onyxchan-relay.workers.dev/app';
 
-/** The address to use on this page: https pages can only use the Tailscale one, http pages prefer the LAN one. */
-export function pickRobotAddress(lan: string, tailnet: string): { address: string; useTailnet: boolean } {
+/** Legacy tailnet URL migrated to ONYXCHAN_RELAY_URL when stored unchanged. */
+const LEGACY_TAILNET_URL = 'wss://g7.tail2a809e.ts.net:10443';
+
+/** True when a WebSocket URL points at the Cloudflare relay /app endpoint. */
+export function isRelayUrl(wsUrl: string): boolean {
+  try {
+    return new URL(wsUrl).pathname === '/app';
+  } catch {
+    return /\/app$/i.test(wsUrl.trim());
+  }
+}
+
+/** The address to use on this page: https pages can only use the relay one, http pages prefer the LAN one. */
+export function pickRobotAddress(lan: string, remote: string): { address: string; useTailnet: boolean } {
   const useTailnet = (typeof window !== 'undefined' && window.location.protocol === 'https:') || !lan.trim();
-  return { address: useTailnet ? tailnet : lan, useTailnet };
+  return { address: useTailnet ? remote : lan, useTailnet };
 }
 
 /** Base URLs for an address: "1.2.3.4:8080", "host:8443" or a full ws://, wss://, http:// or https:// URL. */
@@ -56,9 +69,10 @@ export const robotEnabledAtom = atomWithStorage<boolean | null>('onyxchan.live.a
 
 function savedAddress() {
   const old = localStorage.getItem('onyxchan.live.address') || '';
+  const storedRemote = localStorage.getItem('onyxchan.live.tailnet') || '';
   return {
     lan: localStorage.getItem('onyxchan.live.lan') ?? (/^(wss|https):/i.test(old) ? '' : old),
-    tailnet: localStorage.getItem('onyxchan.live.tailnet') || ONYXCHAN_TAILNET_URL,
+    tailnet: !storedRemote || storedRemote === LEGACY_TAILNET_URL ? ONYXCHAN_RELAY_URL : storedRemote,
   };
 }
 const addressValueAtom = atom(savedAddress());
@@ -80,6 +94,7 @@ let email = '';
 let failures = 0;     // attempts in a row that never opened
 let silent = 0;       // pings without any message back
 let setId = Math.floor(Math.random() * 1e6); // replies are broadcast to every client
+let openSeq = 0; // guards async relay session lookup against stale close/reopen
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let connectTimer: ReturnType<typeof setTimeout> | undefined;
 let oldTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,6 +111,7 @@ function send(payload: Record<string, unknown>): boolean {
 
 /** The only way a link ends: nothing from it may stay on screen, least of all a Save button. */
 function close() {
+  openSeq++;
   clearTimeout(retryTimer);
   clearTimeout(connectTimer);
   clearTimeout(oldTimer);
@@ -131,9 +147,10 @@ function startPing() {
   }, viewOpen ? 3000 : 25_000);
 }
 
-function open() {
+async function open() {
   clearTimeout(retryTimer);
   if (!active || ws || document.hidden) return;
+  const seq = ++openSeq;
   const saved = store.get(robotAddressAtom);
   let { address } = pickRobotAddress(saved.lan, saved.tailnet);
   // An http page can reach both addresses: take turns until one opens.
@@ -143,15 +160,27 @@ function open() {
   if (blockedByMixedContent(address)) { patch({ status: 'blocked' }); return; }
   // Background retries keep saying "offline" or "lost".
   if (!['offline', 'lost'].includes(store.get(robotAtom).status)) patch({ status: 'connecting' });
+  const relay = isRelayUrl(urls.ws);
+  let sock: WebSocket;
   try {
-    ws = new WebSocket(`${urls.ws}/ws?t=0`);
+    if (relay) {
+      const { data } = await supabase.auth.getSession();
+      if (seq !== openSeq || !active || ws || document.hidden) return;
+      const token = data.session?.access_token;
+      if (!token) { patch({ status: 'offline' }); return; }
+      sock = new WebSocket(urls.ws, ['onyx', token]);
+    } else {
+      sock = new WebSocket(`${urls.ws}/ws?t=0`);
+    }
   } catch { // a half-typed address
-    patch({ status: 'offline' });
+    if (seq === openSeq) patch({ status: 'offline' });
     return;
   }
+  if (seq !== openSeq || !active || ws || document.hidden) { sock.close(); return; }
+  ws = sock;
   let opened = false;
   connectTimer = setTimeout(() => fail(false), 6000);
-  ws.onopen = () => {
+  sock.onopen = () => {
     opened = true;
     failures = 0;
     clearTimeout(connectTimer);
@@ -161,8 +190,19 @@ function open() {
     send({ type: 'weight' }); // the current reading; later changes are pushed
     startPing();
   };
-  ws.onclose = ws.onerror = () => fail(opened);
-  ws.onmessage = ev => {
+  sock.onclose = ev => {
+    if (ev.code === 4401 && relay) {
+      close();
+      const retrySeq = openSeq;
+      void supabase.auth.refreshSession().catch(() => {}).then(() => {
+        if (active && retrySeq === openSeq) retryTimer = setTimeout(open, 500);
+      });
+      return;
+    }
+    fail(opened);
+  };
+  sock.onerror = () => fail(opened);
+  sock.onmessage = ev => {
     silent = 0;
     let msg: any;
     try {

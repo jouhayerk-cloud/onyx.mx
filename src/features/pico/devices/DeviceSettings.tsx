@@ -147,7 +147,7 @@ export const DeviceSettings: React.FC<{ device: 'robot' | 'stick'; onClose: () =
           <Field label={tr("Chan's address")}>
             <Input value={address.lan} autoComplete="off" spellCheck={false} onChange={e => setAddress({ ...address, lan: e.target.value })} />
           </Field>
-          <Field label={tr('Tailscale address')}>
+          <Field label={tr('Relay address')}>
             <Input value={address.tailnet} autoComplete="off" spellCheck={false} onChange={e => setAddress({ ...address, tailnet: e.target.value })} />
           </Field>
           <label className="dev-row">

@@ -118,7 +118,7 @@ export const DevicesView: React.FC = () => {
   if (status === 'off') empty = { title: tr('Connection is off'), action: <Key variant="go" onClick={() => setEnabled(true)}>{tr('Connect')}</Key> };
   else if (status === 'connecting') empty = { title: tr('Connecting to Chan') };
   else if (status === 'offline') empty = { title: tr('Chan is off or asleep'), note: tr('Turn it on, on the same network. If it stays off, check its address.'), action: connection };
-  else if (status === 'blocked') empty = { title: tr('This page needs the secure address'), note: tr("Set Chan's Tailscale address."), action: connection };
+  else if (status === 'blocked') empty = { title: tr('This page needs the secure address'), note: tr("Set Chan's relay address."), action: connection };
   else if (status === 'lost') empty = { title: tr('Lost Chan. Trying again'), note: tr('The last weight is cleared so it cannot be saved by mistake.'), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
   else if (status === 'other') empty = { title: tr('Chan is linked to another account'), note: tr("Its reads and weights go to that person. To use it, change the email on Chan's setup page."), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
   if (empty) label = empty.title;
