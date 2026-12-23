@@ -16,16 +16,161 @@ struct LatestEntry: TimelineEntry {
     let cards: [WidgetCard]
 }
 
+/// Fetches the public whitelisted latest-items feed directly inside the widget extension
+/// so Free Apple ID sideloads (without App Group sharing) still render live cards and photos.
+/// Deliberately omits retailUsd, aq, and any financial/cost fields.
+private enum WidgetFeedFetcher {
+    static let endpoint = URL(string: "https://yircifkayqpuydfdqzlm.supabase.co/functions/v1/artifact?latest=4&format=json")!
+
+    private struct FeedResponse: Decodable {
+        let items: [FeedItem]?
+    }
+
+    private struct FeedSpecs: Decodable {
+        let widthCm: Double?
+        let heightCm: Double?
+        let lengthCm: Double?
+    }
+
+    private struct FeedItem: Decodable {
+        let tag: String
+        let vendor: String?
+        let name: String?
+        let stone: String?
+        let specs: FeedSpecs?
+        let image: String?
+        let cutout: String?
+    }
+
+    private static func vendorColor(for code: String) -> String {
+        switch code.uppercased() {
+        case "JM": return "#d4af37"
+        case "SU": return "#5ee08a"
+        case "EM": return "#00aeef"
+        default: return "#d4af37"
+        }
+    }
+
+    private static func formatDim(_ v: Double?) -> String? {
+        guard let v = v, v > 0 else { return nil }
+        if v.rounded() == v {
+            return String(Int(v))
+        }
+        return String(format: "%.1f", v)
+    }
+
+    private static func formatSize(_ specs: FeedSpecs?) -> String {
+        guard let specs else { return "" }
+        let parts = [formatDim(specs.widthCm), formatDim(specs.heightCm), formatDim(specs.lengthCm)]
+            .compactMap { $0 }
+        return parts.isEmpty ? "" : parts.joined(separator: "×") + " cm"
+    }
+
+    private static func sizedHttpsUrl(_ raw: String?) -> String? {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              s.lowercased().hasPrefix("https://") else {
+            return nil
+        }
+        if s.contains("lh3.googleusercontent.com/") && !s.contains("=") {
+            return s + "=w300"
+        }
+        return s
+    }
+
+    static func fetchAndCache() async -> [WidgetCard] {
+        var req = URLRequest(url: endpoint, timeoutInterval: 10)
+        req.httpMethod = "GET"
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(FeedResponse.self, from: data),
+              let items = decoded.items, !items.isEmpty else {
+            return WidgetSnapshot.load()
+        }
+
+        let cards: [WidgetCard] = items.prefix(4).map { item in
+            let fullName = (item.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let tokens = fullName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            let shape = tokens.first.map(String.init) ?? "OBJ"
+            let desc = tokens.count > 1 ? String(tokens[1]) : ""
+            let vendor = (item.vendor ?? String(item.tag.prefix(2))).trimmingCharacters(in: .whitespacesAndNewlines)
+            let imgUrl = sizedHttpsUrl(item.cutout) ?? sizedHttpsUrl(item.image)
+            return WidgetCard(
+                id: item.tag,
+                barcode: item.tag,
+                vendorColor: vendorColor(for: vendor),
+                shape: shape,
+                desc: desc,
+                stone: (item.stone ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                size: formatSize(item.specs),
+                imageUrl: imgUrl
+            )
+        }
+
+        guard let folder = WidgetSnapshot.folder, let cardsFile = WidgetSnapshot.cardsFile else {
+            return cards
+        }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        for card in cards {
+            guard let file = WidgetSnapshot.imageFile(for: card.id),
+                  !fm.fileExists(atPath: file.path),
+                  let raw = card.imageUrl,
+                  let url = URL(string: raw),
+                  let (imgData, _) = try? await URLSession.shared.data(from: url),
+                  let image = UIImage(data: imgData) else {
+                continue
+            }
+            let scale = min(1, 300 / max(image.size.width, image.size.height, 1))
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            if let jpeg = image.preparingThumbnail(of: size)?.jpegData(compressionQuality: 0.8) {
+                try? jpeg.write(to: file, options: .atomic)
+            }
+        }
+
+        if let json = try? JSONEncoder().encode(cards) {
+            try? json.write(to: cardsFile, options: .atomic)
+        }
+
+        let keep = Set(cards.compactMap { WidgetSnapshot.imageFile(for: $0.id)?.lastPathComponent })
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasSuffix(".jpg") && !keep.contains(name) {
+            try? fm.removeItem(at: folder.appendingPathComponent(name))
+        }
+
+        return cards
+    }
+}
+
 struct LatestProvider: TimelineProvider {
     func placeholder(in context: Context) -> LatestEntry { LatestEntry(date: .now, cards: []) }
 
     func getSnapshot(in context: Context, completion: @escaping (LatestEntry) -> Void) {
-        completion(LatestEntry(date: .now, cards: WidgetSnapshot.load()))
+        let cached = WidgetSnapshot.load()
+        if !cached.isEmpty {
+            completion(LatestEntry(date: .now, cards: cached))
+            return
+        }
+        Task {
+            let cards = await WidgetFeedFetcher.fetchAndCache()
+            completion(LatestEntry(date: .now, cards: cards))
+        }
     }
 
-    // The app reloads this widget whenever the inventory syncs, so one entry and no schedule.
     func getTimeline(in context: Context, completion: @escaping (Timeline<LatestEntry>) -> Void) {
-        completion(Timeline(entries: [LatestEntry(date: .now, cards: WidgetSnapshot.load())], policy: .never))
+        if WidgetSnapshot.hasAppGroup {
+            let cached = WidgetSnapshot.load()
+            if !cached.isEmpty {
+                completion(Timeline(entries: [LatestEntry(date: .now, cards: cached)], policy: .never))
+                return
+            }
+        }
+        Task {
+            let cards = await WidgetFeedFetcher.fetchAndCache()
+            let nextRefresh = Date().addingTimeInterval(1800)
+            completion(Timeline(entries: [LatestEntry(date: .now, cards: cards)], policy: .after(nextRefresh)))
+        }
     }
 }
 

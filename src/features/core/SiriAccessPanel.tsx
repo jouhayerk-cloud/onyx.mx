@@ -522,7 +522,7 @@ export const SiriAccessPanel: React.FC = () => {
                                         return `${base} · ${
                                             nativeStatus.hasAppGroup
                                                 ? tr("App Group OK")
-                                                : tr("No App Group — Free Apple ID")
+                                                : tr("Direct cloud feed active")
                                         }`;
                                     })()}
                                 </span>
