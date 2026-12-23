@@ -75,6 +75,16 @@ export function isCompanionAvailable(): boolean {
     return Boolean(w.webkit?.messageHandlers?.onyxChat);
 }
 
+function extractBridgeError(err: unknown, fallback: string): string {
+    if (typeof err === 'string' && err.trim()) return err.trim();
+    if (err instanceof Error && err.message.trim()) return err.message.trim();
+    if (err && typeof err === 'object' && 'message' in err) {
+        const msg = String((err as { message?: unknown }).message ?? '').trim();
+        if (msg) return msg;
+    }
+    return fallback;
+}
+
 function postToNative(op: string, payload: Record<string, unknown> = {}): Promise<any> {
     if (!isCompanionAvailable()) {
         return Promise.reject(
@@ -156,7 +166,7 @@ export const companionProvider: AiProviderImpl = {
         } catch (err) {
             return {
                 ok: false,
-                message: err instanceof Error ? err.message : tr('Companion bridge failed'),
+                message: extractBridgeError(err, tr('Companion bridge failed')),
             };
         }
     },
@@ -214,22 +224,30 @@ export const companionProvider: AiProviderImpl = {
                 onError: (err) => {
                     if (timer) clearTimeout(timer);
                     req.signal?.removeEventListener('abort', onAbort);
-                    reject(new AiProviderError(err.message, undefined, 'server'));
+                    reject(
+                        new AiProviderError(
+                            extractBridgeError(err, tr('Native on-device SLM error')),
+                            undefined,
+                            'server'
+                        )
+                    );
                 },
             });
 
             const modelToSend = cfg.model?.trim() || undefined;
 
             // Start streaming from native LiteRT-LM
-            postToNative('chat_stream', {
+            const streamPayload: Record<string, unknown> = {
                 streamId,
-                model: modelToSend,
-                system: req.system,
                 turns: req.turns,
-                tools: req.tools,
-                temperature: req.temperature,
-                maxTokens: req.maxTokens,
-            })
+            };
+            if (modelToSend) streamPayload.model = modelToSend;
+            if (req.system !== undefined) streamPayload.system = req.system;
+            if (req.tools !== undefined) streamPayload.tools = req.tools;
+            if (req.temperature !== undefined) streamPayload.temperature = req.temperature;
+            if (req.maxTokens !== undefined) streamPayload.maxTokens = req.maxTokens;
+
+            postToNative('chat_stream', streamPayload)
                 .then((res) => {
                     if (res?.error || res?.started === false) {
                         activeStreams.delete(streamId);
@@ -250,7 +268,13 @@ export const companionProvider: AiProviderImpl = {
                     activeStreams.delete(streamId);
                     if (timer) clearTimeout(timer);
                     req.signal?.removeEventListener('abort', onAbort);
-                    reject(new AiProviderError(err?.message || tr('Failed to dispatch chat_stream'), undefined, 'server'));
+                    reject(
+                        new AiProviderError(
+                            extractBridgeError(err, tr('Failed to dispatch chat_stream')),
+                            undefined,
+                            'server'
+                        )
+                    );
                 });
         });
     },

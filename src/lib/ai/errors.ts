@@ -86,8 +86,15 @@ export function providerErrorMessage(err: AiProviderError): string {
         case 'config':
             return tr(err.message || 'Pick a model in Settings');
         case 'server':
-        default:
-            return err.status ? `${tr('AI provider server error')} (${err.status})` : tr('AI provider server error');
+        default: {
+            const detail = err.message?.trim();
+            if (err.status) {
+                return detail && !/^(AI provider|Anthropic) server error/i.test(detail)
+                    ? `${tr('AI provider server error')} (${err.status}): ${detail}`
+                    : `${tr('AI provider server error')} (${err.status})`;
+            }
+            return detail ? tr(detail) : tr('AI provider server error');
+        }
     }
 }
 
