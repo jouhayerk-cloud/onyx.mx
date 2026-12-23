@@ -18,7 +18,7 @@ import { viewAllowed } from '../../lib/navAccess';
 import { tr } from '../../lib/i18n';
 import { onyxAgentActivityAtom } from '../onyxAgent/agentState';
 import {
-    buildPastChatSession,
+    archiveChatAtom,
     onyxAgentMessagesAtom,
     onyxPastChatsAtom,
     onyxPastChatsOwnerAtom,
@@ -26,7 +26,6 @@ import {
     savePastChats,
     type PastChatSession,
 } from '../onyxAgent/agentHistory';
-import type { Message } from '../onyxAgent/useOnyxAgent';
 import { useOnyxAgentWiring } from '../onyxAgent/useOnyxAgentWiring';
 import { useOnyxVoice } from '../onyxAgent/useOnyxVoice';
 import { OnyxA2uiStage, type StageSubTab } from '../a2ui/OnyxA2uiStage';
@@ -106,20 +105,7 @@ export const HomeView: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId]);
 
-    const archiveMessages = useCallback(
-        (msgs: readonly Message[]) => {
-            const built = buildPastChatSession(msgs);
-            if (!built) return;
-            setPastChats((prev) => {
-                const latest = prev[0];
-                if (latest && latest.id === built.id) return prev;
-                const next = [built, ...prev.filter((s) => s.id !== built.id)].slice(0, 20);
-                savePastChats(userId, next);
-                return next;
-            });
-        },
-        [setPastChats, userId]
-    );
+    const archiveChat = useSetAtom(archiveChatAtom);   // agent.reset() archives by itself
 
     // Separate prior-session chat into Past Chats on new browser session so live canvas loads clean
     const didBootSeparateRef = useRef(false);
@@ -133,7 +119,6 @@ export const HomeView: React.FC = () => {
             return;
         }
         if (agent.messages.length > 0) {
-            archiveMessages(agent.messages);
             agent.reset();
             setActivity([]);
         }
@@ -226,22 +211,17 @@ export const HomeView: React.FC = () => {
     );
 
     const handleClearChat = useCallback(() => {
-        if (agent.messages.length > 0) {
-            archiveMessages(agent.messages);
-        }
         agent.reset();
         setActivity([]);
         setResetCanvasNonce((n) => n + 1);
         setA2uiSubTab('live');
         focusStage('canvas');
         setOpenPanel('none');
-    }, [agent, archiveMessages, setActivity, setResetCanvasNonce, focusStage]);
+    }, [agent, setActivity, setResetCanvasNonce, focusStage]);
 
     const handleRestorePastChat = useCallback(
         (session: PastChatSession) => {
-            if (agent.messages.length > 0) {
-                archiveMessages(agent.messages);
-            }
+            archiveChat(userId);
             setAgentMessages(session.messages);
             saveHistory(userId, session.messages);
             setResetCanvasNonce((n) => n + 1);
@@ -249,7 +229,7 @@ export const HomeView: React.FC = () => {
             focusStage('canvas');
             setOpenPanel('none');
         },
-        [agent.messages, archiveMessages, setAgentMessages, userId, setResetCanvasNonce, focusStage]
+        [archiveChat, setAgentMessages, userId, setResetCanvasNonce, focusStage]
     );
 
     const handleDeletePastChat = useCallback(

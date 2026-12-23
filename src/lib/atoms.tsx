@@ -93,7 +93,7 @@ export type User = {
   name: string;
   role: UserRole;
 };
-export const userAtom = atomWithStorage<User | null>('userSession', null);
+export const userAtom = atomWithStorage<User | null>('userSession', null, createJSONStorage<User | null>(), { getOnInit: true });   // getOnInit: no sign-in screen on the first render of a signed-in reload
 
 /** TALAN and AQUA are the only themes left; FLUORITE (dark violet) and NACAR
  *  (light stone) were retired — see themes-assets.ts and slab.css/tokens.css,
@@ -114,7 +114,7 @@ const themeStorage = {
     return stored;
   },
 };
-export const themeAtom = atomWithStorage<string>('appTheme', 'talan', themeStorage);
+export const themeAtom = atomWithStorage<string>('appTheme', 'talan', themeStorage, { getOnInit: true });
 
 /** ROCK = layered glass · SLAB = neumorphic carved stone. PAPER (flat ink) was
  *  retired along with its stylesheet (styles/paper.css, deleted). A browser
@@ -171,7 +171,7 @@ export const glassTransparencyAtom = atomWithStorage<number>(
   DEFAULT_GLASS_TRANSPARENCY,
   glassTransparencyStorage
 );
-export const languageAtom = atomWithStorage<'en' | 'es'>('appLanguage', 'en');
+export const languageAtom = atomWithStorage<'en' | 'es'>('appLanguage', 'en', createJSONStorage<'en' | 'es'>(), { getOnInit: true });
 // NOTE: atomWithStorage persists, so a browser that stored an older rate keeps it
 // until changed in Settings — this default only applies to fresh sessions. The key
 // was renamed from 'exchangeRate' on 2026-09-30: browsers from before April still

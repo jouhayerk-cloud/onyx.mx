@@ -32,7 +32,7 @@ import {
     type AgentActivityKind
 } from './agentState';
 import { tr, trf } from '../../lib/i18n';
-import { onyxAgentMessagesAtom, onyxAgentHistoryOwnerAtom, saveHistory, clearHistory } from './agentHistory';
+import { onyxAgentMessagesAtom, onyxAgentHistoryOwnerAtom, saveHistory, clearHistory, archiveChatAtom } from './agentHistory';
 import { getRoute, type Route } from '../../lib/ai/routing';
 import { getProviderConfig, hasProviderKey } from '../../lib/ai/providerKeys';
 import { getProvider, isColibriAvailable } from '../../lib/ai/providers';
@@ -190,6 +190,7 @@ export function useOnyxAgent(options: OnyxAgentOptions = {}) {
     const [messages, setMessages] = useAtom(onyxAgentMessagesAtom);
     const [historyOwner, setHistoryOwner] = useAtom(onyxAgentHistoryOwnerAtom);
     const userId = user?.id != null ? String(user.id) : null;
+    const archiveChat = useSetAtom(archiveChatAtom);
 
     useEffect(() => {
         // another person logged in on this tab: start from an empty log
@@ -340,9 +341,11 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
 
     const reset = useCallback(() => {
         stop();
+        archiveChat(userId);
         setMessages([]);
+        setError(null);
         clearHistory();
-    }, [stop]);
+    }, [stop, archiveChat, userId]);
 
     const confirm = useCallback((id: string, approved: boolean) => {
         if (pendingIdRef.current === id && confirmResolverRef.current) {
@@ -363,6 +366,7 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
         }
         // a second send before React re-renders (double click) would still see phase 'idle': the abort controller marks a run in flight
         if (abortControllerRef.current && !abortControllerRef.current.signal.aborted) return;
+        setError(null);
 
         // Gemini (the default) keeps its own caller and its own key; any other route goes through that provider's chat()
         const route = getRoute('chat');
@@ -388,7 +392,7 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
         if (effectiveViaGemini && !apiKey) {
             setError(tr("Neural link credentials missing."));
             setPhase('error');
-            setTimeout(() => { setPhase('idle'); setError(null); }, 4000);
+            setTimeout(() => setPhase('idle'), 4000);   // the message stays until the next send
             return;
         }
 
@@ -402,7 +406,6 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
         });
         
         setPhase('thinking');
-        setError(null);
 
         const currentMessages = [...messages, { id: 'temp', role: 'user' as const, text: finalInput, t: Date.now() }];
         const contents: any[] = currentMessages.slice(-10).filter(m => m.text.trim()).map(m => ({
@@ -797,7 +800,7 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                 : classifyGeminiChatError([e?.message || '']);
             setError(safeError);
             setPhase('error');
-            setTimeout(() => { setPhase('idle'); setError(null); }, 4000);
+            setTimeout(() => setPhase('idle'), 4000);   // the message stays until the next send
         } finally {
             if (abortControllerRef.current === abortController) abortControllerRef.current = null;
         }

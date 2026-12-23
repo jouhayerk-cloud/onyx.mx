@@ -305,8 +305,8 @@ export const IslandSidebar: React.FC = () => {
         pointerId: number;
     } | null>(null);
 
-    const lastFocusedElementRef = useRef<HTMLElement | null>(null);
-    const prevSidebarStateRef = useRef<SidebarState>(sidebarState);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
 
     const isCompact = !isPhone && sidebarState === 'compact';
     const isRail = !isPhone && sidebarState === 'rail';
@@ -345,25 +345,13 @@ export const IslandSidebar: React.FC = () => {
         }
     }, [isPhone, sidebarState, setSidebarState]);
 
-    // Focus restoration when drawer closes
+    // Phone drawer: focus moves into it on open and back to the round toggle on close
+    const wasDrawerOpenRef = useRef(isPhoneDrawerOpen);
     useEffect(() => {
-        const wasOpen = prevSidebarStateRef.current !== 'hidden';
-        const isOpen = sidebarState !== 'hidden';
-
-        if (isPhone) {
-            if (!wasOpen && isOpen) {
-                if (document.activeElement instanceof HTMLElement) {
-                    lastFocusedElementRef.current = document.activeElement;
-                }
-            } else if (wasOpen && !isOpen) {
-                if (lastFocusedElementRef.current && typeof lastFocusedElementRef.current.focus === 'function') {
-                    lastFocusedElementRef.current.focus();
-                }
-                lastFocusedElementRef.current = null;
-            }
-        }
-        prevSidebarStateRef.current = sidebarState;
-    }, [sidebarState, isPhone]);
+        if (wasDrawerOpenRef.current === isPhoneDrawerOpen) return;
+        wasDrawerOpenRef.current = isPhoneDrawerOpen;
+        (isPhoneDrawerOpen ? panelRef : toggleRef).current?.focus();
+    }, [isPhoneDrawerOpen]);
 
     const handleMouseEnter = () => {
         if (isPhone || (!isCompact && !isRail)) return;
@@ -548,6 +536,7 @@ export const IslandSidebar: React.FC = () => {
         <>
         {sidebarState === 'hidden' && (
             <button
+                ref={toggleRef}
                 type="button"
                 className={`isb-toggle-circle${toggleOpening ? ' is-opening' : ''}`}
                 onClick={handleToggleOpen}
@@ -566,6 +555,9 @@ export const IslandSidebar: React.FC = () => {
         )}
         <LazyMotion features={domAnimation}>
         <div 
+            ref={panelRef}
+            // spread: React 19 knows `inert`, the installed @types/react 18 does not
+            {...{ inert: sidebarState === 'hidden' }}
             className={`isb-panel ui-root ${isPhone ? 'isb-drawer' : ''} ${dragOffset !== null ? 'isb-dragging' : ''}`} 
             style={panelStyle}
             role={isPhoneDrawerOpen ? 'dialog' : undefined}
@@ -763,27 +755,19 @@ export const IslandSidebar: React.FC = () => {
                 </SidebarSection>
             </div>
 
-            <div 
-                className={`isb-footer isb-footer-height-aware ${isSettingsOpen ? 'isb-footer-active' : ''}`}
-                onClick={() => { setIsSettingsOpen(true); handleMobileHide(); }}
-                title={tr("Studio Settings & Manifesto")}
-                role="button"
-            >
-                {showExpanded ? (
-                    <>
-                        <Settings size={28} strokeWidth={1.75} aria-hidden="true" className={`transition-all duration-500 ${isSettingsOpen ? 'rotate-90' : 'opacity-80'}`} />
-                        <div className="mt-4">
-                            <SyncStatusBadge />
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        <Settings size={24} strokeWidth={1.75} aria-hidden="true" className={`transition-all duration-500 ${isSettingsOpen ? 'rotate-90' : 'opacity-80'}`} />
-                        <div className="mt-3 scale-75 origin-center">
-                            <SyncStatusBadge />
-                        </div>
-                    </>
-                )}
+            <div className={`isb-footer isb-footer-height-aware ${isSettingsOpen ? 'isb-footer-active' : ''}`}>
+                <button
+                    type="button"
+                    className="isb-settings-btn"
+                    onClick={() => { setIsSettingsOpen(true); handleMobileHide(); }}
+                    aria-label={tr("Settings")}
+                    title={tr("Studio Settings & Manifesto")}
+                >
+                    <Settings size={showExpanded ? 28 : 24} strokeWidth={1.75} aria-hidden="true" className={`transition-all duration-500 ${isSettingsOpen ? 'rotate-90' : 'opacity-80'}`} />
+                </button>
+                <div className={`isb-footer-sync ${showExpanded ? 'mt-4' : 'mt-3 scale-75 origin-center'}`}>
+                    <SyncStatusBadge />
+                </div>
             </div>
         </div>
         </LazyMotion>

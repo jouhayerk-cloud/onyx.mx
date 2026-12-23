@@ -22,7 +22,8 @@ import {
     ZoomIn,
     ZoomOut,
     FileDown,
-    Loader2
+    Loader2,
+    RotateCw
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { decodeHexPngFromUrl } from '../../lib/hexMapStorage';
@@ -262,6 +263,8 @@ const GalleryLightbox: React.FC<{
 export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sold }) => {
     const [record, setRecord] = useState<PublicArtifactRecord | null>(null);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [activeIndex, setActiveIndex] = useState(0);
     const [axoDataUrl, setAxoDataUrl] = useState<string | null>(null);
     const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -305,14 +308,20 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     useEffect(() => {
         let alive = true;
         setLoading(true);
+        setFailed(false);
         fetchPublicArtifactRecord(tagId).then(r => {
             if (!alive) return;
             setRecord(r);
             setActiveIndex(0);
             setLoading(false);
+        }).catch(() => {
+            if (!alive) return;
+            setRecord(null);
+            setFailed(true);
+            setLoading(false);
         });
         return () => { alive = false; };
-    }, [tagId]);
+    }, [tagId, attempt]);
 
     const tagText = (record?.tag || tagId).toUpperCase();
     const vendorCode = (record?.vendor || tagText.slice(0, 2)).toUpperCase();
@@ -592,11 +601,22 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                 {renderBar}
                 <main className="tv-empty">
                     <div className="tv-empty-mark"><Package size={42} strokeWidth={1.25} /></div>
-                    <h1 className="tv-empty-h">{tr("Tag not found")}</h1>
-                    <p className="tv-empty-p">
-                        {tr("No piece is registered under")} <span className="tv-mono">{tagText}</span>.{' '}
-                        {tr("Check the code on the label and scan again.")}
-                    </p>
+                    {failed ? (
+                        <>
+                            <p className="tv-empty-p" role="alert">{tr("Could not load this piece. Check your connection.")}</p>
+                            <button type="button" className="tv-btn tv-retry" onClick={() => setAttempt(a => a + 1)}>
+                                <RotateCw size={16} aria-hidden="true" />{tr("Retry")}
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <h1 className="tv-empty-h">{tr("Tag not found")}</h1>
+                            <p className="tv-empty-p">
+                                {tr("No piece is registered under")} <span className="tv-mono">{tagText}</span>.{' '}
+                                {tr("Check the code on the label and scan again.")}
+                            </p>
+                        </>
+                    )}
                 </main>
             </div>
         );

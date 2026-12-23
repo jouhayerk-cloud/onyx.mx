@@ -6,7 +6,6 @@ import { userAtom, adminViewModeAtom, localStatusOpenAtom } from '../../lib/atom
 import { ONYX_MESH_TOPOLOGY } from '../../lib/network/localMeshMap';
 import { useRegisterTools, type ToolDescriptor, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import { isStaffRole, isFinanceRole } from '../core/miscViewTools';
-import toast from 'react-hot-toast';
 
 export interface ControlHandlers {
   handleShopifyExportXLSX: () => void;

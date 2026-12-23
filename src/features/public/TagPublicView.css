@@ -74,6 +74,7 @@ html body #tagview[data-theme] .tv-btn {
 }
 html body #tagview[data-theme] .tv-btn:hover { background: var(--c-step); box-shadow: none; }
 html body #tagview[data-theme] .tv-btn svg { color: currentColor; }
+html body #tagview[data-theme] .tv-retry { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 16px; padding: 0 20px; border-radius: 10px; background: var(--c-step); font: inherit; font-weight: 700; cursor: pointer; }
 html body #tagview[data-theme] .tv-tag { box-shadow: none; border: 0; }
 html body #tagview[data-theme] .tv-pdf:disabled { width: auto; padding: 0 10px; gap: 6px; cursor: progress; }
 #tagview .tv-pdf-pct { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }

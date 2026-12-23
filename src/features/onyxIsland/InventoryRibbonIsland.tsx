@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   Filter,
   LayoutTemplate,
+  MoreHorizontal,
   Plus,
   Search,
   SquareCheckBig,
@@ -53,6 +54,8 @@ export interface InventoryRibbonIslandProps {
   onOpenShelf: () => void;
   onCloseShelf: () => void;
   onAskChan: (text: string) => void;
+  /** Opens the panel on All tools. */
+  onMore: () => void;
 }
 
 /**
@@ -74,6 +77,7 @@ export const InventoryRibbonIsland: React.FC<InventoryRibbonIslandProps> = ({
   onOpenShelf,
   onCloseShelf,
   onAskChan,
+  onMore,
 }) => {
   const isReduced = useReducedMotion();
   const user = useAtomValue(userAtom) as { role?: string } | null;
@@ -300,6 +304,17 @@ export const InventoryRibbonIsland: React.FC<InventoryRibbonIslandProps> = ({
             {selectedIds.length > 0 && (
               <span className="rib-badge rib-badge--accent tabular-nums">{selectedIds.length}</span>
             )}
+          </button>
+
+          <button
+            type="button"
+            className="rib-action"
+            onClick={onMore}
+            title={tr('More tools')}
+            aria-label={tr('More tools')}
+          >
+            <MoreHorizontal size={16} strokeWidth={2} aria-hidden="true" />
+            <span className="rib-action-label">{tr('More')}</span>
           </button>
 
           {openBandCount > 0 && (

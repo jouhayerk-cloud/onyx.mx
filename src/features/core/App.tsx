@@ -18,6 +18,8 @@ import { GeminiKeyDialog } from '../../components/GeminiKeyDialog';
 import { CheckCircle, AlertCircle, AlertTriangle, Info, Loader2 } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { ViewSkeleton } from '../../components/ui/ViewSkeleton';
+import { getNotificationSnapshot } from '../onyxIsland/notify/store';
 
 // Lazy-load deep-link views — only needed for URL-based tag/truck entry flows
 const TagView         = React.lazy(() => import('../public/TagPublicView').then(m => ({ default: m.TagPublicView })));
@@ -49,7 +51,9 @@ export default function App() {
   const lastToastId = React.useRef<string | null>(null);
 
   useEffect(() => {
-    if (sharedToast && sharedToast.id !== lastToastId.current) {
+    // Not replayed: loading toasts (they have no timeout) and toasts this window already has (it raised them, or saw them before a reload).
+    if (!sharedToast || sharedToast.type === 'loading' || getNotificationSnapshot().history.some(n => n.id === sharedToast.id)) return;
+    if (sharedToast.id !== lastToastId.current) {
       // Check if the toast is fresh (e.g., within the last 10 seconds)
       if (Date.now() - sharedToast.timestamp < 10000) {
         lastToastId.current = sharedToast.id;
@@ -61,7 +65,6 @@ export default function App() {
         switch (type) {
           case 'success': toast.success(message, options); break;
           case 'error': toast.error(message, options); break;
-          case 'loading': toast.loading(message, options); break;
           default: toast(message, options); break;
         }
       }
@@ -140,7 +143,8 @@ export default function App() {
     const hash = window.location.hash;
     if (hash.includes('type=signup') || hash.includes('type=recovery')) {
       console.log('✅ Activation detected from URL hash.');
-      setShowWelcome(true);
+      // a recovery link gets the new-password screen (PASSWORD_RECOVERY), not the activation page
+      if (hash.includes('type=signup')) setShowWelcome(true);
       // Clean up hash after a short delay to keep URL clean but allow processing
       setTimeout(() => {
         window.history.replaceState(null, '', window.location.pathname);
@@ -254,6 +258,8 @@ export default function App() {
     // Apply new theme and style
     document.documentElement.classList.add(`theme-${theme}`);
     document.documentElement.classList.add(`style-${appStyle}`);
+    // the `dark` class below stays on in Aqua too, so libraries that follow the theme (thinking-orbs) read this first
+    document.documentElement.dataset.theme = theme === 'aqua' ? 'light' : 'dark';
 
     // PAPER (the one style that forced light mode) was retired along with its
     // stylesheet. ROCK (glassmorphic) and SLAB (neumorphic) both keep the dark
@@ -305,10 +311,10 @@ export default function App() {
     // change reach components that do not read languageAtom themselves.
     // Switching is rare, and drafts survive via useFormDraft.
     <React.Fragment key={language}>
-      <ErrorBoundary fallbackTitle="Application Error">
+      <ErrorBoundary fallbackTitle={tr("Application Error")}>
       <PullToRefresh />
       {crateLiveId ? (
-         <Suspense fallback={null}>
+         <Suspense fallback={<ViewSkeleton />}>
            <CrateLiveView crateId={crateLiveId} onClose={() => {
              const params = new URLSearchParams(window.location.search);
              params.delete('crateid');
@@ -317,12 +323,17 @@ export default function App() {
            }} />
          </Suspense>
       ) : view === 'tag' && tagId ? (
-         <Suspense fallback={null}>
+         <Suspense fallback={<ViewSkeleton />}>
            <TagView tagId={tagId} onBack={() => { setView('viewer'); setTagId(null); }} />
          </Suspense>
       ) : view === 'truck' && sentTruckId ? (
          <div className="fixed inset-0 z-[10000] bg-white flex flex-col">
-            <Suspense fallback={null}><SentTruckViewer /></Suspense>
+            {/* not ViewSkeleton: its white blocks do not show on this white page */}
+            <Suspense fallback={
+              <div className="flex-1 flex items-center justify-center" role="status" aria-label={tr("Loading")}>
+                <Loader2 className="w-10 h-10 animate-spin text-emerald-500" aria-hidden="true" />
+              </div>
+            }><SentTruckViewer /></Suspense>
             <button 
               onClick={() => { setView('app'); setSentTruckId(null); }}
               className="absolute top-8 right-8 p-4 rounded-full bg-black/5 hover:bg-black/10 transition-all text-black/40 hover:text-black z-[10001] group"
@@ -334,7 +345,7 @@ export default function App() {
             </button>
          </div>
       ) : view === 'viewer' ? (
-         <Suspense fallback={null}>
+         <Suspense fallback={<ViewSkeleton />}>
            <ViewerView onOpenArtifact={(id) => { setTagId(id); setView('tag'); }} />
          </Suspense>
       ) : (

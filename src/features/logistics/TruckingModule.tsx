@@ -3263,7 +3263,10 @@ const OpenDraftModal = ({ onLoad, onClose }: OpenDraftProps) => {
     const [drafts, setDrafts] = React.useState<TruckDraft[]>(getDrafts);
     const [preview, setPreview] = React.useState<string | null>(null); // thumbnail on hover import
     const importRef = React.useRef<HTMLInputElement>(null);
-    const handleDelete = (id: string) => { deleteDraft(id); setDrafts(getDrafts()); };
+    const handleDelete = (id: string) => {
+        if (!confirm(tr("Delete this draft?"))) return;
+        deleteDraft(id); setDrafts(getDrafts());
+    };
     const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -3330,7 +3333,7 @@ const OpenDraftModal = ({ onLoad, onClose }: OpenDraftProps) => {
                                         )}
                                         <div className="flex-1 min-w-0">
                                             <p className="text-[12px] font-black text-white truncate">{draft.name}</p>
-                                            <button onClick={() => handleDelete(draft.id)} className="opacity-0 group-hover:opacity-100 text-rose-400/60 hover:text-rose-400 transition-all cursor-pointer" title={tr("Delete")}><Trash2 size={13} /></button>
+                                            <button onClick={() => handleDelete(draft.id)} className="inline-flex items-center justify-center align-middle min-w-7 min-h-7 mr-3 pointer-coarse:min-w-11 pointer-coarse:min-h-11 opacity-60 hover:opacity-100 text-rose-400 transition-all cursor-pointer" title={tr("Delete")} aria-label={tr("Delete")}><Trash2 size={13} /></button>
                                             <button onClick={() => { onLoad(draft); onClose(); }} className="px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest cursor-pointer transition-all" style={{ backgroundColor: 'var(--main-color)', color: '#000' }}>{tr("Load")}</button>
                                         </div>
                                     </div>
@@ -4119,7 +4122,7 @@ export const TruckingModule: React.FC<{ docs: any[]; onRefresh: () => void }> = 
             const shareUrl = `${window.location.origin}${window.location.pathname}?truckid=${manifestId}`;
             setPublicUrl(shareUrl);
 
-            notify.success(`Shipment ${manifestId} synchronized`, { id: tid, icon: '🚚', duration: 10000 });
+            notify.success(`Shipment ${manifestId} synchronized`, { id: tid, duration: 10000 });
             // Wizard stays open to show the public link
         } catch (err: any) { 
             notify.error(err.message || 'Synchronization failed', { id: tid }); 
@@ -4157,14 +4160,14 @@ export const TruckingModule: React.FC<{ docs: any[]; onRefresh: () => void }> = 
     const handleSaveDraft = (name: string) => {
         const draft = buildDraft(name);
         saveDraft(draft);
-        notify.success(`Draft "${name}" saved to local storage`, { icon: '💾' });
+        notify.success(`Draft "${name}" saved to local storage`);
         setShowSaveDraft(false);
     };
 
     const handleExportDraft = (name: string) => {
         const draft = buildDraft(name);
         exportDraftFile(draft);
-        notify.success(`Draft "${name}" exported as file`, { icon: '📤' });
+        notify.success(`Draft "${name}" exported as file`);
         setShowSaveDraft(false);
     };
 

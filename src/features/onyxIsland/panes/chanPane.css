@@ -357,14 +357,6 @@
   padding: 10px 14px;
 }
 
-.chan-thinking-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--isl-ink-3);
-  flex-shrink: 0;
-}
-
 /* 4. Pending confirmation card */
 .chan-confirm-card {
   padding: 12px 14px;

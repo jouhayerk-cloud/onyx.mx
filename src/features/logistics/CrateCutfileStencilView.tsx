@@ -20,7 +20,10 @@ import {
     Grid,
     Sliders,
     Sparkles,
-    CheckCircle2
+    CheckCircle2,
+    Package,
+    Zap,
+    type LucideIcon
 } from 'lucide-react';
 import { 
     generateProceduralCrateSvg, 
@@ -110,7 +113,7 @@ export function getContainerClassification(type?: string | null, width?: number,
     color: string;
     border: string;
     bg: string;
-    icon: string;
+    icon: LucideIcon;
 } {
     if (type === 'pallet') {
         return {
@@ -119,7 +122,7 @@ export function getContainerClassification(type?: string | null, width?: number,
             color: 'text-cyan-300',
             border: 'border-cyan-500/30',
             bg: 'bg-cyan-500/10',
-            icon: '▤'
+            icon: Layers
         };
     }
     if (type === 'cardboard' || (width === 38 && length === 41 && height === 38) || type === 'boxes_py') {
@@ -129,7 +132,7 @@ export function getContainerClassification(type?: string | null, width?: number,
             color: 'text-amber-300',
             border: 'border-amber-500/30',
             bg: 'bg-amber-500/10',
-            icon: '⚡'
+            icon: Zap
         };
     }
     return {
@@ -138,7 +141,7 @@ export function getContainerClassification(type?: string | null, width?: number,
         color: 'text-emerald-300',
         border: 'border-emerald-500/30',
         bg: 'bg-emerald-500/10',
-        icon: '🪵'
+        icon: Package
     };
 }
 
@@ -589,7 +592,7 @@ export const CrateCutfileStencilView: FC<CrateCutfileStencilViewProps> = ({
 
                         {/* Classification Badge (WOOD CRATE / FREIGHT PALLET / BOXES.PY LASER BOX) */}
                         <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider border ${classification.bg} ${classification.border} ${classification.color}`}>
-                            <span>{classification.icon}</span>
+                            <classification.icon size={12} aria-hidden="true" />
                             <span>{classification.badge}</span>
                         </div>
                     </div>

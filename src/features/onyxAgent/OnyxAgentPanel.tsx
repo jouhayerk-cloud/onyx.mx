@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useAtomValue } from 'jotai';
+import { themeAtom } from '../../lib/atoms';
 import { OnyxFace } from './face/OnyxFace';
 import { useGaze } from './face/useGaze';
 import { mapWireExpression, FaceExpression } from './face/expressions';
@@ -56,6 +58,8 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
     
     const [text, setText] = useState('');
     const [isComposing, setIsComposing] = useState(false);
+    const theme = useAtomValue(themeAtom);
+    const reducedMotion = useReducedMotion();
     
     useGaze(faceRef);
 
@@ -140,7 +144,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                             <button 
                                 onClick={onClose} 
                                 aria-label={tr('Close')} 
-                                className="p-1 opacity-50 hover:opacity-100 transition-opacity rounded-sm hover:bg-white/10 -mt-1 -mr-1 focus:outline-none"
+                                className="p-2.5 pointer-coarse:p-3 opacity-50 hover:opacity-100 transition-opacity rounded-sm hover:bg-white/10 -mt-1 -mr-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-(--lq-ink)/50"
                             >
                                 <X size={20} />
                             </button>
@@ -184,6 +188,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                                 </span>
                                 <button
                                     role="switch"
+                                    aria-label={tr('Mirror to robot')}
                                     aria-checked={mirror}
                                     disabled={!selectedRobot || !selectedRobot.online}
                                     onClick={() => onMirrorChange(!mirror)}
@@ -234,7 +239,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                             </motion.div>
                         ))}
                         
-                        {agent.phase === 'thinking' && (
+                        {(agent.phase === 'thinking' || agent.phase === 'acting') && (
                             <motion.div 
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
@@ -242,7 +247,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                                 className="flex justify-start"
                             >
                                 <div className="max-w-[90%] rounded-2xl rounded-tl-sm px-3 py-2.5 liquid-glass border border-white/10 shadow-md flex items-center gap-2 opacity-80">
-                                    <ThinkingOrb state="working" size={20} aria-label={tr('Thinking')} />
+                                    <ThinkingOrb state={agent.phase === 'acting' ? 'working' : 'breathing'} size={20} aria-label={tr(agent.phase === 'acting' ? 'Working' : 'Thinking')} />
                                 </div>
                             </motion.div>
                         )}
@@ -281,7 +286,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
             {agent.activity.length > 0 && (
                 <div className="border-t border-white/10 shrink-0 px-4 py-1 liquid-glass">
                     <details className="group">
-                        <summary className="text-[10px] font-black uppercase tracking-[0.2em] opacity-40 cursor-pointer list-none flex items-center gap-2 p-2 hover:opacity-100 transition-opacity select-none focus:outline-none">
+                        <summary className="text-[10px] font-black uppercase tracking-[0.2em] opacity-40 cursor-pointer list-none flex items-center gap-2 p-2 hover:opacity-100 transition-opacity select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-(--lq-ink)/50">
                             <ChevronRight size={12} className="group-open:rotate-90 transition-transform" />
                             {tr('What I did')}
                         </summary>
@@ -322,7 +327,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                     </button>
                     
                     {/* border-beam (Libraries.dev, MIT): travels the composer edge while the agent works. */}
-                    <BorderBeam size="line" colorVariant="mono" active={agent.busy} className="flex-1 min-w-0">
+                    <BorderBeam size="line" colorVariant="mono" theme={theme === 'aqua' ? 'light' : 'dark'} active={agent.busy && !reducedMotion} className="flex-1 min-w-0">
                     <textarea
                         ref={textareaRef}
                         value={text}
@@ -340,7 +345,7 @@ export const OnyxAgentPanel: React.FC<OnyxAgentPanelProps> = ({
                         <button 
                             onClick={agent.stop}
                             aria-label={tr('Stop')}
-                            className="p-[11px] mb-[1px] rounded-full bg-rose-500/20 text-rose-500 border border-rose-500/30 hover:bg-rose-500/30 transition-colors focus:outline-none"
+                            className="p-[11px] mb-[1px] rounded-full bg-rose-500/20 text-rose-500 border border-rose-500/30 hover:bg-rose-500/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-(--lq-ink)/50"
                         >
                             <Square size={16} fill="currentColor" />
                         </button>

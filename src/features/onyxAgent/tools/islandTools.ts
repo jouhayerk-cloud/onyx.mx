@@ -92,7 +92,7 @@ export const islandToolDefinitions = [
         },
         kind: {
           type: "STRING",
-          description: "The kind of toast: 'success', 'error', 'warning', 'loading', 'info', 'agent'."
+          description: "The kind of toast: 'success', 'error', 'warning', 'info', 'agent'."
         }
       },
       required: ["message", "kind"]
@@ -180,7 +180,7 @@ export function createIslandToolHandlers(ctx: IslandToolContext): Record<string,
       const kind = typeof args.kind === 'string' ? args.kind as NotifyKind : 'info';
       if (!message) return { ok: false, error: 'missing message' };
       
-      const validKinds: NotifyKind[] = ['success', 'error', 'warning', 'loading', 'info', 'agent'];
+      const validKinds: NotifyKind[] = ['success', 'error', 'warning', 'info', 'agent'];
       const actualKind = validKinds.includes(kind) ? kind : 'info';
       
       ctx.showToast(message, actualKind);

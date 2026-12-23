@@ -33,10 +33,10 @@ const ALL_EXPRESSIONS: StackChanExpression[] = [
 ];
 
 const PRESET_PHRASES = [
-  { label: '👋 Greeting', text: '¡Hola! Bienvenido al sistema Onyx.mx', lang: 'es' as const },
-  { label: '✅ Verified', text: 'Pieza de inventario verificada con éxito', lang: 'es' as const },
-  { label: '📦 Crate Packed', text: 'Caja manifestada y asegurada en el almacén', lang: 'es' as const },
-  { label: '⚡ System Ready', text: 'OnyxChan robotics edge terminal online', lang: 'en' as const },
+  { label: 'Greeting', text: '¡Hola! Bienvenido al sistema Onyx.mx', lang: 'es' as const },
+  { label: 'Verified', text: 'Pieza de inventario verificada con éxito', lang: 'es' as const },
+  { label: 'Crate Packed', text: 'Caja manifestada y asegurada en el almacén', lang: 'es' as const },
+  { label: 'System Ready', text: 'OnyxChan robotics edge terminal online', lang: 'en' as const },
 ];
 
 export function PicoBridgeView({ hideHeader = false, hideFleet = false }: { hideHeader?: boolean, hideFleet?: boolean } = {}) {
@@ -452,8 +452,8 @@ export function PicoBridgeView({ hideHeader = false, hideFleet = false }: { hide
 
             {/* Sub-HUD Gaze Info */}
             <div className="mt-3 flex items-center justify-between w-full max-w-[400px] text-[10px] font-mono text-neutral-400">
-              <span>{tr("👁 Interactive cursor tracking active")}</span>
-              <span className="text-purple-300">{mirrorMode ? tr("🪞 Mirror Mode") : tr("Direct View")}</span>
+              <span>{tr("Interactive cursor tracking active")}</span>
+              <span className="text-purple-300">{mirrorMode ? tr("Mirror Mode") : tr("Direct View")}</span>
             </div>
 
             <div className="mt-2 w-full max-w-[400px]">
@@ -611,7 +611,7 @@ export function PicoBridgeView({ hideHeader = false, hideFleet = false }: { hide
                     }}
                     className="text-[10px] font-mono text-neutral-400 hover:text-neutral-200 transition-colors flex items-center gap-1"
                   >
-                    <span>{phrase.label}</span>
+                    <span>{tr(phrase.label)}</span>
                   </button>
                 ))}
               </div>

@@ -436,11 +436,11 @@
   color: var(--ui-ink);
 }
 
-/* ── Active Loading Turn Skeleton ────────────────────────────────────────── */
+/* ── Active Loading Turn ─────────────────────────────────────────────────── */
 .onyx-stream-loading {
   width: min(100%, 440px);
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 8px;
   padding: 4px 0;
 }
@@ -449,24 +449,6 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--ui-accent-text);
-}
-
-.onyx-stream-skeleton {
-  height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ui-edge) 55%, transparent) 25%,
-    color-mix(in srgb, var(--ui-edge-hi) 85%, transparent) 50%,
-    color-mix(in srgb, var(--ui-edge) 55%, transparent) 75%
-  );
-  background-size: 200% 100%;
-  animation: onyxShimmer 1.4s ease-in-out infinite;
-}
-
-@keyframes onyxShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
 }
 
 /* ── Functional Layer: Bottom Liquid Glass Two-Tier Composer ─────────────── */
@@ -599,6 +581,24 @@
   color: var(--ui-accent-text);
 }
 
+/* Voice glow (voice-glow): an overlay behind the composer's controls; wrapping them would remount the textarea. */
+.onyx-cmdbar-dock {
+  position: relative;
+}
+
+.onyx-cmdbar-dock > .onyx-cmdbar-voice {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.onyx-cmdbar-bar,
+.onyx-cmdbar-input-row {
+  position: relative;
+  z-index: 1;
+}
+
 /* Row 2: LARGE Text Input */
 .onyx-cmdbar-input-row {
   display: flex;
@@ -643,6 +643,19 @@
   transform: scale(0.96);
 }
 
+@media (pointer: coarse) {
+  .onyx-cmdbar-pill {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .onyx-cmdbar-icon-btn,
+  .onyx-cmdbar-send {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .onyx-chan-hero-orb,
   .onyx-chan-bubble-orb,
@@ -654,9 +667,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .onyx-stream-skeleton {
-    animation: none;
-  }
   .onyx-chan-hero-orb,
   .onyx-chan-bubble-orb,
   .onyx-chan-bubble-icon,

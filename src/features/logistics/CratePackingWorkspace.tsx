@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { InventoryItem } from '../../lib/Types';
 import { normalizeInventoryData } from '../../lib/utils';
 import { gsap } from 'gsap';
+import { Box, Columns2, Ruler } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { CrateCutfileStencilView, getContainerClassification, WarehouseContainerOption } from './CrateCutfileStencilView';
 
@@ -573,7 +574,7 @@ export const CratePackingWorkspace: React.FC<CratePackingWorkspaceProps> = ({
                 <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 p-1 bg-black/80 backdrop-blur-xl border border-white/10 rounded-full shadow-2xl">
                     {/* Classification Tag */}
                     <div className={`hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${containerClassification.bg} ${containerClassification.border} ${containerClassification.color}`}>
-                        <span>{containerClassification.icon}</span>
+                        <containerClassification.icon size={12} aria-hidden="true" />
                         <span>{containerClassification.badge}</span>
                     </div>
 
@@ -588,7 +589,7 @@ export const CratePackingWorkspace: React.FC<CratePackingWorkspaceProps> = ({
                                     : 'text-white/50 hover:text-white/80 hover:bg-white/5 border border-transparent font-medium'
                             }`}
                         >
-                            <span>📦</span>
+                            <Box size={13} aria-hidden="true" />
                             <span>{tr("3D Isometric Crate")}</span>
                         </button>
 
@@ -602,7 +603,7 @@ export const CratePackingWorkspace: React.FC<CratePackingWorkspaceProps> = ({
                                     : 'text-white/50 hover:text-white/80 hover:bg-white/5 border border-transparent font-medium'
                             }`}
                         >
-                            <span>📐</span>
+                            <Ruler size={13} aria-hidden="true" />
                             <span>{tr("2D Laser Stencil")}</span>
                         </button>
 
@@ -617,7 +618,7 @@ export const CratePackingWorkspace: React.FC<CratePackingWorkspaceProps> = ({
                             }`}
                             title={tr("Dual View: Side-by-side 3D Crate and 2D Laser Stencil")}
                         >
-                            <span className="text-sm leading-none">◫</span>
+                            <Columns2 size={13} aria-hidden="true" />
                             <span>{tr("Dual Split View")}</span>
                         </button>
                     </div>

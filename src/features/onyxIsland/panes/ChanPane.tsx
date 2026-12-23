@@ -15,9 +15,10 @@ import {
     Package,
     Eye
 } from 'lucide-react';
-import { useAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
+import { ThinkingOrb } from 'thinking-orbs';
 import { islandChanDraftAtom } from '../islandState';
-import { inventoryArtifactConfigAtom } from '../../../lib/atoms';
+import { inventoryArtifactConfigAtom, themeAtom } from '../../../lib/atoms';
 import { useOnyxAgentWiring } from '../../onyxAgent/useOnyxAgentWiring';
 import { isCompanionAvailable, isColibriAvailable } from '../../../lib/ai/providers';
 import { fetchColibriModels } from '../../../lib/ai/providers/colibri';
@@ -203,6 +204,7 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
     const wiring = useOnyxAgentWiring();
     const { agent, robot, mirror, setMirror } = wiring;
     const [, setInventoryArtifactConfig] = useAtom(inventoryArtifactConfigAtom);
+    const theme = useAtomValue(themeAtom);
 
     const [text, setText] = useState('');
     const [isOnline, setIsOnline] = useState(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -464,7 +466,7 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
                             }}
                         >
                             <span className="chan-local-dot" />
-                            <span>{companionActive ? 'LiteRT-LM (Qwen 1.5B)' : 'Enable Local SLM'}</span>
+                            <span>{companionActive ? 'LiteRT-LM (Qwen 1.5B)' : tr('Enable Local SLM')}</span>
                         </button>
                     )}
                     {(hasColibri || isDesktop) && (
@@ -720,9 +722,8 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
                 {agent.phase === 'thinking' && (
                     <div className="chan-message-row chan-message-row--assistant">
                         <div className="chan-thinking-bubble">
-                            <span className="chan-thinking-dot" />
-                            <span className="chan-thinking-dot" />
-                            <span className="chan-thinking-dot" />
+                            {/* theme is explicit: the root always carries .dark, so 'auto' would draw light dots on aqua */}
+                            <ThinkingOrb state="breathing" size={20} theme={theme === 'aqua' ? 'light' : 'dark'} aria-hidden="true" />
                             <span className="onyx-sr-only">{tr('Chan is thinking')}</span>
                             {colibriActive && (
                                 <>

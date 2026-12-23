@@ -53,7 +53,9 @@ import {
     showInventoryPaymentsAtom,
     showInventoryLogisticsAtom,
     showInventoryGeneratedAtom,
-    inventoryHexRangeAtom
+    inventoryHexRangeAtom,
+    syncStatusAtom,
+    TOP_BAR_SEARCH_ATOM
 } from '../../lib/atoms';
 import { itemHistogram, rangeShare, RANGE_MIN_SHARE } from '../../lib/hexColorMap';
 import { WireframeCrate } from '../../components/CrateVisuals';
@@ -82,6 +84,7 @@ import { validateCopy } from '../../lib/copyValidation';
 import { COLOR_PALETTE, ALLOWED_SHOPIFY_COLORS } from '../../lib/colorExtractor';
 import { X, Edit2, ChevronDown, Menu, Filter, Upload, Video, Pencil, Maximize2, Trash2, ChevronLeft, ChevronRight, CheckCircle, ArrowUpDown, ArrowUp, ArrowDown, Layers, Box, Tag, FileText, CloudUpload, Check, Share2, Copy, LayoutList, LayoutGrid, Layout, QrCode, ScanBarcode, Printer, Nfc, Package, Truck, CreditCard, Link } from 'lucide-react';
 import { tr } from '../../lib/i18n';
+import { Key } from '../../components/ui';
 import { ItemDetailsModal } from './ItemDetailsModal';
 import { ThreeModelFullscreenModal } from './ThreeModelViewer';
 
@@ -411,10 +414,10 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
         e.stopPropagation();
         if (inBag) {
             setBag(bag => bag.filter((b: any) => b.row !== item.row));
-            toast.error(tr("Removed from Store Bag"), { icon: '🗑️' });
+            toast.error(tr("Removed from Store Bag"));
         } else {
             setBag(bag => [...bag, item]);
-            toast.success(tr("Added to Store Bag"), { style: { background: 'var(--main-color)', color: '#000' }, icon: '🛍️' });
+            toast.success(tr("Added to Store Bag"), { style: { background: 'var(--main-color)', color: '#000' } });
         }
     };
 
@@ -636,7 +639,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             onClick={(e) => {
                 e.stopPropagation();
                 navigator.clipboard.writeText(calculated.bookBarcode);
-                toast.success(`Tag ID Copied: ${calculated.bookBarcode}`, { icon: '🏷️' });
+                toast.success(`Tag ID Copied: ${calculated.bookBarcode}`);
             }}
             title={calculated.bookBarcode}
             className="vendor-tag inline-flex items-center rounded text-black text-[13px] leading-none font-black uppercase tracking-tight shadow-sm w-fit max-w-full hover:scale-105 active:scale-95 transition-all overflow-hidden"
@@ -1708,7 +1711,6 @@ export const UnifiedInventoryView = () => {
         const tagString = tags.join(' ');
         navigator.clipboard.writeText(tagString).then(() => {
             toast.success(`Copied ${tags.length} Barcode Tags`, {
-                icon: '📋',
                 style: { background: 'var(--main-color)', color: '#000' }
             });
         });
@@ -2125,6 +2127,29 @@ export const UnifiedInventoryView = () => {
         return () => io.disconnect();
     }, [viewMode, galleryLimit, displayItems.length, getScrollElement]);
 
+    // ── Failed first load and empty results ──
+    const syncStatus = useAtomValue(syncStatusAtom);
+    // The first pull (lib/database) reports no status, so a long wait with nothing counts as a failed load too.
+    const [loadTimedOut, setLoadTimedOut] = useState(false);
+    useEffect(() => {
+        setLoadTimedOut(false);
+        if (!isLoading) return;
+        const timer = setTimeout(() => setLoadTimedOut(true), 30_000);
+        return () => clearTimeout(timer);
+    }, [isLoading]);
+
+    const setSearchTerm = useSetAtom(inventorySearchTermAtom);
+    const setTopBarSearch = useSetAtom(TOP_BAR_SEARCH_ATOM);
+    const setShapeFilter = useSetAtom(inventoryShapeFilterAtom);
+    const setContentFilter = useSetAtom(inventoryContentFilterAtom);
+    const setMaterialColorFilter = useSetAtom(inventoryMaterialColorFilterAtom);
+    const setHexRange = useSetAtom(inventoryHexRangeAtom);
+    const clearSearchAndFilters = () => {
+        setSearchTerm(''); setTopBarSearch('');
+        setStatusFilter('All'); setVendorFilter(['All']); setCategoryFilter('All'); setMaterialFilter('All');
+        setShapeFilter([]); setContentFilter([]); setMaterialColorFilter([]); setHexRange(null);
+    };
+
     // Ken Burns Logic — deferred 2s after mount so it doesn't compete with initial render
     const [bgMediaUrls, setBgMediaUrls] = useState<string[]>([]);
     useEffect(() => {
@@ -2210,10 +2235,21 @@ export const UnifiedInventoryView = () => {
                     }
                 >
 
-                    {isLoading && items.length === 0 ? (
-                        viewMode === 'list'
+                    {isLoading ? (
+                        loadTimedOut || syncStatus === 'error' ? (
+                            <div role="alert" className="ui-root col-span-full flex flex-col items-center gap-3 px-3 py-16 text-center">
+                                <p>{tr('Inventory did not load.')}</p>
+                                {/* A reload, not a version bump: that poll does nothing until a full pull has succeeded once. */}
+                                <Key className="pointer-coarse:min-h-11" onClick={() => window.location.reload()}>{tr('Retry')}</Key>
+                            </div>
+                        ) : viewMode === 'list'
                             ? <InventorySkeletonList />
                             : <InventorySkeletonGrid />
+                    ) : displayItems.length === 0 ? (
+                        <div role="status" className="ui-root col-span-full flex flex-col items-center gap-3 px-3 py-16 text-center">
+                            <p>{tr('No items match the search and filters.')}</p>
+                            <Key className="pointer-coarse:min-h-11" onClick={clearSearchAndFilters}>{tr('Clear Filters')}</Key>
+                        </div>
                     ) : (
                         viewMode === 'list' ? (
                             <>

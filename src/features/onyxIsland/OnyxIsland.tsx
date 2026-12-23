@@ -266,7 +266,13 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   }, [isInventoryRibbon, mode]);
   
   const leftFit = fitTools(budget, leftLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
-  const rightFit = fitTools(budget, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
+  let rightFit = fitTools(budget, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
+  // tools with no launcher (not pinned, or past the cap) still need More, even when every launcher fits: make room for it
+  const moreForHidden = leftFit.overflow.length === 0 && rightFit.overflow.length === 0
+    && allTools.length > leftLaunchers.length + rightLaunchers.length + subRow.length;
+  if (moreForHidden && rightFit.width + islandIconWidth > budget) {
+    rightFit = fitTools(budget - islandIconWidth, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
+  }
 
   const currentLevel = isShelfVisible ? 3 : (storedDeploy === 'auto' ? Math.max(leftFit.level, rightFit.level) : storedDeploy);
   const minLevel = hasLaunchers ? 1 : 0;
@@ -289,6 +295,13 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       return () => clearTimeout(t);
     }
   }, [isShelfVisible, storedDeploy, isInside, mode]);
+  // Opening the island on Chan or the Inbox expands that panel. Only mode and pane re-run this, so it can be collapsed again.
+  useEffect(() => {
+    if (mode === 'surface' && (pane === 'chat' || pane === 'notifications')) {
+      setStackOpen(p => p[pane] ? p : { ...p, [pane]: true });
+    }
+  }, [mode, pane, setStackOpen]);
+
   // Toasts are rendered exclusively by OnyxToastIsland; keep primary island in rest/surface.
   useEffect(() => {
     if (mode === 'peek' || mode === 'card') {
@@ -317,6 +330,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       if (mode === 'surface' && e.altKey && !e.ctrlKey && !e.metaKey && TAB_KEYS[e.code]) {
         e.preventDefault();
         setPane(TAB_KEYS[e.code]);
+        setStackOpen(p => ({ ...p, [TAB_KEYS[e.code]]: true }));   // the pane may not change, so the effect above would not run
         return;
       }
 
@@ -354,7 +368,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [mode, setMode, setPane, tempShelfOpen, handleDeployUp, handleDeployDown]);
+  }, [mode, setMode, setPane, setStackOpen, tempShelfOpen, handleDeployUp, handleDeployDown]);
 
   const prevModeRef = useRef(mode);
   useEffect(() => {
@@ -384,7 +398,9 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   }
 
   const handleFaceClick = () => {
-    if (mode === 'rest') setMode('surface');
+    if (mode !== 'rest') return;
+    if (activeView === 'inventory' && listItem) setPane('item');   // Chan and Inbox stay in the stack below it
+    setMode('surface');
   };
 
   const runTool = (tool: ToolDescriptor) => {
@@ -553,6 +569,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                   setStoredDeploy('auto');
                   setTempShelfOpen(false);
                 }}
+                onMore={() => { setMode('surface'); setPane('tools'); }}
                 onAskChan={(t) => {
                   if (t) setChanDraft(t);
                   setPane('chat');
@@ -605,7 +622,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                       tools={rightFit.visible}
                       onRun={runTool}
                       showLabels={rightFit.showLabels}
-                      overflow={rightFit.overflow.length > 0}
+                      overflow={rightFit.overflow.length > 0 || moreForHidden}
                       onMore={() => { setMode('surface'); setPane('tools'); }}
                     />
                     {hasLaunchers && (

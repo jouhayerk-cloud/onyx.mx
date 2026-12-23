@@ -328,17 +328,40 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
   transition: background 0.2s;
   border-bottom-left-radius: 28px;
   border-bottom-right-radius: 28px;
   flex-shrink: 0;
 }
-.isb-footer:hover {
+.isb-footer:has(> .isb-settings-btn:hover) {
   background-color: rgba(255,255,255,0.05);
 }
 .isb-footer-active {
   background-color: rgba(255,255,255,0.1);
+}
+/* the padding is a larger hit area; the negative margin keeps the gear where it was */
+.isb-settings-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  margin: -8px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .isb-footer button {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .isb-footer .isb-footer-sync {
+    scale: 1;
+    transform: none !important;
+  }
+  .isb-footer .isb-footer-sync button {
+    margin-block: -8px;
+  }
 }
 
 /* The panel is fixed, so the page makes room for it: the content column follows the sidebar state
@@ -479,7 +502,7 @@ html.theme-aqua .isb-footer {
   color: #0b2a33 !important;
 }
 
-html.theme-aqua .isb-footer:hover {
+html.theme-aqua .isb-footer:has(> .isb-settings-btn:hover) {
   background-color: rgba(11, 42, 51, 0.05) !important;
 }
 

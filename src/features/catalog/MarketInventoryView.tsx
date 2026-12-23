@@ -145,7 +145,7 @@ const MarketItemCard: React.FC<MarketItemCardProps> = ({
           style={{ background: item.data.color || 'transparent' }}
         />
         {statusClass && <div className={`status-dot ${statusClass} absolute top-1 right-1 z-[2]`} title={`Status: ${statusClass}`}></div>}
-        {isLoading && <div className="absolute inset-0 flex items-center justify-center scale-50"><LoadingIndicator /></div>}
+        {isLoading && <div className="absolute inset-0 flex items-center justify-center"><LoadingIndicator size={20} /></div>}
         {imageDataUrl ? (
           <img src={imageDataUrl} alt={norm.shape} />
         ) : (

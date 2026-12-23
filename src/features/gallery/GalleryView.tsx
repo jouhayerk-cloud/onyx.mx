@@ -9,7 +9,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, UploadClo
 import { activeViewAtom, galleryItemIdsAtom, inventoryAtom } from '../../lib/atoms';
 import { Key, Segmented, StatusPill } from '../../components/ui';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
-import { tr } from '../../lib/i18n';
+import { tr, trf } from '../../lib/i18n';
+import { setWorkHeld } from '../../lib/workGuard';
+import toast from '../onyxIsland/notify/toast';
 import {
     canvasToJpeg, galleryFileName, galleryReadiness, galleryRow, GalleryLayout, renderGalleryFrame, toGalleryItem,
 } from './galleryFrame';
@@ -21,6 +23,10 @@ function downloadBlob(blob: Blob, name: string) {
     a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+// Module level: a publish keeps running after the view is left (sidebar), so a remount must not start a second one.
+let publishingNow = false;
+const PUBLISH_WORK = Symbol('gallery-publish');
 
 export function GalleryView() {
     const inventory = useAtomValue(inventoryAtom);
@@ -50,7 +56,10 @@ export function GalleryView() {
 
     // Ready items one after another; not-ready ones are skipped (Ramses: skip and flag). One failure does not stop the rest.
     const publishAll = async () => {
-        setFailures([]); setError(null);
+        if (publishingNow) { toast(tr('A publish is already running.')); return; }
+        publishingNow = true;
+        setWorkHeld(PUBLISH_WORK, true); // held here, not by a hook, so it outlives the view
+        setFailures([]);
         const failed: string[] = [];
         const ready = queue.filter(q => q.readiness.ready);
         for (let n = 0; n < ready.length; n++) {
@@ -63,12 +72,17 @@ export function GalleryView() {
             }
             setLog(readGalleryLog());
         }
+        const failedItems = failed.length;
         setPublishing(`${tr('Saving to the database')}...`);
         const db = await saveGalleryLogToDb().catch((e: any) => ({ saved: 0, pending: -1, error: String(e?.message || e) }));
         setLog(readGalleryLog());
         if (db.error) failed.push(`${tr('Database')}: ${db.error}. ${tr('Drive files are saved; the record is kept on this device and retried on the next publish.')}`);
         setPublishing(null);
         setFailures(failed);
+        publishingNow = false;
+        setWorkHeld(PUBLISH_WORK, false);
+        (failed.length ? toast.error : toast.success)(
+            trf('Gallery publish finished: {published} published, {failed} failed.', { published: ready.length - failedItems, failed: failedItems }));
     };
 
     const entry = queue[Math.min(current, queue.length - 1)];
@@ -88,7 +102,7 @@ export function GalleryView() {
                 url = URL.createObjectURL(blob);
                 setPreview({ url, blob });
             })
-            .catch(e => { if (alive) setError(String(e?.message || e)); })
+            .catch(e => { if (alive) { setPreview(null); setError(String(e?.message || e)); } })
             .finally(() => { if (alive) setBusy(false); });
         return () => { alive = false; if (url) URL.revokeObjectURL(url); };
     }, [entry, imageIndex, imageCount, layout]);
@@ -114,7 +128,7 @@ export function GalleryView() {
     return (
         <div className="ui-root flex h-full min-h-0 flex-col gap-3 p-3">
             <div className="liquid-surface flex flex-wrap items-center gap-2 rounded-md p-2">
-                <Key size="sm" variant="quiet" icon={<ArrowLeft size={14} />} onClick={() => setActiveView('inventory')}>{tr('Back')}</Key>
+                <Key size="sm" variant="quiet" icon={<ArrowLeft size={14} />} disabled={!!publishing} onClick={() => setActiveView('inventory')}>{tr('Back')}</Key>
                 {queue.length > 1 && queue.map((q, i) => (
                     <Key key={q.id} size="sm" variant={i === current ? 'go' : 'quiet'} onClick={() => setCurrent(i)}>
                         {q.g.tagid || q.id}
@@ -174,7 +188,7 @@ export function GalleryView() {
                 ) : preview ? (
                     <img src={preview.url} alt={galleryFileName(entry.g, imageIndex, layout)}
                         className="max-h-full max-w-full object-contain" style={{ opacity: busy ? 0.6 : 1 }} />
-                ) : (
+                ) : error ? null : (
                     <LoadingIndicator />
                 )}
             </div>

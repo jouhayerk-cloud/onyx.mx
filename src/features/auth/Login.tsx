@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { BorderBeam } from 'border-beam';
 import { ThinkingOrb } from 'thinking-orbs';
 import { useTranslation } from '../../lib/hooks';
 import { LivingLogo } from '../../components/LivingLogo';
@@ -17,6 +16,7 @@ export function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -25,6 +25,8 @@ export function Login() {
     setError('');
     setNotice('');
     if (!email) { setError(tr('Type your email first, then tap Forgot password.')); return; }
+    // Its own flag: `loading` would put the sign-in button into "Signing in…".
+    setSending(true);
     try {
       const { supabase } = await import('../../lib/supabase');
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
@@ -32,6 +34,8 @@ export function Login() {
       setNotice(tr('Check your email for the reset link.'));
     } catch (err: any) {
       setError(err.message || tr('Could not send the reset email'));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -60,7 +64,7 @@ export function Login() {
       settled = true;
       clearTimeout(loginTimeout);
       // On success App swaps this screen out via the auth listener, so loading stays on until then.
-      if (error) { setError(error.message); setLoading(false); }
+      if (error) { setError(error.code === 'invalid_credentials' ? tr('Wrong email or password.') : error.message); setLoading(false); }
     } catch (err: any) {
       if (settled) return;
       settled = true;
@@ -117,7 +121,7 @@ export function Login() {
             <div className="lgn-field">
               <div className="lgn-row">
                 <label htmlFor="login-password" className="lgn-label">{tr('Password')}</label>
-                <button type="button" onClick={handleForgot} className="lgn-link">{tr('Forgot password?')}</button>
+                <button type="button" onClick={handleForgot} disabled={sending} aria-busy={sending} className="lgn-link">{sending ? tr('Sending…') : tr('Forgot password?')}</button>
               </div>
               <div className="lgn-box">
                 <Lock size={18} className="lgn-icon" aria-hidden />
@@ -156,13 +160,10 @@ export function Login() {
             )}
             {notice && <p role="status" className="lgn-msg lgn-msg--ok">{notice}</p>}
 
-            {/* border-beam (Libraries.dev): breathes around the button while the sign-in is in flight. */}
-            <BorderBeam size="pulse-inner" colorVariant="mono" theme="light" active={loading} className="lgn-beam">
-              <button type="submit" disabled={loading} aria-busy={loading} className="lgn-btn">
-                {loading && <ThinkingOrb state="connecting" size={20} theme="light" aria-hidden />}
-                {loading ? tr('Signing in…') : tr('Sign in')}
-              </button>
-            </BorderBeam>
+            <button type="submit" disabled={loading} aria-busy={loading} className="lgn-btn">
+              {loading && <ThinkingOrb state="connecting" size={20} theme="light" aria-hidden />}
+              {loading ? tr('Signing in…') : tr('Sign in')}
+            </button>
           </form>
         </div>
 

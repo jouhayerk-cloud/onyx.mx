@@ -81,10 +81,12 @@
 .lgn-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 
 .lgn-link {
-  appearance: none; border: 0; background: none; padding: 4px 0; margin: 0; cursor: pointer;
+  appearance: none; border: 0; background: none; padding: 12px 0; margin: -8px 0; cursor: pointer;
   font: inherit; font-size: 13px; color: var(--ink-2); border-radius: 6px;
 }
 .lgn-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.lgn-link:disabled { cursor: progress; opacity: .6; }
+@media (pointer: coarse) { .lgn-link { min-height: 44px; } }
 
 /* Inputs: shallow glass wells pressed into the slab */
 .lgn-box { position: relative; }
@@ -134,9 +136,8 @@
 .lgn-msg--ok { color: #0a7a55; background: rgba(236, 253, 245, 0.75); border: 1px solid rgba(10, 122, 85, 0.2); }
 
 /* Primary: clear glass with a top sheen, no tint */
-.lgn-beam { margin-top: 6px; }
 .lgn-btn {
-  appearance: none; margin: 0; cursor: pointer;
+  appearance: none; margin: 6px 0 0; cursor: pointer;
   width: 100%; height: 50px; border-radius: 15px;
   display: flex; align-items: center; justify-content: center; gap: 10px;
   border: 1px solid rgba(255, 255, 255, 0.8);

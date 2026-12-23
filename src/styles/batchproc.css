@@ -417,11 +417,10 @@
 /* ══ Above the island ═════════════════════════════════════════════════════
    The hub sits above the island layer (10050), so what it opens from <body>
    (the photo viewer, the review drawer on narrow screens) must sit above the
-   hub, and so must an island toast, which lives in the island layer. */
+   hub. */
 body:has(#batchproc) .ui-root.ui-lightbox { z-index: 10130; }
 body:has(#batchproc) .ui-root.ui-drawer-scrim { z-index: 10110; }
 body:has(#batchproc) .ui-root.ui-drawer--overlay { z-index: 10111; }
-body:has(#batchproc) .onyx-island-layer:has(.onyx-island--peek, .onyx-island--card) { z-index: 10200; }
 
 /* Type floor on desktop is 10px, and small keys are 28px (the default desktop
    control size), not 24. */

@@ -78,9 +78,12 @@ export interface PublicArtifactRecord {
 
 export async function fetchPublicArtifactRecord(tagId: string): Promise<PublicArtifactRecord | null> {
     if (!tagId) return null;
+    // null means "no such piece" (404). Any other failure is thrown once the fallback has also come up empty.
+    let failure: unknown;
     try {
         const res = await fetch(`${ARTIFACT_FN}?tagid=${encodeURIComponent(tagId)}&format=json`);
-        if (!res.ok) return null;
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`artifact HTTP ${res.status}`);
         const body = await res.json();
         if (!body?.found || !body.artifact) return null;
         const artifact: PublicArtifactRecord = body.artifact;
@@ -96,6 +99,7 @@ export async function fetchPublicArtifactRecord(tagId: string): Promise<PublicAr
         return artifact;
     } catch (err) {
         console.error('[artifact] public record lookup failed:', err);
+        failure = err;
     }
 
     try {
@@ -164,7 +168,7 @@ export async function fetchPublicArtifactRecord(tagId: string): Promise<PublicAr
     } catch (e) {
         console.error('[artifact] fallback resolve failed:', e);
     }
-    return null;
+    throw failure;
 }
 
 export async function resolveArtifact(tagId: string, options: { exchangeRate?: number; workbookPrefix?: string } = {}): Promise<ResolvedArtifact | null> {

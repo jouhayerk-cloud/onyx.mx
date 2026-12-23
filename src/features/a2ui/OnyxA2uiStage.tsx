@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import ReactMarkdown from 'react-markdown';
+import { ThinkingOrb } from 'thinking-orbs';
 import {
     A2uiSurface,
     MarkdownComponentContext,
@@ -547,9 +548,8 @@ export const OnyxA2uiStage: React.FC<OnyxA2uiStageProps> = ({
                             {agent.busy && (
                                 <div className="onyx-stream-turn is-model">
                                     <div className="onyx-stream-loading" role="status" aria-live="polite">
+                                        <ThinkingOrb state={agent.phase === 'acting' ? 'working' : 'breathing'} size={20} aria-hidden />
                                         <div className="onyx-stream-loading-label">{activeActivityLabel}</div>
-                                        <div className="onyx-stream-skeleton" style={{ width: '64%' }} />
-                                        <div className="onyx-stream-skeleton" style={{ width: '42%' }} />
                                     </div>
                                 </div>
                             )}

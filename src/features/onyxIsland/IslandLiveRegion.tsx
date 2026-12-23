@@ -12,12 +12,12 @@ export const IslandLiveRegion: React.FC = () => {
   const clearTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!current) return;
-    
-    const key = `${current.id}-${current.updatedAt}`;
-    if (lastAnnouncedKey.current === key) return;
-    
-    lastAnnouncedKey.current = key;
+    if (!current) {
+      lastAnnouncedKey.current = null;
+      return;
+    }
+    // a device's running readout (the scale) would talk without stopping
+    if (current.source === 'device' && current.kind === 'loading') return;
     
     let text = '';
     if (current.title || current.message) {
@@ -28,6 +28,11 @@ export const IslandLiveRegion: React.FC = () => {
     }
     
     if (!text) return;
+
+    // keyed on what is said, not updatedAt: an update that changes nothing audible is not repeated
+    const key = `${current.id}-${current.kind}-${text}`;
+    if (lastAnnouncedKey.current === key) return;
+    lastAnnouncedKey.current = key;
 
     // clear first so an identical message announced twice in a row still changes the DOM text
     setAssertiveText('');

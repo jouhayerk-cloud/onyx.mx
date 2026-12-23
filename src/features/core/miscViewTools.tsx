@@ -5,7 +5,6 @@ import { tr } from '../../lib/i18n';
 import { currencyModeAtom, adminViewModeAtom, userAtom, localStatusOpenAtom } from '../../lib/atoms';
 import { ONYX_MESH_TOPOLOGY } from '../../lib/network/localMeshMap';
 import { useRegisterTools, type ToolDescriptor, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
-import toast from 'react-hot-toast';
 
 /** Fleet / operator administration (Operators, Edge Fleet, Mesh, Colibri): Developer and Admin only. */
 export const isStaffRole = (role: string | null | undefined): boolean => role === 'Developer' || role === 'Admin';

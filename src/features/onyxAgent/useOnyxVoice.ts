@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAtomValue } from 'jotai';
 import { languageAtom } from '../../lib/atoms';
+import { tr } from '../../lib/i18n';
 
 const TAG_ID_SPEECH_REGEX = /\b(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{6,14}\b/g;
 
@@ -28,12 +29,14 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
     const [isListening, setIsListening] = useState(false);
     const [isSpeaking, setIsSpeaking] = useState(false);
     const [autoSpeak, setAutoSpeak] = useState(false);
-    const [micLevel, setMicLevel] = useState(0);
     const [voiceError, setVoiceError] = useState<string | null>(null);
 
     const recognitionRef = useRef<any>(null);
     const isListeningRef = useRef(false);
     const transcriptRef = useRef('');
+    // A ref, not state: it changes every animation frame, and state would re-render all of Home.
+    const micLevelRef = useRef(0);
+    const getMicLevel = useCallback(() => micLevelRef.current, []);
     const audioCtxRef = useRef<AudioContext | null>(null);
     const analyserRef = useRef<AnalyserNode | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
@@ -58,7 +61,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
             streamRef.current.getTracks().forEach((t) => t.stop());
             streamRef.current = null;
         }
-        setMicLevel(0);
+        micLevelRef.current = 0;
     }, []);
 
     const stopListening = useCallback(() => {
@@ -114,7 +117,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
     const startListening = useCallback(async () => {
         const Recognition = getSpeechRecognitionCtor();
         if (!Recognition) {
-            setVoiceError('Speech recognition not supported in this browser.');
+            setVoiceError(tr('Speech recognition not supported in this browser.'));
             return;
         }
 
@@ -131,7 +134,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
 
             rec.onresult = (event: any) => {
                 let text = '';
-                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                for (let i = 0; i < event.results.length; ++i) {
                     text += event.results[i][0].transcript;
                 }
                 const trimmed = text.trim();
@@ -142,7 +145,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
             };
 
             rec.onerror = (e: any) => {
-                if (e?.error === 'not-allowed') setVoiceError('Microphone access denied.');
+                if (e?.error === 'not-allowed') setVoiceError(tr('Microphone access denied.'));
                 if (e?.error !== 'no-speech') {
                     isListeningRef.current = false;
                     setIsListening(false);
@@ -188,13 +191,13 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
                     let sum = 0;
                     for (let i = 0; i < data.length; i++) sum += data[i];
                     const avg = sum / data.length;
-                    setMicLevel(Math.min(1, (avg / 64) * 1.5));
+                    micLevelRef.current = Math.min(1, (avg / 64) * 1.5);
                     rafRef.current = requestAnimationFrame(tick);
                 };
                 tick();
             }
         } catch (err: any) {
-            setVoiceError(err?.message || 'Unable to start voice capture.');
+            setVoiceError(err?.message || tr('Unable to start voice capture.'));
             stopListening();
         }
     }, [appLanguage, cleanupAudio, stopListening, stopSpeaking]);
@@ -218,7 +221,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
         isSpeaking,
         autoSpeak,
         setAutoSpeak,
-        micLevel,
+        getMicLevel,
         voiceError,
         startListening,
         stopListening,

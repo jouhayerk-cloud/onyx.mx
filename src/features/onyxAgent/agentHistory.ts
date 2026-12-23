@@ -114,3 +114,19 @@ export function buildPastChatSession(messages: readonly Message[]): PastChatSess
         messages: allClean,
     };
 }
+
+/**
+ * Moves the current conversation into this user's Past Chats. Past chats belong to one user: another user's list is
+ * replaced, never merged, and a conversation that is not this user's is left alone.
+ */
+export const archiveChatAtom = atom(null, (get, set, uid: string | null) => {
+    if (!uid || get(onyxAgentHistoryOwnerAtom) !== uid) return;
+    const built = buildPastChatSession(get(onyxAgentMessagesAtom));
+    if (!built) return;
+    const prev = get(onyxPastChatsOwnerAtom) === uid ? get(onyxPastChatsAtom) : [];
+    if (prev[0]?.id === built.id) return;
+    const next = [built, ...prev.filter((s) => s.id !== built.id)].slice(0, MAX_PAST_SESSIONS);
+    set(onyxPastChatsOwnerAtom, uid);
+    set(onyxPastChatsAtom, next);
+    savePastChats(uid, next);
+});

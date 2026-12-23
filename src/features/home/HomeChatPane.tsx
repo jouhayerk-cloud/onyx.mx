@@ -206,7 +206,7 @@ export const HomeChatPane: React.FC<HomeChatPaneProps> = ({
                         <OnyxFace
                             size={44}
                             expression={faceExpression}
-                            speakingLevel={agent.phase === 'speaking' || voice.isSpeaking ? 0.55 : voice.isListening ? Math.max(0.2, voice.micLevel) : 0}
+                            speakingLevel={agent.phase === 'speaking' || voice.isSpeaking ? 0.55 : voice.isListening ? 0.2 : 0}
                         />
                     </div>
                     <div className="min-w-0">
@@ -489,11 +489,10 @@ export const HomeChatPane: React.FC<HomeChatPaneProps> = ({
                         onClick={voice.toggleListening}
                         title={voice.isListening ? tr('Stop voice') : tr('Voice input')}
                         aria-label={voice.isListening ? tr('Stop voice') : tr('Voice input')}
-                        className="p-2 rounded-full cursor-pointer shrink-0 transition-transform"
+                        className="p-2 rounded-full cursor-pointer shrink-0"
                         style={{
                             background: voice.isListening ? '#ef4444' : 'var(--ui-well)',
                             color: voice.isListening ? '#ffffff' : 'var(--ui-dim)',
-                            transform: voice.isListening ? `scale(${1 + voice.micLevel * 0.18})` : undefined,
                         }}
                     >
                         {voice.isListening ? <MicOff size={15} /> : <Mic size={15} />}

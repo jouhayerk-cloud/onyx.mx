@@ -18,7 +18,8 @@ import {
     Package, ChevronRight, Check, Loader2, X, CheckCircle2,
     PackagePlus, ListFilter, Inbox, Video, Maximize2, Minus, Plus, Trash2,
     ArrowUp, ArrowDown, ArrowUpDown, ArrowLeft, Info,
-    Download, Copy, Flame, Layers, Cpu, FileCode, CheckCheck, Sparkles, Scissors, ExternalLink
+    Download, Copy, Flame, Layers, Cpu, FileCode, CheckCheck, Sparkles, Scissors, ExternalLink,
+    Box, Circle, Columns2, Ruler, Zap
 } from 'lucide-react';
 import { InventoryItem } from '../../lib/Types';
 import { vendors } from '../../lib/consts';
@@ -368,7 +369,7 @@ const ActiveCrateHUD: React.FC<{
                                 const cls = getContainerClassification(crate.type, crate.width_cm, crate.length_cm, crate.height_cm);
                                 return (
                                     <span className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider border ${cls.bg} ${cls.border} ${cls.color}`}>
-                                        {cls.icon} {cls.badge}
+                                        <cls.icon size={11} className="inline mr-1 align-[-2px]" aria-hidden="true" />{cls.badge}
                                     </span>
                                 );
                             })()}
@@ -410,7 +411,7 @@ const ActiveCrateHUD: React.FC<{
                                 : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent font-medium'
                         }`}
                     >
-                        <span>📦</span>
+                        <Box size={13} aria-hidden="true" />
                         <span className="hidden sm:inline">{tr("3D Isometric Crate")}</span>
                         <span className="sm:hidden">3D</span>
                     </button>
@@ -425,7 +426,7 @@ const ActiveCrateHUD: React.FC<{
                                 : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent font-medium'
                         }`}
                     >
-                        <span>📐</span>
+                        <Ruler size={13} aria-hidden="true" />
                         <span className="hidden sm:inline">{tr("2D Laser Stencil")}</span>
                         <span className="sm:hidden">2D Stencil</span>
                     </button>
@@ -441,7 +442,7 @@ const ActiveCrateHUD: React.FC<{
                         }`}
                         title={tr("Side-by-side 3D Crate and 2D Laser Stencil")}
                     >
-                        <span className="text-sm leading-none">◫</span>
+                        <Columns2 size={13} aria-hidden="true" />
                         <span>{tr("Dual Split View")}</span>
                     </button>
                 </div>
@@ -704,7 +705,7 @@ const CrateSelectCard: React.FC<{
                         const cls = getContainerClassification(crate.type, crate.width_cm, crate.length_cm, crate.height_cm);
                         return (
                             <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border ${cls.bg} ${cls.border} ${cls.color}`}>
-                                {cls.icon} {cls.badge}
+                                <cls.icon size={11} className="inline mr-1 align-[-2px]" aria-hidden="true" />{cls.badge}
                             </span>
                         );
                     })()}
@@ -1182,7 +1183,7 @@ export const CratePackingManager: React.FC = () => {
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1500));
-                toast.success(isUpdate ? "Crate contents updated (Demo Mode)" : "Packing confirmed (Demo Mode)", { id: tid, icon: '🧪' });
+                toast.success(isUpdate ? "Crate contents updated (Demo Mode)" : "Packing confirmed (Demo Mode)", { id: tid });
                 setSelectedItemIds(new Set());
                 setSelectedQtys({});
                 setCratesVersion(v => v + 1);
@@ -1265,7 +1266,7 @@ export const CratePackingManager: React.FC = () => {
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1500));
-                toast.success(tr("Crate unpacked (Demo Mode)"), { id: tid, icon: '🧪' });
+                toast.success(tr("Crate unpacked (Demo Mode)"), { id: tid });
                 setSelectedItemIds(new Set());
                 setSelectedQtys({});
                 setCratesVersion(v => v + 1);
@@ -1312,7 +1313,7 @@ export const CratePackingManager: React.FC = () => {
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1000));
-                toast.success(tr("Unit nested (Demo Mode)"), { id: tid, icon: '🧪' });
+                toast.success(tr("Unit nested (Demo Mode)"), { id: tid });
                 setNestingUnit(null);
                 setCratesVersion(v => v + 1);
                 return;
@@ -1340,7 +1341,7 @@ export const CratePackingManager: React.FC = () => {
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1000));
-                toast.success(tr("Unit unnested (Demo Mode)"), { id: tid, icon: '🧪' });
+                toast.success(tr("Unit unnested (Demo Mode)"), { id: tid });
                 setCratesVersion(v => v + 1);
                 return;
             }
@@ -1370,7 +1371,7 @@ export const CratePackingManager: React.FC = () => {
         try {
             if (isDummyMode) {
                 await new Promise(r => setTimeout(r, 1500));
-                toast.success(tr("Crate deleted (Demo Mode)"), { id: tid, icon: '🧪' });
+                toast.success(tr("Crate deleted (Demo Mode)"), { id: tid });
                 handleSelectCrate(null);
                 setCratesVersion(v => v + 1);
                 setIsSaving(false);
@@ -1472,7 +1473,8 @@ export const CratePackingManager: React.FC = () => {
                         <div className="flex items-center gap-3">
                             <h2 className="text-lg sm:text-xl font-black text-white uppercase tracking-[0.4em] italic drop-shadow-lg">{tr("Advanced Packing")}</h2>
                             <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-mono bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">
-                                🟢 Boxes.py C:\boxes Engine Active
+                                <Circle size={7} fill="currentColor" aria-hidden="true" />
+                                Boxes.py C:\boxes Engine Active
                             </span>
                         </div>
                         <span className="text-[9px] font-black text-white/30 uppercase tracking-[0.2em] mt-0.5">{tr("3D Spatial Manifest & Laser Fabrication Studio")}</span>
@@ -1542,15 +1544,15 @@ export const CratePackingManager: React.FC = () => {
                                     return (
                                         <>
                                             <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 border border-emerald-400/20 text-emerald-300 rounded-xl text-[10px] font-bold">
-                                                <span>🪵</span>
+                                                <Package size={12} aria-hidden="true" />
                                                 <span>{woodCount} {tr("Wood Crates")}</span>
                                             </div>
                                             <div className="flex items-center gap-1.5 px-3 py-1 bg-cyan-500/10 border border-cyan-400/20 text-cyan-300 rounded-xl text-[10px] font-bold">
-                                                <span>▤</span>
+                                                <Layers size={12} aria-hidden="true" />
                                                 <span>{palletCount} {tr("Freight Pallets")}</span>
                                             </div>
                                             <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-500/10 border border-amber-400/20 text-amber-300 rounded-xl text-[10px] font-bold">
-                                                <span>⚡</span>
+                                                <Zap size={12} aria-hidden="true" />
                                                 <span>{boxCount} {tr("Boxes.py Laser Boxes")}</span>
                                             </div>
                                             <div className="h-3 w-px bg-white/10 hidden sm:block" />

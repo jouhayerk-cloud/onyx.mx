@@ -6,8 +6,9 @@
  * Generated content expands only when a run is active or a result exists.
  * Fields not requested by the user are never shown.
  */
-import { useEffect, useId, useState } from 'react';
-import { KeyRound, Play, RotateCcw, Sparkles, Square, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { AlertTriangle, KeyRound, Play, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { tr, trf } from '../../lib/i18n';
 import { getCleanImageUrl } from '../../lib/utils';
 import { validateCopy } from '../../lib/copyValidation';
@@ -32,6 +33,8 @@ import { ALLOWED_SHOPIFY_COLORS } from '../../lib/ai/vocabulary';
 import { COLOR_PALETTE } from '../../lib/colorExtractor';
 import type { EntryPhoto } from './entryModel';
 import './generatePanel.css';
+
+const ImageGeneration = lazy(() => import('img-fx').then(m => ({ default: m.ImageGeneration })));
 
 const SWATCH = new Map<string, string>(COLOR_PALETTE.map(c => [c.name, `rgb(${c.rgb.join(' ')})`]));
 SWATCH.set('Clear', 'transparent');
@@ -152,6 +155,7 @@ export function GeneratePanel({
     const [cloudRouting, setCloudRoutingState] = useState<CloudRoutingMode>(() => getCloudRouting());
     const [segChecked, setSegChecked] = useState<boolean>(() => getCachedSegHealth() !== null);
     const headId = useId();
+    const reducedMotion = useReducedMotion();
 
     useEffect(() => {
         if (!aiEnabled) return;
@@ -438,6 +442,19 @@ export function GeneratePanel({
                                     ) : (
                                         <div className="entry-result__empty">{tr('No photo')}</div>
                                     )
+                                ) : busy ? (
+                                    // img-fx (Libraries.dev, MIT): one mosaic on the image tile while it is generated.
+                                    <Suspense fallback={<div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />}>
+                                        <ImageGeneration
+                                            preset="pixels-organic"
+                                            paused={!!reducedMotion}
+                                            role="img"
+                                            aria-label={tr('Generating…')}
+                                            style={{ display: 'block', width: '100%', borderRadius: 'var(--ui-r-sm)' }}
+                                        >
+                                            <div className="gen-skeleton gen-skeleton--media" />
+                                        </ImageGeneration>
+                                    </Suspense>
                                 ) : (
                                     <div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />
                                 )}
@@ -550,7 +567,7 @@ export function GeneratePanel({
                                                 <ul className="gen-issues" aria-label={tr('Copy validation')}>
                                                     {issues.map((iss, idx) => (
                                                         <li key={idx} className="gen-issue">
-                                                            <span aria-hidden="true">⚠️</span> {iss.message}
+                                                            <AlertTriangle size={14} className="shrink-0" aria-hidden="true" /> {iss.message}
                                                         </li>
                                                     ))}
                                                 </ul>
@@ -568,7 +585,7 @@ export function GeneratePanel({
                     {failed && (
                         <div className="gen-error-banner" role="alert">
                             <div className="gen-error-msg">
-                                <span aria-hidden="true">⚠️</span>
+                                <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
                                 <span>
                                     {item?.error || (errors.length > 0
                                         ? `${tr(PROCESS_META[errors[0][0]]?.label || errors[0][0])}: ${errors[0][1]}`

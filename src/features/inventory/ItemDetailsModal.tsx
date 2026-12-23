@@ -276,7 +276,8 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
 
     // Generate Axonometric projection with Hex Map texture & 3D dimension bounding frame
     useEffect(() => {
-        if (!isOpen) return;
+        // Only the 3D tab shows the drawing, and building it downloads the item's hex map.
+        if (!isOpen || activeTab !== 'axo') return;
         let isMounted = true;
         setIsGeneratingAxo(true);
 
@@ -312,7 +313,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
             });
 
         return () => { isMounted = false; };
-    }, [isOpen, widthCm, heightCm, lengthCm, shape, desc, rawData]);
+    }, [isOpen, activeTab, widthCm, heightCm, lengthCm, shape, desc, rawData]);
 
     // Cycling controls
     const stepCutout = useCallback((direction: number) => {
@@ -355,23 +356,23 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
             aria-label={tr('Item Details')}
         >
             <div
-                className="liquid-surface w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-slate-100 shadow-2xl relative"
+                className="liquid-surface w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-slate-100 [.theme-aqua_&]:text-(--lq-ink) shadow-2xl relative"
                 onClick={e => e.stopPropagation()}
             >
                 {/* Header Bar */}
                 <header className="liquid-panel !rounded-none flex items-center justify-between px-5 py-3.5 border-b border-white/10">
                     <div className="flex items-center gap-3 min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-bold tracking-wider bg-white/10 text-sky-300 border border-white/10">
+                            <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-bold tracking-wider bg-white/10 text-sky-300 [.theme-aqua_&]:text-(--lq-ink) border border-white/10">
                                 {itemId || (itemNumber ? `#${itemNumber}` : 'INV')}
                             </span>
                             {stone && (
-                                <span className="text-xs uppercase tracking-wider font-semibold text-slate-400 truncate max-w-[140px] sm:max-w-[200px]">
+                                <span className="text-xs uppercase tracking-wider font-semibold text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 truncate max-w-[140px] sm:max-w-[200px]">
                                     {stone}
                                 </span>
                             )}
                         </div>
-                        <h2 className="text-sm sm:text-base font-semibold text-white truncate max-w-[200px] sm:max-w-[340px]">
+                        <h2 className="text-sm sm:text-base font-semibold text-white [.theme-aqua_&]:text-(--lq-ink) truncate max-w-[200px] sm:max-w-[340px]">
                             {title}
                         </h2>
                     </div>
@@ -384,15 +385,15 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                 onClick={() => setActiveTab('gallery')}
                                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                     activeTab === 'gallery'
-                                        ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30 shadow-sm'
-                                        : 'text-slate-400 hover:text-white'
+                                        ? 'bg-sky-500/20 text-sky-300 [.theme-aqua_&]:text-(--lq-ink) border border-sky-400/30 shadow-sm'
+                                        : 'text-slate-400 hover:text-white [.theme-aqua_&]:text-(--lq-ink)/70 [.theme-aqua_&]:hover:text-(--lq-ink)'
                                 }`}
                                 title={tr('Cutout Gallery')}
                             >
                                 <Layers size={13} strokeWidth={2.2} />
                                 <span>{tr('Cutouts')}</span>
                                 {cutouts.length > 0 && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/10 text-slate-200">
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/10 text-slate-200 [.theme-aqua_&]:text-(--lq-ink)">
                                         {cutouts.length}
                                     </span>
                                 )}
@@ -405,8 +406,8 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                         onClick={() => setActiveTab('axo')}
                                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                                             activeTab === 'axo'
-                                                ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30 shadow-sm'
-                                                : 'text-slate-400 hover:text-white'
+                                                ? 'bg-sky-500/20 text-sky-300 [.theme-aqua_&]:text-(--lq-ink) border border-sky-400/30 shadow-sm'
+                                                : 'text-slate-400 hover:text-white [.theme-aqua_&]:text-(--lq-ink)/70 [.theme-aqua_&]:hover:text-(--lq-ink)'
                                         }`}
                                         title={tr('Interactive 3D Onyx Model & Axo')}
                                     >
@@ -434,7 +435,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                            className="p-1.5 rounded-xl text-slate-400 hover:text-white [.theme-aqua_&]:text-(--lq-ink)/70 [.theme-aqua_&]:hover:text-(--lq-ink) hover:bg-white/10 transition-colors"
                             aria-label={tr('Close')}
                             title={`${tr('Close')} (Esc)`}
                         >
@@ -471,7 +472,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                         className="relative z-10 max-h-[360px] sm:max-h-[420px] w-auto max-w-full object-contain filter drop-shadow-[0_15px_30px_rgba(0,0,0,0.7)] animate-in fade-in duration-300"
                                     />
                                 ) : (
-                                    <div className="relative z-10 flex flex-col items-center justify-center text-slate-500 gap-2">
+                                    <div className="relative z-10 flex flex-col items-center justify-center text-slate-500 [.theme-aqua_&]:text-(--lq-ink)/70 gap-2">
                                         <Layers size={36} strokeWidth={1.5} />
                                         <p className="text-xs font-medium uppercase tracking-wider">
                                             {tr('No cutouts available')}
@@ -481,7 +482,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
 
                                 {/* Top Left Badge: Cutout indicator */}
                                 {cutouts.length > 0 && (
-                                    <div className="liquid-panel !rounded-lg absolute top-3 left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200">
+                                    <div className="liquid-panel !rounded-lg absolute top-3 left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 [.theme-aqua_&]:text-(--lq-ink)">
                                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                                         <span>
                                             {tr('Cutout')} {activeCutoutIdx + 1} / {cutouts.length}
@@ -495,7 +496,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                         <button
                                             type="button"
                                             onClick={handleCopyUrl}
-                                            className="liquid-panel !rounded-lg p-1.5 text-slate-300 hover:text-white hover:bg-white/15 transition-all"
+                                            className="liquid-panel !rounded-lg p-1.5 text-slate-300 hover:text-white [.theme-aqua_&]:text-(--lq-ink) [.theme-aqua_&]:hover:text-(--lq-ink) hover:bg-white/15 transition-all"
                                             title={tr('Copy image link')}
                                         >
                                             {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
@@ -504,7 +505,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                             href={activeCutoutUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="liquid-panel !rounded-lg p-1.5 text-slate-300 hover:text-white hover:bg-white/15 transition-all"
+                                            className="liquid-panel !rounded-lg p-1.5 text-slate-300 hover:text-white [.theme-aqua_&]:text-(--lq-ink) [.theme-aqua_&]:hover:text-(--lq-ink) hover:bg-white/15 transition-all"
                                             title={tr('Open in Fullscreen')}
                                         >
                                             <ExternalLink size={14} />
@@ -518,7 +519,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); stepCutout(-1); }}
-                                            className="liquid-panel !rounded-full absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 text-slate-300 hover:text-white hover:scale-110 active:scale-95 transition-all shadow-xl"
+                                            className="liquid-panel !rounded-full absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 text-slate-300 hover:text-white [.theme-aqua_&]:text-(--lq-ink) [.theme-aqua_&]:hover:text-(--lq-ink) hover:scale-110 active:scale-95 transition-all shadow-xl"
                                             aria-label={tr('Previous cutout')}
                                             title={`${tr('Previous cutout')} (←)`}
                                         >
@@ -527,7 +528,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); stepCutout(1); }}
-                                            className="liquid-panel !rounded-full absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 text-slate-300 hover:text-white hover:scale-110 active:scale-95 transition-all shadow-xl"
+                                            className="liquid-panel !rounded-full absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 text-slate-300 hover:text-white [.theme-aqua_&]:text-(--lq-ink) [.theme-aqua_&]:hover:text-(--lq-ink) hover:scale-110 active:scale-95 transition-all shadow-xl"
                                             aria-label={tr('Next cutout')}
                                             title={`${tr('Next cutout')} (→)`}
                                         >
@@ -570,7 +571,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                                     className="relative z-10 w-full h-full object-contain p-1"
                                                     loading="lazy"
                                                 />
-                                                <span className="absolute bottom-1 right-1 z-20 text-[9px] font-mono font-bold px-1 rounded bg-black/70 text-slate-300">
+                                                <span className="absolute bottom-1 right-1 z-20 text-[9px] font-mono font-bold px-1 rounded bg-black/70 text-slate-300 [.theme-aqua_&]:bg-white/80 [.theme-aqua_&]:text-(--lq-ink)">
                                                     #{idx + 1}
                                                 </span>
                                             </button>
@@ -591,28 +592,28 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
 
                             {/* Stone Spec Sheet Card */}
                             <div className="liquid-panel w-full md:w-72 p-4 flex flex-col gap-3.5">
-                                <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5 pb-2 border-b border-white/10">
+                                <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 flex items-center gap-1.5 pb-2 border-b border-white/10">
                                     <Info size={14} className="text-sky-400" />
                                     <span>{tr('Stone Geometry')}</span>
                                 </h3>
 
                                 <div className="space-y-2.5 text-xs">
                                     <div>
-                                        <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">
+                                        <span className="text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 block text-[10px] uppercase font-bold tracking-wider">
                                             {tr('Dimensions')}
                                         </span>
-                                        <span className="text-white font-mono font-medium">{metricDims || '—'}</span>
+                                        <span className="text-white [.theme-aqua_&]:text-(--lq-ink) font-mono font-medium">{metricDims || '—'}</span>
                                         {imperialDims && (
-                                            <span className="text-slate-400 block text-[11px] font-mono">{imperialDims}</span>
+                                            <span className="text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 block text-[11px] font-mono">{imperialDims}</span>
                                         )}
                                     </div>
 
                                     {weightKg > 0 && (
                                         <div>
-                                            <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">
+                                            <span className="text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 block text-[10px] uppercase font-bold tracking-wider">
                                                 {tr('Weight')}
                                             </span>
-                                            <span className="text-white font-mono font-medium">
+                                            <span className="text-white [.theme-aqua_&]:text-(--lq-ink) font-mono font-medium">
                                                 {weightKg} kg {imperialWeight ? `· ${imperialWeight}` : ''}
                                             </span>
                                         </div>
@@ -620,16 +621,16 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
 
                                     {stone && (
                                         <div>
-                                            <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">
+                                            <span className="text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 block text-[10px] uppercase font-bold tracking-wider">
                                                 {tr('Color')} / {tr('Material')}
                                             </span>
-                                            <span className="text-white font-medium">{stone}</span>
+                                            <span className="text-white [.theme-aqua_&]:text-(--lq-ink) font-medium">{stone}</span>
                                         </div>
                                     )}
 
                                     {priceMxn > 0 && (
                                         <div className="pt-2 border-t border-white/10">
-                                            <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">
+                                            <span className="text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 block text-[10px] uppercase font-bold tracking-wider">
                                                 {tr('Price')}
                                             </span>
                                             <div className="flex items-baseline gap-2">
@@ -637,7 +638,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                                                     ${priceMxn.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
                                                 </span>
                                                 {priceUsd > 0 && (
-                                                    <span className="text-slate-400 font-mono text-xs">
+                                                    <span className="text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70 font-mono text-xs">
                                                         (${priceUsd.toFixed(2)} USD)
                                                     </span>
                                                 )}
@@ -651,9 +652,9 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                 </div>
 
                 {/* Footer Bar */}
-                <footer className="liquid-panel !rounded-none px-5 py-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+                <footer className="liquid-panel !rounded-none px-5 py-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400 [.theme-aqua_&]:text-(--lq-ink)/70">
                     <div className="flex items-center gap-2">
-                        <TagIcon size={13} className="text-slate-500" />
+                        <TagIcon size={13} className="text-slate-500 [.theme-aqua_&]:text-(--lq-ink)/70" />
                         <span className="font-mono">{itemId}</span>
                     </div>
 
@@ -662,7 +663,7 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                             <button
                                 type="button"
                                 onClick={() => onEdit(item)}
-                                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium transition-all"
+                                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white [.theme-aqua_&]:text-(--lq-ink) font-medium transition-all"
                             >
                                 {tr('Edit')}
                             </button>

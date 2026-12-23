@@ -39,8 +39,8 @@ import { useDeviceFleet } from '../../pico/surfaces/useDeviceFleet';
 import { connectivity, DeviceState } from '../../pico/surfaces/types';
 import { EdgeControllersGrid, probeLayaStatus } from './EdgeFleetOverviewSection';
 import { supabase } from '../../../lib/supabase';
-import { tr } from '../../../lib/i18n';
-import toast from 'react-hot-toast';
+import { tr, trf } from '../../../lib/i18n';
+import toast from '../../onyxIsland/notify/toast';
 
 interface AppUser {
     id: string;
@@ -321,7 +321,7 @@ export const ActiveUsersAndDevicesSection: React.FC = () => {
                 .eq(editingUser.id ? 'id' : 'email', editingUser.id || editingUser.email);
 
             if (error) {
-                toast.error(`Update failed: ${error.message}`);
+                toast.error(trf('Update failed: {e}', { e: error.message }));
             } else {
                 toast.success(tr("Operative Identity Updated"));
                 setRegisteredUsers((prev) =>
@@ -338,7 +338,7 @@ export const ActiveUsersAndDevicesSection: React.FC = () => {
                 setEditingUser(null);
             }
         } catch (e: any) {
-            toast.error(`Error: ${e.message}`);
+            toast.error(trf('Error: {e}', { e: e.message }));
         } finally {
             setIsSavingUser(false);
         }
@@ -374,7 +374,7 @@ export const ActiveUsersAndDevicesSection: React.FC = () => {
                 })
             );
         } else {
-            toast.error(`Failed to update status: ${error.message}`);
+            toast.error(trf('Failed to update status: {e}', { e: error.message }));
         }
     };
 

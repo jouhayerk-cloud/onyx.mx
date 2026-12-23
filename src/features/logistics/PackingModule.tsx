@@ -748,7 +748,7 @@ export const PackingModule: React.FC = () => {
                 try {
                     if (isDummyMode) {
                         await new Promise(r => setTimeout(r, 1000));
-                        toast.success(tr("Print job simulated (Demo Mode)"), { id: toastId, icon: '🧪' });
+                        toast.success(tr("Print job simulated (Demo Mode)"), { id: toastId });
                         return;
                     }
                     const updatePromises = lastPrintedIds.map(async (id) => {
@@ -1208,7 +1208,7 @@ const LogisticsCard = ({ item, isSelected, onToggle }: any) => {
                                     const wbStr = String(d.workbook || '').replace(/v/gi, '');
                                     const fullText = `${item.codes.bookBarcode}|${(d.color || '')} ${(d.material || '')}`.trim() + `|${(d.shape || '')} ${(d.shortDescription || d.description || '')}`.trim() + `|${item.codes.bookAqCode || ''}${wbStr}${item.codes.bookRetail || ''}`;
                                     navigator.clipboard.writeText(fullText); 
-                                    toast.success(tr("Full Metadata Copied"), { icon: '📋' }); 
+                                    toast.success(tr("Full Metadata Copied")); 
                                 }}
                                 className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shadow-lg hover:scale-110 active:scale-90 transition-all border border-black/10" 
                                 style={{ 
@@ -1335,7 +1335,7 @@ const LogisticsRow = ({ item, isSelected, isExpanded, onToggle, onToggleExpand }
                                     const wbStr = String(d.workbook || '').replace(/v/gi, '');
                                     const fullText = `${item.codes.bookBarcode}|${(d.color || '')} ${(d.material || '')}`.trim() + `|${(d.shape || '')} ${(d.shortDescription || d.description || '')}`.trim() + `|${item.codes.bookAqCode || ''}${wbStr}${item.codes.bookRetail || ''}`;
                                     navigator.clipboard.writeText(fullText); 
-                                    toast.success(tr("Full Metadata Copied"), { icon: '📋' }); 
+                                    toast.success(tr("Full Metadata Copied")); 
                                 }}
                                 className="inline-flex items-center px-2 py-1 rounded-lg text-[11px] font-black uppercase shadow-lg w-fit hover:scale-105 active:scale-95 transition-all border border-black/10"
                                 style={{ 
@@ -1432,7 +1432,7 @@ const LogisticsRow = ({ item, isSelected, isExpanded, onToggle, onToggleExpand }
                                                 const wbStr = String(d.workbook || '').replace(/v/gi, '');
                                                 const fullText = `${item.codes.bookBarcode}|${(d.color || '')} ${(d.material || '')}`.trim() + `|${(d.shape || '')} ${(d.shortDescription || d.description || '')}`.trim() + `|${item.codes.bookAqCode || ''}${wbStr}${item.codes.bookRetail || ''}`;
                                                 navigator.clipboard.writeText(fullText); 
-                                                toast.success(tr("Full Metadata Copied"), { icon: '📋' }); 
+                                                toast.success(tr("Full Metadata Copied")); 
                                             }}
                                             className="px-2 py-1 rounded-none text-[9px] font-black uppercase tracking-widest shadow-sm border border-black/10 hover:scale-105 active:scale-95 transition-all" 
                                             style={{ 

@@ -176,6 +176,12 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
         return () => clearInterval(interval);
     }, []);
 
+    // seeing the Inbox reads it
+    useEffect(() => {
+        const t = setTimeout(markAllRead, 1500);
+        return () => clearTimeout(t);
+    }, []);
+
     useEffect(() => {
         if (!confirmingClear) return;
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -184,8 +190,9 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
                 setConfirmingClear(false);
             }
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        // capture: the island closes from a document listener, which runs before a bubbling window one
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [confirmingClear]);
 
     const handleTabKeyDown = (e: React.KeyboardEvent, index: number) => {
@@ -207,8 +214,11 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
         tabRefs.current[nextIndex]?.focus();
     };
 
+    // custom toasts have nothing to show here: no title and no message
+    const rows = useMemo(() => history.filter((item) => item.title || item.message), [history]);
+
     const filteredHistory = useMemo(() => {
-        return history.filter((item) => {
+        return rows.filter((item) => {
             if (filter === 'alerts') {
                 return item.kind === 'error' || item.kind === 'warning';
             }
@@ -217,7 +227,7 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
             }
             return true;
         });
-    }, [history, filter]);
+    }, [rows, filter]);
 
     const sortedHistory = useMemo(() => {
         return [...filteredHistory].sort((a, b) => b.createdAt - a.createdAt);
@@ -314,7 +324,7 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
             </div>
 
             <div className="isl-inbox-scroll">
-                {history.length === 0 ? (
+                {rows.length === 0 ? (
                     <div className="isl-inbox-empty">
                         <Bell size={32} className="isl-inbox-empty-icon" aria-hidden="true" />
                         <div className="isl-title isl-inbox-empty-title">{tr('Nothing yet')}</div>

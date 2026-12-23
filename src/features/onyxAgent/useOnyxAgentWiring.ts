@@ -31,7 +31,8 @@ import { useAppContext } from './context/appContext';
 import { islandToolDefinitions, createIslandToolHandlers, islandToolRisk } from './tools/islandTools';
 import { islandModeAtom, islandPaneAtom } from '../onyxIsland/islandState';
 import { pinnedToolsAtom, allToolsAtom } from '../../lib/toolRegistry';
-import toast from 'react-hot-toast';
+import { pushNotification } from '../onyxIsland/notify/store';
+import type { NotifyKind } from '../onyxIsland/notify/types';
 import { useMcpBridge } from './mcp/useMcpBridge';
 import { createHomeA2uiToolPack } from './tools/homeA2uiTools';
 import { ONYX_CATALOG_SUMMARY_PROMPT } from '../a2ui/onyxCatalog';
@@ -383,9 +384,8 @@ export function useOnyxAgentWiring() {
             setIslandMode: islandMode,
             setIslandPane: islandPane,
             setPinned: (id: string, pinned: boolean) => setPinnedTools(prev => ({ ...prev, [id]: pinned })),
-            showToast: (message: string, kind: string) => {
-                const type = kind === 'warning' || kind === 'agent' ? 'success' : kind;
-                (toast as any)[type] ? (toast as any)[type](message) : toast(message);
+            showToast: (message: string, kind: NotifyKind) => {
+                pushNotification({ kind, message, source: 'agent' });
             }
         };
         tools.push({

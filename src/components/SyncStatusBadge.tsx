@@ -8,18 +8,19 @@ import { useAtomValue } from 'jotai';
 import { syncStatusAtom, syncQueueCountAtom, isOfflineModeAtom, lastSyncedAtAtom } from '../lib/atoms';
 import { useSyncEngine } from '../lib/syncEngine';
 import { Wifi, WifiOff, RefreshCw, CloudOff, AlertCircle } from 'lucide-react';
+import { tr, trf, getI18nLang } from '../lib/i18n';
 
 function formatLastSync(iso: string | null): string {
-    if (!iso) return 'Never';
+    if (!iso) return tr('Never');
     const d = new Date(iso);
     const now = new Date();
     const diffMs = now.getTime() - d.getTime();
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'Just now';
-    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffMin < 1) return tr('Just now');
+    if (diffMin < 60) return trf('{m}m ago', { m: diffMin });
     const diffH = Math.floor(diffMin / 60);
-    if (diffH < 24) return `${diffH}h ago`;
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (diffH < 24) return trf('{h}h ago', { h: diffH });
+    return d.toLocaleDateString(getI18nLang() === 'es' ? 'es-MX' : 'en-US', { month: 'short', day: 'numeric' });
 }
 
 export const SyncStatusBadge: React.FC = () => {
@@ -33,27 +34,31 @@ export const SyncStatusBadge: React.FC = () => {
 
     // Determine color and status label
     let statusColor = '#4ade80'; // Default online green
-    let label = 'ONLINE';
+    let label = '';   // empty while online: the dot alone says it
     let isPulsating = true;
 
     if (isOffline || !navigator.onLine) {
         statusColor = '#fbbf24'; // Offline orange
-        label = 'OFFLINE';
+        label = tr('OFFLINE');
     } else if (syncStatus === 'syncing') {
         statusColor = '#38bdf8'; // Syncing blue
-        label = 'SYNCING';
+        label = tr('SYNCING');
     } else if (syncStatus === 'error') {
         statusColor = '#f87171'; // Error red
-        label = 'SYNC ERR';
+        label = tr('SYNC ERR');
     } else if (queueCount > 0) {
         statusColor = '#fbbf24'; // Pending orange
-        label = `${queueCount} PENDING`;
+        label = trf('{n} PENDING', { n: queueCount });
     }
+
+    const summary = trf('{label} · Last sync: {time}', { label: label || tr('Online'), time: formatLastSync(lastSynced) });
 
     return (
         <button
+            type="button"
             onClick={() => runSync(false)}
-            title={`${label} · Last sync: ${formatLastSync(lastSynced)}`}
+            title={summary}
+            aria-label={`${tr('Sync now')}. ${summary}`}
             className="flex items-center gap-2 px-2 py-1 rounded-full transition-all hover:bg-white/5 active:scale-95"
         >
             {/* Pulsating Indicator */}
@@ -69,10 +74,10 @@ export const SyncStatusBadge: React.FC = () => {
             {/* Label + Queue Count */}
             <span className="text-[10px] font-black uppercase tracking-widest opacity-40 group-hover:opacity-100 transition-opacity"
                 style={{ color: statusColor }}>
-                {label === 'ONLINE' ? '' : label}
+                {label}
             </span>
 
-            {queueCount > 0 && label === 'ONLINE' && (
+            {queueCount > 0 && !label && (
                 <span className="px-1 py-0.5 rounded-sm text-[8px] font-black"
                     style={{ background: `${statusColor}20`, color: statusColor }}>
                     {queueCount}

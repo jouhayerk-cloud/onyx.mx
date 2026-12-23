@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { userAtom, activeViewAtom, sidebarStateAtom } from '../../lib/atoms';
+import { userAtom, activeViewAtom, sidebarStateAtom, themeAtom } from '../../lib/atoms';
 import { isPrintCenterOpenAtom } from '../print/printState';
 import { canSee } from '../../lib/navAccess';
 import type { PastChatSession } from '../onyxAgent/agentHistory';
@@ -54,6 +54,8 @@ import {
     homeInspectedTitleAtom,
     type HomeStageTab,
 } from './homeState';
+
+const VoiceBeam = lazy(() => import('voice-glow').then((m) => ({ default: m.VoiceBeam })));
 
 type ProviderChoice = 'gemini' | 'colibri' | 'companion';
 export type CommandBarPanel = 'none' | 'chat' | 'activity' | 'tools';
@@ -121,6 +123,11 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
 
     const [isComposing, setIsComposing] = useState(false);
     const [contextOpen, setContextOpen] = useState(false);
+    const theme = useAtomValue(themeAtom);
+    const reducedMotion = useReducedMotion();
+    // Stays mounted after the first use, so the glow can fade out.
+    const [voiceBeamUsed, setVoiceBeamUsed] = useState(false);
+    if (voice.isListening && !voiceBeamUsed) setVoiceBeamUsed(true);
     const [chatTab, setChatTab] = useState<'past' | 'current'>(() => (pastChats.length > 0 ? 'past' : 'current'));
     const [viewingSessionId, setViewingSessionId] = useState<string | null>(null);
     const [colibriReady, setColibriReady] = useState(false);
@@ -811,7 +818,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                         <button
                             type="button"
                             onClick={() => agent.confirm(agent.pendingConfirm!.id, false)}
-                            className="px-3 py-1 rounded-full text-xs font-semibold cursor-pointer"
+                            className="min-h-11 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer"
                             style={{ background: 'var(--ui-well)', color: 'var(--ui-dim)' }}
                         >
                             {tr('Decline')}
@@ -819,7 +826,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                         <button
                             type="button"
                             onClick={() => agent.confirm(agent.pendingConfirm!.id, true)}
-                            className="px-3 py-1 rounded-full text-xs font-semibold cursor-pointer"
+                            className="min-h-11 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer"
                             style={{ background: 'var(--ui-accent)', color: 'var(--ui-accent-ink)' }}
                         >
                             {tr('Approve')}
@@ -831,6 +838,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
             {/* Inline Error Banner */}
             {(agent.error || voice.voiceError) && (
                 <div
+                    role="alert"
                     className="mb-2 px-3 py-1.5 rounded-xl text-xs font-semibold"
                     style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--ui-bad, #f87171)', border: '1px solid rgba(239,68,68,0.28)' }}
                 >
@@ -840,6 +848,24 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
 
             {/* Two-Tier Liquid Glass Composer: Row 1 Button Bar ON TOP of Row 2 LARGE Input */}
             <div className="onyx-cmdbar-dock">
+                {/* voice-glow (Libraries.dev, MIT): moves with the voice, also under reduced motion, so not mounted then. */}
+                {voiceBeamUsed && !reducedMotion && (
+                    <Suspense fallback={null}>
+                        <VoiceBeam
+                            aria-hidden
+                            className="onyx-cmdbar-voice"
+                            active={voice.isListening}
+                            level={voice.getMicLevel}
+                            colorVariant="mono"
+                            theme={theme === 'aqua' ? 'light' : 'dark'}
+                            idle={0.08}
+                            distortion={0}
+                            borderRadius={19}
+                        >
+                            <div style={{ height: '100%' }} />
+                        </VoiceBeam>
+                    </Suspense>
+                )}
                 <div className="onyx-cmdbar-bar">
                     <div className="onyx-cmdbar-bar-group">
                         <button
@@ -882,6 +908,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                                 onClick={onClearChat}
                                 className="onyx-cmdbar-pill"
                                 title={tr('Clear chat')}
+                                aria-label={tr('Clear chat')}
                             >
                                 <RotateCcw size={12} />
                                 <span className="hidden sm:inline">{tr('Clear chat')}</span>
@@ -895,6 +922,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                             onClick={() => handleModeClick('search')}
                             className={`onyx-cmdbar-pill ${activeStage === 'search' ? 'is-open' : ''}`}
                             aria-pressed={activeStage === 'search'}
+                            aria-label={tr('Search')}
                         >
                             <Search size={12} />
                             <span className="hidden sm:inline">{tr('Search')}</span>
@@ -906,6 +934,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                             onClick={() => handleModeClick('viewer')}
                             className={`onyx-cmdbar-pill ${activeStage === 'viewer' ? 'is-open' : ''}`}
                             aria-pressed={activeStage === 'viewer'}
+                            aria-label={tr('Item Viewer')}
                         >
                             <Eye size={12} />
                             <span className="hidden sm:inline">{tr('Item Viewer')}</span>
@@ -917,6 +946,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                             onClick={() => handleModeClick('print')}
                             className={`onyx-cmdbar-pill ${activeStage === 'print' ? 'is-open' : ''}`}
                             aria-pressed={activeStage === 'print'}
+                            aria-label={tr('Print')}
                         >
                             <Printer size={12} />
                             <span className="hidden sm:inline">{tr('Print')}</span>
@@ -951,7 +981,6 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                                 style={{
                                     background: voice.isListening ? '#ef4444' : 'var(--ui-well)',
                                     color: voice.isListening ? '#ffffff' : 'var(--ui-dim)',
-                                    transform: voice.isListening ? `scale(${1 + voice.micLevel * 0.14})` : undefined,
                                 }}
                             >
                                 {voice.isListening ? <MicOff size={14} /> : <Mic size={14} />}
