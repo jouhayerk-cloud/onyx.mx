@@ -127,10 +127,9 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     wsRef.current = ws;
     let opened = false;
     // Old readings must not look current once the link is gone.
-    const lost = () => {
+    const clearReadings = () => {
       setTelemetry(null);
       setHistory([]);
-      setError(tr('Connection to the robot was lost.'));
     };
     ws.onopen = () => {
       opened = true;
@@ -144,7 +143,10 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     };
     ws.onclose = () => {
       clearTimeout(quietRef.current);
-      if (opened) lost();
+      if (opened) {
+        clearReadings();
+        setError(tr('Connection to the robot was lost.'));
+      }
       robotLinkClosed();
       setLinkedByEmail(false);
       setStatus(s => (s === 'error' ? s : 'idle'));
@@ -162,9 +164,10 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
         setLinkedByEmail(!!msg.linked && !!msg.byEmail);
         if (!msg.linked) setError(tr('This robot is linked to another user email. Scans and weight are not sent here.'));
       } else if (msg.type === 'telemetry') {
-        // A robot that loses power never closes the socket: 45 s without its 5 Hz telemetry means it is gone.
+        // A robot that loses power never closes the socket. 45 s without its 5 Hz telemetry (a failing camera or a big
+        // download can hold it for long): connect again, which either works or says the robot cannot be reached.
         clearTimeout(quietRef.current);
-        quietRef.current = setTimeout(() => { disconnect(); robotLinkClosed(); lost(); }, 45_000);
+        quietRef.current = setTimeout(() => { robotLinkClosed(); clearReadings(); connect(); }, 45_000);
         setTelemetry(msg);
         setHistory(h => (h.length >= HISTORY ? [...h.slice(h.length - HISTORY + 1), msg] : [...h, msg]));
       } else if (msg.type === 'scan' && typeof msg.tagId === 'string') {
