@@ -25,6 +25,8 @@ struct OnyxLiquidGlassDock: View {
     @ObservedObject var modelStore: ModelStore
     @ObservedObject var hardwareHub: OnyxHardwareHub
     @State private var isExpanded = false
+    /// Bumped on every expand, so only the latest expand's timer collapses the status row.
+    @State private var expandToken = 0
     @Namespace private var glassNS
 
     var body: some View {
@@ -66,15 +68,6 @@ struct OnyxLiquidGlassDock: View {
                 .frame(height: 12)
 
             statusSegment(color: statusIndicatorColor(for: modelStore.chatState), text: chatStatusText)
-
-            Divider()
-                .frame(height: 12)
-
-            if hasAppGroup {
-                statusSegment(color: .green, text: "AppGroup: OK")
-            } else {
-                statusSegment(color: .red, text: "Widget: no App Group")
-            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -85,10 +78,6 @@ struct OnyxLiquidGlassDock: View {
             HStack(spacing: 6) {
                 statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
                 statusDot(color: statusIndicatorColor(for: modelStore.chatState), label: chatStatusText)
-                statusDot(
-                    color: hasAppGroup ? .green : .red,
-                    label: hasAppGroup ? "AppGroup: OK" : "Widget: no App Group"
-                )
             }
 
             Divider()
@@ -117,9 +106,7 @@ struct OnyxLiquidGlassDock: View {
             .accessibilityLabel("Quick Capture Photo")
 
             Button {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                    isExpanded.toggle()
-                }
+                setExpanded(!isExpanded)
             } label: {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
                     .font(.system(size: 13, weight: .semibold))
@@ -132,6 +119,20 @@ struct OnyxLiquidGlassDock: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
+    }
+
+    /// The status row hides itself 4 s after opening.
+    private func setExpanded(_ expanded: Bool) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            isExpanded = expanded
+        }
+        guard expanded else { return }
+        expandToken += 1
+        let token = expandToken
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if token == expandToken && isExpanded { setExpanded(false) }
+        }
     }
 
     private func statusDot(color: Color, label: String) -> some View {
@@ -163,11 +164,6 @@ struct OnyxLiquidGlassDock: View {
         case .missing:
             return .red
         }
-    }
-
-    /// The real App Group container, not WidgetSnapshot.folder (that falls back to Application Support).
-    private var hasAppGroup: Bool {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroup) != nil
     }
 
     private var embeddingStatusText: String {
