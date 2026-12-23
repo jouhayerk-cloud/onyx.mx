@@ -4466,4 +4466,11 @@ export const esCatalog: Record<string, string> = {
   'Settings category': 'Categoría de ajustes',
   'Border': 'Borde',
   'Setup prompt': 'Instrucciones de configuración',
+  // Add Entry UX refresh
+  'Type & Form': 'Tipo y Forma',
+  'Pick a visual type, or enter Shape and Type below.': 'Elige un tipo visual o escribe Forma y Tipo abajo.',
+  'Measurements & pricing': 'Medidas y precio',
+  'Photos & notes': 'Fotos y notas',
+  'Complete': 'Completo',
+  'Checking number…': 'Verificando número…',
 };

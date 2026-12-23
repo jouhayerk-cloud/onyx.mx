@@ -15,10 +15,15 @@
 .entry .entry-main {
     border-right: 0 !important;
     width: 100%;
-    max-width: 1240px;
+    max-width: 1120px;
     margin-inline: auto;
-    padding: 18px 28px 28px;
+    padding: 18px 24px 28px;
     gap: 16px;
+}
+.entry-gen-beam {
+    width: 100%;
+    display: block;
+    border-radius: var(--ui-r-md);
 }
 .entry .entry-gen {
     position: static;
@@ -29,18 +34,13 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 16px;
-    padding: 12px 16px;
+    gap: 10px 16px;
+    padding: 14px 18px;
     border: 1px dashed var(--ui-edge-hi);
     border-radius: var(--ui-r-md);
+    background-color: var(--ui-raise);
     color: var(--ui-dim);
-    font-size: 16px;
-}
-/* Bigger fields now that the form has the whole width. */
-.entry .entry-grid .ui-input,
-.entry .entry-grid .ui-select {
-    min-height: 44px;
-    font-size: 17px;
+    font-size: 13.5px;
 }
 @media (max-width: 719px) {
     .entry .entry-main { padding: 12px 14px 20px; }
@@ -52,8 +52,7 @@
     border: 1px solid var(--ui-edge);
     background-color: var(--ui-raise);
     backdrop-filter: var(--ui-blur);
-    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
-    transition: border-color var(--ui-ease), box-shadow var(--ui-ease);
+    transition: border-color var(--ui-ease);
 }
 
 .entry .entry-gen:focus-within {
@@ -82,20 +81,33 @@
 .gen-chip {
     display: inline-flex;
     align-items: center;
-    padding: 4px 9px;
-    font: 600 14.5px/1.2 var(--ui-font-display);
-    letter-spacing: 0.02em;
+    min-height: 32px;
+    padding: 4px 10px;
+    font: 600 13px/1.2 var(--ui-font-display);
+    letter-spacing: 0.01em;
     color: var(--ui-dim);
     background-color: var(--ui-well);
     border: 1px solid var(--ui-edge);
     border-radius: var(--ui-r-sm);
     cursor: pointer;
     user-select: none;
-    transition: background-color var(--ui-ease), color var(--ui-ease), border-color var(--ui-ease), box-shadow var(--ui-ease);
+    transition: background-color var(--ui-ease), color var(--ui-ease), border-color var(--ui-ease);
+}
+
+.gen-chip__badge {
+    margin-left: 5px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: 0.03em;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    opacity: 0.85;
 }
 
 .gen-chip:hover:not(:disabled) {
-    background-color: var(--ui-surface);
+    background-color: var(--ui-hover);
     color: var(--ui-ink);
     border-color: var(--ui-edge-hi);
 }
@@ -106,11 +118,17 @@
 }
 
 .gen-chip--active {
-    background-color: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-well));
+    background-color: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-well));
     color: var(--ui-ink);
-    border-color: color-mix(in srgb, var(--ui-accent) 60%, var(--ui-edge));
+    border-color: var(--ui-accent);
     font-weight: 700;
-    box-shadow: 0 0 10px -2px color-mix(in srgb, var(--ui-accent) 30%, transparent);
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+    .gen-chip {
+        min-height: 44px;
+        padding: 6px 12px;
+    }
 }
 
 .gen-chip:disabled,
@@ -172,26 +190,6 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-}
-
-.gen-progress-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: var(--ui-accent);
-    flex-shrink: 0;
-    animation: gen-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes gen-pulse {
-    0%, 100% { opacity: 0.35; transform: scale(0.9); }
-    50% { opacity: 1; transform: scale(1.15); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .gen-progress-dot {
-        animation: none !important;
-    }
 }
 
 .gen-progress-stage {

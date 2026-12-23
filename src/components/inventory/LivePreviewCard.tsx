@@ -59,16 +59,26 @@ export function LivePreviewCard({ row, className }: LivePreviewCardProps) {
     ];
 
     return (
-        <dl className={cx('entry-codes', className)} aria-label={tr('Prices and codes')}>
-            {cells.map(c => (
-                <div key={c.label} className="entry-codes__cell">
-                    <dt>{c.label}</dt>
-                    <dd className="ui-tnum">
-                        {c.value}
-                        {c.note && <small> · {c.note}</small>}
-                    </dd>
+        <section className={cx('entry-section entry-section--card entry-preview', className)} aria-label={tr('Prices and codes')}>
+            <div className="entry-section__header entry-section__header--static">
+                <div className="entry-section__header-left">
+                    <span className="entry-section__title">{tr('Prices and codes')}</span>
                 </div>
-            ))}
-        </dl>
+                <div className="entry-section__right">
+                    <span className="entry-section__progress ui-tnum">{`${tr('Book rate')} · ${DEFAULT_EXCHANGE_RATE}`}</span>
+                </div>
+            </div>
+            <dl className="entry-codes">
+                {cells.map(c => (
+                    <div key={c.label} className="entry-codes__cell">
+                        <dt>{c.label}</dt>
+                        <dd className="ui-tnum">
+                            {c.value}
+                            {c.note && <small> · {c.note}</small>}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+        </section>
     );
 }

@@ -1,4 +1,8 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useAtomValue } from 'jotai/react';
+import { useReducedMotion } from 'framer-motion';
+import { ThinkingOrb } from 'thinking-orbs';
+import { themeAtom } from '../../../lib/atoms';
 import { tr, trf } from '../../../lib/i18n';
 import { canonicalType, typeKey } from '../../../lib/canonicalType';
 import { suggestTypes, type TypeEntry } from '../../../lib/typeLibrary';
@@ -51,7 +55,9 @@ export const ShapeTypePicker: React.FC<ShapeTypePickerProps> = ({
     loading = false,
     dims = null,
 }) => {
-    const uid = useId();
+    const theme = useAtomValue(themeAtom);
+    const orbTheme = theme === 'aqua' ? 'light' : 'dark';
+    const reducedMotion = useReducedMotion();
     const [query, setQuery] = useState('');
     // The owner's explicit choice of view; null follows what is filled in.
     const [viewOverride, setViewOverride] = useState<PickerView | null>(null);
@@ -189,9 +195,8 @@ export const ShapeTypePicker: React.FC<ShapeTypePickerProps> = ({
 
     return (
         <div className="stp ui-root" onKeyDown={onKeyDown}>
-            {/* Header: title and search */}
+            {/* Search row */}
             <div className="stp-head">
-                <span id={`${uid}-title`} className="stp-title">{tr('Pick a type')}</span>
                 <input
                     type="search"
                     className="stp-search"
@@ -203,9 +208,14 @@ export const ShapeTypePicker: React.FC<ShapeTypePickerProps> = ({
                     aria-label={tr('Find a type')}
                     disabled={disabled}
                 />
+                {loading && (
+                    <div className="stp-loading" aria-live="polite">
+                        <ThinkingOrb state="shaping" size={20} theme={orbTheme} paused={!!reducedMotion} aria-hidden="true" />
+                        <span className="stp-quiet">{tr('Loading types...')}</span>
+                    </div>
+                )}
             </div>
 
-            {loading && <p className="stp-quiet">{tr('Loading types...')}</p>}
             {!loading && library.length === 0 && (
                 <p className="stp-quiet">{tr('No types yet. Save an item and it appears here.')}</p>
             )}

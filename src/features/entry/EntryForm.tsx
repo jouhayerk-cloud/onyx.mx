@@ -1,15 +1,18 @@
 /**
- * The entry fields, organized into interactive collapsible sections:
- * Identity, Type, Details, Notes and photos.
+ * The entry fields, organized into calm cards:
+ * Identity, Type & Form (Add Entry), Details, and Photos & notes.
  *
- * Each field provides one suggestion mechanism per device: desktop displays
- * TagRow buttons (chips), while mobile (coarse layout) presents an in-flow
- * SuggestionList. Datalist dropdowns have been removed. Sections auto-collapse
- * 400 ms after their required fields are filled and focus leaves them.
+ * Sections stay open whenever any field inside them is empty, and never
+ * auto-collapse. Each suggested field uses one mechanism per device: desktop
+ * displays TagRow chips, while mobile (coarse layout) shows SuggestionList.
  */
 import React, { useId, useMemo, useRef, useState } from 'react';
+import { useAtomValue } from 'jotai/react';
+import { useReducedMotion } from 'framer-motion';
+import { BorderBeam } from 'border-beam';
 import { Link2, Lock, Star, Upload, X } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
+import { themeAtom } from '../../lib/atoms';
 import { getCleanImageUrl, isVideoFile } from '../../lib/utils';
 import { tr, trf } from '../../lib/i18n';
 import { el } from '../../lib/i18nEnums';
@@ -29,9 +32,7 @@ import { SizeRow, TagRow } from './TagRow';
 import { SuggestionList } from './SuggestionList';
 import { EntrySection } from './EntrySection';
 import { useCoarseLayout } from './hairline/useCoarseLayout';
-import { CollapsingField } from './CollapsingField';
 import './entrySections.css';
-import './collapsingField.css';
 
 export type EntryLocks = Partial<Record<'vendorId' | 'workbook' | 'itemNumber', string>>;
 
@@ -115,16 +116,6 @@ function dimsFor(value: EntryState): { w: number; h: number; d: number } | null 
     return null;
 }
 
-function formatPriceDisplay(price: string): string {
-    const trimmed = price.trim();
-    if (!trimmed) return '';
-    const num = parseFloat(trimmed);
-    if (Number.isFinite(num)) {
-        return `$${num.toLocaleString('en-US')} MXN`;
-    }
-    return `$${trimmed} MXN`;
-}
-
 export function EntryForm({
     value, onChange, photos, onPhotosChange, locks = {}, numberState,
     suggestionRows, hiddenValues, shapeLibrary = false, photoNote, disabled = false,
@@ -162,31 +153,10 @@ export function EntryForm({
         return counts;
     }, [manual]);
 
-    // Section collapse state: Editing an existing entry (shapeLibrary false) starts with every section OPEN and does not auto-collapse.
+    // Section collapse state: every section starts open and can only collapse once all of its fields are filled.
     const [identityOpen, setIdentityOpen] = useState(true);
     const [detailsOpen, setDetailsOpen] = useState(true);
     const [notesOpen, setNotesOpen] = useState(true);
-
-    const autoCollapse = shapeLibrary;
-
-    const identityFilled = Boolean(
-        value.vendorId.trim() &&
-        normalizeWorkbook(value.workbook) &&
-        value.itemNumber.trim() &&
-        value.quantity.trim() &&
-        Number(value.itemNumber) > 0 &&
-        Number(value.quantity) > 0
-    );
-
-    const detailsFilled = Boolean(
-        (value.shape.trim() || value.type.trim()) &&
-        value.widthCm.trim() &&
-        value.heightCm.trim() &&
-        value.lengthCm.trim() &&
-        Number(value.widthCm) > 0 &&
-        Number(value.heightCm) > 0 &&
-        Number(value.lengthCm) > 0
-    );
 
     /** The field whose tags show: a suggested field, or the dimensions. */
     const [activeField, setActiveField] = useState<SuggestField | 'dims' | null>(null);
@@ -195,6 +165,38 @@ export function EntryForm({
 
     const is826 = String(value.workbook || '').replace(/\D/g, '') === '826';
     const showTopField = is826 && isLampOrVesselFamily(value.type, value.shape);
+
+    const identityChecks = [
+        Boolean(value.vendorId.trim()),
+        Boolean(normalizeWorkbook(value.workbook)),
+        Number(value.itemNumber) > 0,
+        Number(value.quantity) > 0,
+    ];
+    const identityHasEmpty = identityChecks.some(v => !v);
+    const identityProgress = { filled: identityChecks.filter(Boolean).length, total: identityChecks.length };
+
+    const detailsChecks = [
+        Boolean(value.shape.trim()),
+        Boolean(value.type.trim()),
+        ...(showTopField ? [Boolean(value.top)] : []),
+        Boolean(value.material.trim()),
+        Boolean(value.color.trim()),
+        Boolean(value.status.trim()),
+        Number(value.widthCm) > 0,
+        Number(value.heightCm) > 0,
+        Number(value.lengthCm) > 0,
+        Number(value.weightKg) > 0,
+        Number(value.price) > 0,
+    ];
+    const detailsHasEmpty = detailsChecks.some(v => !v);
+    const detailsProgress = { filled: detailsChecks.filter(Boolean).length, total: detailsChecks.length };
+
+    const notesChecks = [
+        photos.length > 0,
+        Boolean(value.description.trim()),
+    ];
+    const notesHasEmpty = notesChecks.some(v => !v);
+    const notesProgress = { filled: notesChecks.filter(Boolean).length, total: notesChecks.length };
 
     const attemptedPhotoKeyRef = useRef<string | null>(null);
 
@@ -247,16 +249,6 @@ export function EntryForm({
         return list.map(s => ({ value: s, label: String(el(s)) }));
     }, [value.status]);
 
-    const statusDisplay = statusOptions.find(o => o.value === value.status)?.label || (value.status ? String(el(value.status)) : '');
-
-    const dimsFilled = Boolean(
-        value.widthCm.trim() &&
-        value.heightCm.trim() &&
-        value.lengthCm.trim()
-    );
-    const dimsValue = dimsFilled ? `${value.widthCm}×${value.heightCm}×${value.lengthCm}` : '';
-    const dimsDisplay = dimsFilled ? `${value.widthCm} × ${value.heightCm} × ${value.lengthCm} cm` : '';
-
     const lockAside = (reason?: string) => reason
         ? <span title={reason} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Lock size={10} aria-hidden="true" />{tr('fixed')}</span>
         : undefined;
@@ -285,7 +277,7 @@ export function EntryForm({
         if (e.key !== 'Escape') return;
         e.preventDefault();
         e.stopPropagation();
-        e.currentTarget.closest('.entry-field-cell, .entry-grid, .entry-details-flow, .entry-collapsing-field')?.querySelector<HTMLInputElement>(`input[data-field="${f}"]`)?.focus();
+        e.currentTarget.closest('.entry-field-cell, .entry-grid')?.querySelector<HTMLInputElement>(`input[data-field="${f}"]`)?.focus();
     };
 
     /** Mirrors, table lamps and pendants come in shapes (Round, Squared, Rectangular; Cylinder, Squared): their Shape tags show the drawing of each. */
@@ -391,11 +383,9 @@ export function EntryForm({
                 title={tr('Identity')}
                 open={identityOpen}
                 onToggle={() => setIdentityOpen(prev => !prev)}
-                onOpen={() => setIdentityOpen(true)}
-                onCollapse={() => setIdentityOpen(false)}
                 summary={identitySummary}
-                isFilled={identityFilled}
-                autoCollapse={autoCollapse}
+                hasEmptyFields={identityHasEmpty}
+                progress={identityProgress}
             >
                 <div className="entry-grid">
                     <Field label={tr('Vendor')} className="s6" group>
@@ -413,7 +403,7 @@ export function EntryForm({
                                 onChange={(wb) => onChange({ workbook: wb })} />}
                     </Field>
 
-                    <Field label="#" aside={numberAside}
+                    <Field label="#" className="s2" aside={numberAside}
                         error={numberState?.duplicate ? trf('{id} is taken in this book', {
                             id: `${value.vendorId}-${String(value.itemNumber).padStart(3, '0')}`,
                         }) : undefined}>
@@ -422,124 +412,58 @@ export function EntryForm({
                             disabled={disabled} />
                     </Field>
 
-                    {numField('quantity', tr('Qty'), '', { min: '1', step: '1' })}
+                    {numField('quantity', tr('Qty'), 's2', { min: '1', step: '1' })}
                 </div>
             </EntrySection>
 
-            {/* Type Section: Hairline Type picker (not collapsible, no header) */}
+            {/* Type & Form Section: Hairline Type picker (always open) */}
             {shapeLibrary && (
                 <EntrySection
                     id={`${uid}-type`}
-                    title={tr('Type')}
+                    title={tr('Type & Form')}
+                    subtitle={tr('Pick a visual type, or enter Shape and Type below.')}
                     open={true}
                     onToggle={() => {}}
                     collapsible={false}
                 >
-                    <Field label={tr('Types')} className="s6" group hint={tr('Pick a Type, or type below. Both stay in step.')}>
-                        <ShapeLibraryField
-                            value={{ type: value.type, shape: value.shape }}
-                            onChange={patch => onChange(patch)}
-                            dims={dimsFor(value)}
-                            library={typeLib.library}
-                            loading={typeLib.loading}
-                            onSave={typeLib.save}
-                            disabled={disabled}
-                        />
-                    </Field>
+                    <ShapeLibraryField
+                        value={{ type: value.type, shape: value.shape }}
+                        onChange={patch => onChange(patch)}
+                        dims={dimsFor(value)}
+                        library={typeLib.library}
+                        loading={typeLib.loading}
+                        onSave={typeLib.save}
+                        disabled={disabled}
+                    />
                 </EntrySection>
             )}
 
-            {/* Details Section: shape, type, material, color, status, dims, weight, price */}
+            {/* Details Section: Attributes + Measurements & pricing (always calm grid, never collapses empty) */}
             <EntrySection
                 id={`${uid}-details`}
                 title={tr('Details')}
                 open={detailsOpen}
                 onToggle={() => setDetailsOpen(prev => !prev)}
-                onOpen={() => setDetailsOpen(true)}
-                onCollapse={() => setDetailsOpen(false)}
                 summary={detailsSummary}
-                isFilled={detailsFilled}
-                autoCollapse={autoCollapse}
+                hasEmptyFields={detailsHasEmpty}
+                progress={detailsProgress}
             >
-                {shapeLibrary ? (
-                    <div className="entry-details-flow">
-                        <CollapsingField label={tr('Shape')} value={value.shape}>
-                            {suggestField('shape', tr('Shape'), tr('Shape tags'))}
-                        </CollapsingField>
-
-                        <CollapsingField label={tr('Type')} value={value.type}>
-                            {suggestField('type', tr('Type'), tr('Type tags'))}
-                        </CollapsingField>
-
-                        {showTopField && (
-                            <CollapsingField label={tr('Top')} value={value.top || ''} display={value.top ? String(value.top) : ''}>
-                                <Field
-                                    label={tr('Top')}
-                                    aside={value.topSuggested ? <span className="entry-suggested-badge" style={{ fontSize: 11, color: 'var(--amber-11, #d97706)' }}>{tr('suggested - confirm')}</span> : undefined}
-                                >
-                                    <Segmented
-                                        size="sm"
-                                        label={tr('Top')}
-                                        value={value.top || ''}
-                                        options={TOP_OPTIONS}
-                                        disabled={disabled}
-                                        onChange={(top) => onChange({ top: top as 'open' | 'closed', topSuggested: false })}
-                                    />
-                                </Field>
-                            </CollapsingField>
-                        )}
-
-                        <CollapsingField label={tr('Material')} value={value.material}>
-                            {suggestField('material', tr('Material'), tr('Material tags'))}
-                        </CollapsingField>
-
-                        <CollapsingField label={tr('Vendor colour')} value={value.color}>
-                            {suggestField('color', tr('Vendor colour'), tr('Colour tags'))}
-                        </CollapsingField>
-
-                        <CollapsingField label={tr('Status')} value={value.status} display={statusDisplay}>
-                            <Field label={tr('Status')}>
-                                <Select value={value.status} onChange={set('status')} options={statusOptions} disabled={disabled} />
-                            </Field>
-                        </CollapsingField>
-
-                        <CollapsingField
-                            label={tr('Dimensions')}
-                            value={dimsValue}
-                            display={dimsDisplay}
-                            className="entry-collapsing-field--dims"
-                        >
-                            <div className="entry-dims-group">
-                                <div className="entry-dims entry-dims-inputs">
-                                    {numField('widthCm', tr('W cm'), '', { onFocus: focusDims })}
-                                    {numField('heightCm', tr('H cm'), '', { onFocus: focusDims })}
-                                    {numField('lengthCm', tr('D cm'), '', { onFocus: focusDims })}
-                                </div>
-                                {activeField === 'dims' && suggestions.sizes.length > 0 && (
-                                    <div className="entry-field-suggestions">
-                                        <SizeRow sizes={suggestions.sizes} onPick={pickSize} />
-                                    </div>
-                                )}
-                            </div>
-                        </CollapsingField>
-
-                        <CollapsingField label={tr('Kg')} value={value.weightKg} display={value.weightKg.trim() ? `${value.weightKg} kg` : ''}>
-                            {numField('weightKg', tr('Kg'))}
-                        </CollapsingField>
-
-                        <CollapsingField label={tr('Price MXN')} value={value.price} display={formatPriceDisplay(value.price)}>
-                            {numField('price', tr('Price MXN'))}
-                        </CollapsingField>
-                    </div>
-                ) : (
+                <div className="entry-subgroup">
+                    <span className="entry-subgroup__title">{tr('Attributes')}</span>
                     <div className="entry-grid">
                         {suggestField('shape', tr('Shape'), tr('Shape tags'), 's2')}
                         {suggestField('type', tr('Type'), tr('Type tags'), 's2')}
+                        {suggestField('material', tr('Material'), tr('Material tags'), 's2')}
+
+                        {suggestField('color', tr('Vendor colour'), tr('Colour tags'), showTopField ? 's2' : 's3')}
+                        <Field label={tr('Status')} className={showTopField ? 's2' : 's3'}>
+                            <Select value={value.status} onChange={set('status')} options={statusOptions} disabled={disabled} />
+                        </Field>
                         {showTopField && (
                             <Field
                                 label={tr('Top')}
                                 className="s2"
-                                aside={value.topSuggested ? <span className="entry-suggested-badge" style={{ fontSize: 11, color: 'var(--amber-11, #d97706)' }}>{tr('suggested - confirm')}</span> : undefined}
+                                aside={value.topSuggested ? <span className="entry-suggested-badge">{tr('suggested - confirm')}</span> : undefined}
                             >
                                 <Segmented
                                     size="sm"
@@ -551,45 +475,44 @@ export function EntryForm({
                                 />
                             </Field>
                         )}
-                        {suggestField('material', tr('Material'), tr('Material tags'), 's2')}
-                        {suggestField('color', tr('Vendor colour'), tr('Colour tags'), 's3')}
+                    </div>
+                </div>
 
-                        <Field label={tr('Status')} className="s3">
-                            <Select value={value.status} onChange={set('status')} options={statusOptions} disabled={disabled} />
-                        </Field>
-
+                <div className="entry-subgroup">
+                    <span className="entry-subgroup__title">{tr('Measurements & pricing')}</span>
+                    <div className="entry-grid">
                         <div className="entry-dims">
                             {numField('widthCm', tr('W cm'), '', { onFocus: focusDims })}
                             {numField('heightCm', tr('H cm'), '', { onFocus: focusDims })}
                             {numField('lengthCm', tr('D cm'), '', { onFocus: focusDims })}
+                            {numField('weightKg', tr('Kg'))}
+                            {numField('price', tr('Price MXN'), 's2')}
                             {activeField === 'dims' && suggestions.sizes.length > 0 && (
-                                <div className="s6">
+                                <div className="s6 entry-field-suggestions">
                                     <SizeRow sizes={suggestions.sizes} onPick={pickSize} />
                                 </div>
                             )}
                         </div>
-                        {numField('weightKg', tr('Kg'))}
-                        {numField('price', tr('Price MXN'), 's2')}
                     </div>
-                )}
+                </div>
             </EntrySection>
 
-            {/* Notes and photos Section: vendor note, photos */}
+            {/* Photos & notes Section: media first, then vendor note */}
             <EntrySection
                 id={`${uid}-notes`}
-                title={tr('Notes and photos')}
+                title={tr('Photos & notes')}
                 open={notesOpen}
                 onToggle={() => setNotesOpen(prev => !prev)}
-                onOpen={() => setNotesOpen(true)}
-                onCollapse={() => setNotesOpen(false)}
                 summary={notesSummary}
+                hasEmptyFields={notesHasEmpty}
+                progress={notesProgress}
             >
+                <PhotosField photos={photos} onChange={onPhotosChange} note={photoNote} disabled={disabled} />
                 <div className="entry-grid">
                     <Field label={tr('Vendor note')} className="s6" hint={tr('The vendor’s own word for it. The AI never writes here.')}>
                         <Input value={value.description} onChange={set('description')} disabled={disabled} />
                     </Field>
                 </div>
-                <PhotosField photos={photos} onChange={onPhotosChange} note={photoNote} disabled={disabled} />
             </EntrySection>
         </div>
     );
@@ -601,6 +524,9 @@ function PhotosField({ photos, onChange, note, disabled }: {
     note?: string;
     disabled?: boolean;
 }) {
+    const theme = useAtomValue(themeAtom);
+    const orbTheme = theme === 'aqua' ? 'light' : 'dark';
+    const reducedMotion = useReducedMotion();
     const inputRef = useRef<HTMLInputElement>(null);
     const [over, setOver] = useState(false);
     // Tile being dragged (internal reorder) and the tile under it; null when no tile drag is live.
@@ -705,23 +631,32 @@ function PhotosField({ photos, onChange, note, disabled }: {
                         </div>
                     </div>
                 ))}
-                <button
-                    type="button"
-                    className={cx('entry-drop', over && 'entry-drop--over')}
-                    disabled={disabled}
-                    onClick={() => inputRef.current?.click()}
-                    onDragOver={(e) => { if (dragFrom.current !== null) return; e.preventDefault(); setOver(true); }}
-                    onDragLeave={() => setOver(false)}
-                    onDrop={(e) => {
-                        if (dragFrom.current !== null) return;
-                        e.preventDefault();
-                        setOver(false);
-                        if (!disabled) void add(Array.from(e.dataTransfer.files || []));
-                    }}
+                <BorderBeam
+                    size="line"
+                    colorVariant="mono"
+                    theme={orbTheme}
+                    active={over && !reducedMotion}
+                    borderRadius={10}
+                    className="entry-drop-beam"
                 >
-                    <Upload size={14} aria-hidden="true" />
-                    <span>{photos.length ? tr('Add photos') : tr('Drop photos or videos here, or click to pick')}</span>
-                </button>
+                    <button
+                        type="button"
+                        className={cx('entry-drop', over && 'entry-drop--over')}
+                        disabled={disabled}
+                        onClick={() => inputRef.current?.click()}
+                        onDragOver={(e) => { if (dragFrom.current !== null) return; e.preventDefault(); setOver(true); }}
+                        onDragLeave={() => setOver(false)}
+                        onDrop={(e) => {
+                            if (dragFrom.current !== null) return;
+                            e.preventDefault();
+                            setOver(false);
+                            if (!disabled) void add(Array.from(e.dataTransfer.files || []));
+                        }}
+                    >
+                        <Upload size={14} aria-hidden="true" />
+                        <span>{photos.length ? tr('Add photos') : tr('Drop photos or videos here, or click to pick')}</span>
+                    </button>
+                </BorderBeam>
                 <input ref={inputRef} type="file" hidden multiple accept="image/*,video/*,.heic,.heif,.HEIC,.HEIF"
                     onChange={(e) => { const files = Array.from(e.target.files || []); e.target.value = ''; void add(files); }} />
             </div>

@@ -1,20 +1,20 @@
 /* ==========================================================================
    SHAPE + TYPE PICKER: hairline tiles in the Add Entry form
    --------------------------------------------------------------------------
-   Scoped under .stp.ui-root. Dark is the default; html.theme-aqua is the light theme.
-   Modern Liquid Glass & Apple HIG precision controls.
+   Scoped under .stp.ui-root. Dark (Talan) is the default; html.theme-aqua is
+   light. All colours come from --ui-* tokens.
    ========================================================================== */
 
 .stp {
-    --stp-ink: var(--ui-ink, #f1f5f9);
-    --stp-ink-2: var(--ui-dim, #94a3b8);
-    --stp-line: var(--ui-edge-hi, rgba(255, 255, 255, 0.16));
-    --stp-tile: var(--ui-raise, rgba(255, 255, 255, 0.04));
-    --stp-plate: color-mix(in srgb, var(--ui-ground, #0a0e17) 75%, transparent);
-    --stp-accent: var(--ui-accent, #00f0ff);
-    --stp-focus: var(--ui-focus, var(--stp-accent));
+    --stp-ink: var(--ui-ink);
+    --stp-ink-2: var(--ui-dim);
+    --stp-line: var(--ui-edge-hi);
+    --stp-tile: var(--ui-well);
+    --stp-plate: var(--ui-ground);
+    --stp-accent: var(--ui-accent);
+    --stp-focus: var(--ui-focus);
     --stp-edge: color-mix(in srgb, var(--stp-ink) 80%, transparent);
-    --stp-hi: var(--stp-accent);
+    --stp-hi: var(--ui-accent-text);
     --stp-mid: color-mix(in srgb, var(--stp-ink) 55%, transparent);
     --stp-lo: color-mix(in srgb, var(--stp-ink) 30%, transparent);
     --stp-lo-fill: color-mix(in srgb, var(--stp-ink) 10%, transparent);
@@ -29,12 +29,12 @@
 
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     min-width: 0;
     color: var(--stp-ink);
 }
 
-/* ── header: title and search ───────────────────────────────────────────── */
+/* ── search bar and loading state ───────────────────────────────────────── */
 .stp-head {
     display: flex;
     flex-wrap: wrap;
@@ -43,56 +43,52 @@
     gap: 10px 14px;
 }
 
-.stp .stp-title {
-    font: 800 15px/1.2 var(--ui-font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--stp-ink);
+.stp .stp-loading {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
 }
 
-.stp .stp-title::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--stp-accent);
-    box-shadow: 0 0 8px var(--stp-accent);
-}
-
-.stp .stp-search {
-    flex: 1 1 200px;
-    max-width: 320px;
-    min-height: 38px;
-    padding: 0 14px;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    border-radius: 10px !important;
-    background: radial-gradient(135% 135% at 20% 15%, rgba(255, 255, 255, 0.06) 0%, rgba(10, 14, 22, 0.6) 100%) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3) !important;
-    color: var(--stp-ink);
-    font: 500 15px/1.2 var(--ui-font-body);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.stp .stp-search::placeholder {
+.stp .stp-title {
+    font: 700 13px/1.2 var(--ui-font-display);
+    letter-spacing: 0.02em;
     color: var(--stp-ink-2);
 }
 
+.stp .stp-search {
+    flex: 1 1 220px;
+    max-width: 340px;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--ui-edge-hi);
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-well);
+    box-shadow: var(--ui-pressed);
+    color: var(--stp-ink);
+    font: 400 15px/1.2 var(--ui-font-body);
+    transition: border-color var(--ui-ease), box-shadow var(--ui-ease);
+}
+
+.stp .stp-search::placeholder {
+    color: var(--ui-faint);
+}
+
 .stp .stp-search:focus-visible {
-    border-color: var(--stp-accent) !important;
-    outline: none !important;
-    box-shadow:
-        inset 0 1px 2px rgba(0, 0, 0, 0.3),
-        0 0 16px -2px var(--stp-accent) !important;
+    border-color: var(--stp-accent);
+    outline: 2px solid var(--stp-focus);
+    outline-offset: 1px;
 }
 
 .stp .stp-search:disabled {
     opacity: 0.55;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+    .stp .stp-search {
+        min-height: 44px;
+        font-size: 16px;
+        max-width: none;
+    }
 }
 
 /* ── grid of tiles ──────────────────────────────────────────────────────── */
@@ -111,27 +107,27 @@
     min-height: 48px;
     margin: 0;
     padding: 8px 8px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    border-radius: 14px !important;
-    background: radial-gradient(135% 135% at 20% 15%, rgba(255, 255, 255, 0.08) 0%, rgba(10, 14, 22, 0.45) 100%) !important;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--ui-edge);
+    border-radius: var(--ui-r-md);
+    background: var(--ui-well);
+    box-shadow: var(--ui-lift);
     color: var(--stp-ink);
     text-align: left;
     cursor: pointer;
-    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    transition: transform var(--ui-ease), box-shadow var(--ui-ease), border-color var(--ui-ease), background-color var(--ui-ease);
 }
 
 .stp .stp-tile:hover {
-    transform: translateY(-3px) scale(1.02);
-    border-color: rgba(255, 255, 255, 0.35) !important;
-    box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 0 0 16px -2px var(--stp-accent) !important;
+    transform: translateY(-2px);
+    border-color: var(--ui-edge-hi);
+    background: var(--ui-hover);
+    box-shadow: var(--ui-raised);
 }
 
 .stp .stp-tile[aria-checked="true"] {
-    border-color: var(--stp-accent) !important;
-    background: radial-gradient(135% 135% at 20% 15%, color-mix(in srgb, var(--stp-accent) 24%, transparent) 0%, rgba(10, 14, 22, 0.6) 100%) !important;
-    box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.6), 0 0 24px -2px var(--stp-accent) !important;
+    border-color: var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-well));
+    box-shadow: var(--ui-raised);
 }
 
 .stp .stp-tile:disabled {
@@ -149,9 +145,9 @@
     display: block;
     aspect-ratio: 5 / 4;
     overflow: hidden;
-    border-radius: 10px;
-    background: rgba(0, 0, 0, 0.2);
-    transform: translateY(calc(var(--sf-lift, 0) * -6px));
+    border-radius: var(--ui-r-sm);
+    background: color-mix(in srgb, var(--ui-ground) 45%, transparent);
+    transform: translateY(calc(var(--sf-lift, 0) * -4px));
 }
 
 .stp .stp-svg {
@@ -169,13 +165,13 @@
 }
 
 .stp .stp-shape {
-    font: 800 15px/1.25 var(--ui-font-body);
+    font: 700 14px/1.25 var(--ui-font-body);
     color: var(--stp-ink);
     overflow-wrap: anywhere;
 }
 
 .stp .stp-type {
-    font: 600 13.5px/1.3 var(--ui-font-body);
+    font: 500 12.5px/1.3 var(--ui-font-body);
     color: var(--stp-ink-2);
     overflow-wrap: anywhere;
 }
@@ -195,38 +191,35 @@
 .stp .stp-more,
 .stp .stp-save,
 .stp .stp-chip {
-    min-height: 36px;
-    padding: 0 14px;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    border-radius: 10px !important;
-    background: rgba(255, 255, 255, 0.05) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--ui-edge-hi);
+    border-radius: var(--ui-r-sm);
+    background: var(--ui-well);
     color: var(--stp-ink);
-    font: 700 14px/1 var(--ui-font-display);
+    font: 600 13px/1 var(--ui-font-display);
     cursor: pointer;
-    transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    transition: background-color var(--ui-ease), border-color var(--ui-ease), color var(--ui-ease);
 }
 
 .stp .stp-more:hover,
 .stp .stp-chip:hover {
-    transform: translateY(-1px);
-    border-color: var(--stp-accent) !important;
-    background: rgba(255, 255, 255, 0.1) !important;
-    color: #ffffff;
+    border-color: var(--ui-accent);
+    background: var(--ui-hover);
+    color: var(--ui-ink);
 }
 
 .stp .stp-save {
-    border-color: var(--stp-accent) !important;
-    color: var(--stp-accent) !important;
+    border-color: var(--ui-accent);
+    color: var(--ui-accent-text);
 }
+
 .stp .stp-save:hover {
-    background: color-mix(in srgb, var(--stp-accent) 20%, transparent) !important;
-    box-shadow: 0 0 14px var(--stp-accent) !important;
+    background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-well));
 }
 
 .stp .stp-chip {
-    font: 500 14px/1.2 var(--ui-font-body);
+    font: 500 13px/1.2 var(--ui-font-body);
     color: var(--stp-ink-2);
 }
 
@@ -256,14 +249,14 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px 14px;
-    padding: 10px 14px;
-    border: 1px dashed rgba(255, 255, 255, 0.2) !important;
-    border-radius: 12px !important;
-    background: rgba(255, 255, 255, 0.02) !important;
+    padding: 10px 12px;
+    border: 1px dashed var(--ui-edge-hi);
+    border-radius: var(--ui-r-md);
+    background: var(--ui-well);
 }
 
 .stp .stp-quiet {
     margin: 0;
-    font: 500 14px/1.4 var(--ui-font-body);
+    font: 400 13px/1.4 var(--ui-font-body);
     color: var(--stp-ink-2);
 }

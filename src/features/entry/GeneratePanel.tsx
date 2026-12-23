@@ -7,8 +7,12 @@
  * Fields not requested by the user are never shown.
  */
 import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { useAtomValue } from 'jotai/react';
 import { useReducedMotion } from 'framer-motion';
+import { BorderBeam } from 'border-beam';
+import { ThinkingOrb } from 'thinking-orbs';
 import { AlertTriangle, KeyRound, Play, RotateCcw, Sparkles, Square, X } from 'lucide-react';
+import { themeAtom } from '../../lib/atoms';
 import { tr, trf } from '../../lib/i18n';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { getCleanImageUrl } from '../../lib/utils';
@@ -156,6 +160,8 @@ export function GeneratePanel({
     const [cloudRouting, setCloudRoutingState] = useState<CloudRoutingMode>(() => getCloudRouting());
     const [segChecked, setSegChecked] = useState<boolean>(() => getCachedSegHealth() !== null);
     const headId = useId();
+    const theme = useAtomValue(themeAtom);
+    const orbTheme = theme === 'aqua' ? 'light' : 'dark';
     const reducedMotion = useReducedMotion();
 
     useEffect(() => {
@@ -296,8 +302,20 @@ export function GeneratePanel({
     const pillState = item ? (item.dirty && item.status !== 'running' ? (item.status === 'queued' ? 'review' : item.status) : item.status) : 'queued';
 
     return (
+        <BorderBeam
+            size="md"
+            colorVariant="mono"
+            theme={orbTheme}
+            active={busy && !reducedMotion}
+            borderRadius={10}
+            strength={0.85}
+            className="entry-gen-beam"
+        >
         <section className={cx('entry-gen', 'ui-root', className)} aria-labelledby={headId}>
-            <h3 id={headId} className="sr-only">{tr('Generate')}</h3>
+            <div className="entry-gen__head">
+                <h3 id={headId} className="entry-section__title">{tr('Generate')}</h3>
+                {item && item.ops.length > 0 && !busy && <StatusPill state={pillState} />}
+            </div>
 
             {/* 1. COMPACT TOGGLES: one tight row with GENERATE button at end */}
             <div className="gen-bar">
@@ -325,19 +343,7 @@ export function GeneratePanel({
                             >
                                 <span>{tr(def.labelKey)}</span>
                                 {isMaskChip && (
-                                    <span
-                                        style={{
-                                            marginLeft: 5,
-                                            padding: '1px 4px',
-                                            borderRadius: 3,
-                                            fontSize: '10.5px',
-                                            fontWeight: 700,
-                                            lineHeight: 1.15,
-                                            letterSpacing: '0.03em',
-                                            backgroundColor: 'color-mix(in srgb, currentColor 14%, transparent)',
-                                            opacity: 0.85,
-                                        }}
-                                    >
+                                    <span className="gen-chip__badge">
                                         {tr(segRoute.badge)}
                                     </span>
                                 )}
@@ -347,7 +353,6 @@ export function GeneratePanel({
                 </div>
 
                 <div className="gen-bar__act">
-                    {item && item.ops.length > 0 && !busy && <StatusPill state={pillState} />}
                     {running ? (
                         <Key size="sm" variant="stop" icon={<Square size={12} />} onClick={run.stop}>
                             {tr('Stop')}
@@ -398,7 +403,13 @@ export function GeneratePanel({
                     {busy && (
                         <div className="gen-progress-row" aria-live="polite">
                             <div className="gen-progress-info">
-                                <span className="gen-progress-dot" aria-hidden="true" />
+                                <ThinkingOrb
+                                    state={preparing ? 'connecting' : 'weaving'}
+                                    size={20}
+                                    theme={orbTheme}
+                                    paused={!!reducedMotion}
+                                    aria-hidden="true"
+                                />
                                 <span className="gen-progress-stage">
                                     {preparing ? (prepLabel || tr('Preparing…')) : (item?.stage || tr('Generating…'))}
                                 </span>
@@ -450,6 +461,7 @@ export function GeneratePanel({
                                         <Suspense fallback={<div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />}>
                                             <ImageGeneration
                                                 preset="pixels-organic"
+                                                theme={orbTheme}
                                                 paused={!!reducedMotion}
                                                 role="img"
                                                 aria-label={tr('Generating…')}
@@ -622,5 +634,6 @@ export function GeneratePanel({
                 </div>
             </div>
         </section>
+        </BorderBeam>
     );
 }

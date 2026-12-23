@@ -1,30 +1,22 @@
 /* ==========================================================================
-   ENTRY SECTIONS — Collapsible disclosure groups for Add Entry & Edit Entry
+   ENTRY SECTIONS — Calm Liquid Onyx card sections for Add Entry & Edit Entry
    --------------------------------------------------------------------------
-   Quiet rows with small caps title, chevron, hairline separator, and one-line
-   summary chips when collapsed. Reuses existing --ui-* tokens.
+   Sections stay open while any field is empty. Completed sections may be
+   collapsed manually to show a concise summary row. Uses --ui-* tokens only.
    ========================================================================== */
 
 .entry .entry-section {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    border-top: 1px solid var(--ui-edge);
-    padding-top: 8px;
-    margin-top: 8px;
+    padding: 16px 18px;
+    border: 1px solid var(--ui-edge);
+    border-radius: var(--ui-r-md);
+    background-color: var(--ui-raise);
 }
 
-.entry .entry-section:first-child {
-    border-top: none;
-    padding-top: 0;
-    margin-top: 0;
-}
-
-/* Section without a header (e.g. Type picker section) */
-.entry .entry-section--bare {
-    border-top: 1px solid var(--ui-edge);
-    padding-top: 8px;
-    margin-top: 8px;
+.entry .entry-section--card {
+    gap: 12px;
 }
 
 .entry .entry-section__header {
@@ -32,9 +24,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     width: 100%;
-    min-height: 38px;
-    padding: 6px 4px;
+    min-height: 30px;
+    padding: 2px 0;
     margin: 0;
     border: none;
     background: transparent;
@@ -42,18 +35,24 @@
     cursor: pointer;
     text-align: left;
     border-radius: var(--ui-r-sm);
-    transition: background-color var(--ui-ease), color var(--ui-ease);
+    transition: color var(--ui-ease), opacity var(--ui-ease);
+}
+
+.entry .entry-section__header--static {
+    cursor: default;
 }
 
 @media (max-width: 720px), (pointer: coarse) {
-    .entry .entry-section__header {
+    .entry .entry-section {
+        padding: 14px;
+    }
+    .entry .entry-section__header:not(.entry-section__header--static) {
         min-height: 44px;
-        padding: 8px 6px;
     }
 }
 
-.entry .entry-section__header:hover {
-    background-color: var(--ui-well);
+.entry .entry-section__header:not(.entry-section__header--static):hover .entry-section__chevron {
+    color: var(--ui-ink);
 }
 
 .entry .entry-section__header:focus-visible {
@@ -65,16 +64,55 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px 10px;
     min-width: 0;
     flex: 1 1 auto;
 }
 
+.entry .entry-section__heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
 .entry .entry-section__title {
-    font: 700 14.5px/1.2 var(--ui-font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font: 700 14px/1.25 var(--ui-font-display);
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: var(--ui-ink);
+}
+
+.entry .entry-section__subtitle {
+    font: 400 12.5px/1.35 var(--ui-font-body);
+    color: var(--ui-faint);
+}
+
+.entry .entry-section__right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+}
+
+.entry .entry-section__progress {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--ui-r-pill);
+    background-color: var(--ui-well);
+    border: 1px solid var(--ui-edge);
     color: var(--ui-dim);
+    font: 600 12px/1 var(--ui-font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.entry .entry-section__progress--complete {
+    color: var(--ui-ok);
+    border-color: color-mix(in srgb, var(--ui-ok) 40%, var(--ui-edge));
+    background-color: color-mix(in srgb, var(--ui-ok) 10%, var(--ui-well));
 }
 
 .entry .entry-section__summary {
@@ -89,14 +127,14 @@
 .entry .entry-section__chip {
     display: inline-flex;
     align-items: center;
-    height: 22px;
-    padding: 0 8px;
+    height: 24px;
+    padding: 0 9px;
     border: 1px solid var(--ui-edge-hi);
     border-radius: var(--ui-r-pill);
     background-color: var(--ui-well);
     color: var(--ui-ink);
-    font: 600 14.5px/1 var(--ui-font-display);
-    letter-spacing: 0.02em;
+    font: 600 12.5px/1 var(--ui-font-display);
+    letter-spacing: 0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -108,7 +146,6 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    margin-left: 8px;
     color: var(--ui-faint);
     transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), color var(--ui-ease);
 }
@@ -121,13 +158,41 @@
 .entry .entry-section__body {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
     min-width: 0;
-    margin-top: 6px;
+    margin-top: 12px;
+}
+
+.entry .entry-section--card .entry-section__body {
+    margin-top: 0;
 }
 
 .entry .entry-section__body[hidden] {
     display: none;
+}
+
+/* Subgroups inside Details (Attributes / Measurements & pricing) */
+.entry .entry-subgroup {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    border-top: 1px solid var(--ui-edge);
+    padding-top: 14px;
+    margin-top: 2px;
+}
+
+.entry .entry-subgroup:first-child {
+    border-top: none;
+    padding-top: 0;
+    margin-top: 0;
+}
+
+.entry .entry-subgroup__title {
+    font: 600 11.5px/1.2 var(--ui-font-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ui-faint);
 }
 
 /* ==========================================================================

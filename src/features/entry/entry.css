@@ -125,55 +125,68 @@
 }
 
 .entry .entry-bar {
-    position: relative;
-    z-index: 2;
-    background-color: color-mix(in srgb, var(--ui-bar) 65%, transparent) !important;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 12px 18px;
+    background-color: color-mix(in srgb, var(--ui-bar) 78%, transparent) !important;
     backdrop-filter: blur(24px) saturate(1.5) !important;
     -webkit-backdrop-filter: blur(24px) saturate(1.5) !important;
     border-bottom: 1px solid var(--ui-edge);
 }
 
+.entry--page .entry-bar {
+    top: 76px;
+}
+
+@media (max-width: 768px) {
+    .entry--page .entry-bar {
+        top: 0;
+    }
+}
+
 .entry .entry-brand {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
     min-width: 0;
 }
 
-.entry .entry-logo {
-    flex: none;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--ui-r-sm);
-    background: linear-gradient(135deg, var(--ui-accent), color-mix(in srgb, var(--ui-accent) 40%, var(--ui-ink)));
-}
-
 .entry .entry-brand__name {
-    font: 800 16px/1.1 var(--ui-font-display);
-    letter-spacing: 0.02em;
+    font: 700 16px/1.15 var(--ui-font-display);
+    letter-spacing: 0.01em;
 }
 
 .entry .entry-brand__facts {
     display: block;
     color: var(--ui-faint);
-    font-size: 14.5px;
+    font-size: 12.5px;
+    margin-top: 2px;
 }
 
 .entry .entry-stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     color: var(--ui-dim);
-    font-size: 15px;
+    font-size: 13px;
 }
 
 .entry .entry-banner {
     margin: 0;
-    padding: 8px 12px;
+    padding: 10px 18px;
     border-bottom: 1px solid var(--ui-edge);
     color: var(--ui-bad);
-    font-weight: 700;
+    font-weight: 600;
+    font-size: 13.5px;
 }
 
 .entry .entry-loading {
-    padding: 24px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 36px 20px;
 }
 
 /* ══ Body: form beside Generate ═══════════════════════════════════════════ */
@@ -202,14 +215,14 @@
 .entry .entry-form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 14px;
     min-width: 0;
 }
 
 .entry .entry-grid {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 8px;
+    gap: 12px;
 }
 
 .entry .entry-grid .s2 { grid-column: span 2; }
@@ -219,7 +232,7 @@
 /* The book switch fills its cell like an input would. */
 .entry .entry-grid .ui-seg {
     width: 100%;
-    height: 30px;
+    height: 40px;
 }
 
 .entry .entry-grid .ui-seg__opt {
@@ -266,19 +279,25 @@
     gap: 2px;
 }
 
+.entry .entry-drop-beam {
+    flex: 1 1 200px;
+    min-width: 0;
+    display: flex;
+}
+
 .entry .entry-drop {
-    flex: 1 1 160px;
-    min-height: 58px;
+    width: 100%;
+    min-height: 68px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0 10px;
+    gap: 8px;
+    padding: 0 14px;
     border: 1.5px dashed var(--ui-edge-hi);
     border-radius: var(--ui-r-md);
-    background: transparent;
-    color: var(--ui-faint);
-    font: 700 14px/1.3 var(--ui-font-display);
+    background: var(--ui-well);
+    color: var(--ui-dim);
+    font: 600 13.5px/1.3 var(--ui-font-display);
     text-align: center;
     cursor: pointer;
     transition: border-color var(--ui-ease), color var(--ui-ease), background-color var(--ui-ease);
@@ -316,38 +335,38 @@
 .entry-codes__cell {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
-    padding: 6px 8px;
+    padding: 10px 12px;
     background-color: var(--ui-well);
 }
 
 .entry-codes dt {
     color: var(--ui-faint);
-    font: 700 13px/1.2 var(--ui-font-display);
-    letter-spacing: 0.12em;
+    font: 600 11px/1.2 var(--ui-font-display);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 }
 
 .entry-codes dd {
     margin: 0;
     color: var(--ui-ink);
-    font: 700 15.5px/1.3 var(--ui-font-mono);
+    font: 700 15px/1.3 var(--ui-font-mono);
     overflow-wrap: anywhere;
 }
 
 .entry-codes dd small {
     color: var(--ui-faint);
-    font: 400 14px/1 var(--ui-font-body);
+    font: 400 12.5px/1 var(--ui-font-body);
 }
 
 /* ══ Generate ═════════════════════════════════════════════════════════════ */
 .entry .entry-gen {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
-    padding: 12px;
+    padding: 16px 18px;
     background-color: var(--ui-raise);
 }
 
@@ -356,24 +375,25 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
 }
 
 .entry .entry-h {
-    font: 800 15px/1 var(--ui-font-display);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font: 700 14px/1.2 var(--ui-font-display);
+    letter-spacing: 0.01em;
+    color: var(--ui-ink);
 }
 
 .entry .entry-note {
     color: var(--ui-dim);
-    font-size: 15px;
+    font-size: 13.5px;
     line-height: 1.45;
 }
 
 .entry .entry-note--faint {
     color: var(--ui-faint);
-    font-size: 14.5px;
+    font-size: 12.5px;
 }
 
 .entry .entry-keybox {
@@ -429,32 +449,67 @@
 
 @media (max-width: 640px) {
     .entry .entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .entry .entry-grid .s2,
     .entry .entry-grid .s3,
     .entry .entry-grid .s6 { grid-column: span 2; }
+    .entry .entry-dims {
+        grid-column: span 2;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .entry .entry-dims > .s6 {
+        grid-column: 1 / -1;
+    }
+    .entry .entry-dims > .ui-field:last-of-type {
+        grid-column: span 2;
+    }
     .entry-codes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .entry .entry-result { grid-template-columns: minmax(0, 1fr); }
     /* On a phone the bar wraps; Save stays reachable as the last item. */
     .entry .entry-bar .ui-grow { display: none; }
 }
 
-/* ══ Larger text (owner, 11 Oct 2026) ═════════════════════════════════════
-   The shared UI kit sets small sizes (9.5 to 12.5px); inside Add Entry and Edit Entry they grow about 1.5px.
-   Scoped to .ui-root.entry, so the rest of the app keeps the kit's sizes. */
-.ui-root.entry .ui-field__label { font-size: 13px; }
+/* ══ Type scale & touch targets (Apple HIG hierarchy) ═════════════════════
+   Scoped to .ui-root.entry so the rest of the app keeps the kit's sizes.
+   Inputs stay 16px / 44px min-height on coarse/mobile to prevent iOS zoom. */
+.ui-root.entry .ui-field__label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--ui-dim);
+}
 .ui-root.entry .ui-field__hint,
 .ui-root.entry .ui-field__error,
-.ui-root.entry .ui-vendor-hint { font-size: 14px; }
-.ui-root.entry .ui-input { font-size: 16px; min-height: 42px; }
-.ui-root.entry .ui-input--mono { font-size: 15px; }
-.ui-root.entry .ui-key { font-size: 14px; height: 36px; }
-.ui-root.entry .ui-key--sm { font-size: 13px; height: 30px; }
-.ui-root.entry .ui-key--lg { font-size: 15px; height: 42px; }
-.ui-root.entry .ui-key--icon { width: 36px; }
-.ui-root.entry .ui-seg { height: 38px; }
-.ui-root.entry .ui-seg__opt { font-size: 13.5px; }
+.ui-root.entry .ui-vendor-hint { font-size: 12.5px; }
+.ui-root.entry .ui-input,
+.ui-root.entry .ui-select { font-size: 15px; min-height: 40px; }
+.ui-root.entry .ui-input--mono { font-size: 14px; }
+.ui-root.entry .ui-key { font-size: 13px; height: 34px; }
+.ui-root.entry .ui-key--sm { font-size: 12.5px; height: 30px; }
+.ui-root.entry .ui-key--lg { font-size: 14px; height: 40px; }
+.ui-root.entry .ui-key--icon { width: 34px; }
+.ui-root.entry .ui-seg { height: 40px; }
+.ui-root.entry .ui-seg__opt { font-size: 13px; }
 .ui-root.entry .ui-chips__label,
 .ui-root.entry .ui-chip,
 .ui-root.entry .ui-legend,
-.ui-root.entry .ui-color { font-size: 13.5px; }
-.ui-root.entry .ui-tag { font-size: 14px; }
-.ui-root.entry .ui-pill { font-size: 12.5px; }
+.ui-root.entry .ui-color { font-size: 13px; }
+.ui-root.entry .ui-tag { font-size: 13px; }
+.ui-root.entry .ui-pill { font-size: 12px; }
+
+.ui-root.entry .entry-suggested-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ui-warn);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+    .ui-root.entry .ui-input,
+    .ui-root.entry .ui-select { font-size: 16px; min-height: 44px; }
+    .ui-root.entry .ui-key,
+    .ui-root.entry .ui-key--sm { min-height: 44px; }
+    .ui-root.entry .ui-key--icon { width: 44px; height: 44px; }
+    .ui-root.entry .ui-seg { height: 44px; }
+    .entry .entry-grid .ui-seg { height: 44px; }
+}

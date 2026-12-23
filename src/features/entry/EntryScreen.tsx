@@ -24,10 +24,12 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
+import { useReducedMotion } from 'framer-motion';
+import { ThinkingOrb } from 'thinking-orbs';
 import { Save } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
 import {
-    inventoryAtom, InventoryVersionAtom, isAiProcessingEnabledAtom, isDummyModeAtom, userAtom,
+    inventoryAtom, InventoryVersionAtom, isAiProcessingEnabledAtom, isDummyModeAtom, themeAtom, userAtom,
 } from '../../lib/atoms';
 import { CATALOG_PROCESSES } from '../../lib/catalogHubProcesses';
 import { tr, trf } from '../../lib/i18n';
@@ -113,6 +115,9 @@ export function EntryScreen(props: EntryScreenProps) {
     // While the row loads, the modal can still be closed (Close, or Esc):
     // the editor, which owns those keys, has not mounted yet.
     const { variant, onClose, shortcuts = true } = props;
+    const theme = useAtomValue(themeAtom);
+    const orbTheme = theme === 'aqua' ? 'light' : 'dark';
+    const reducedMotion = useReducedMotion();
     const loadingRef = useRef<HTMLDivElement>(null);
     useModalFocus(loadingRef, !loaded && variant === 'modal');
     useEffect(() => {
@@ -135,7 +140,10 @@ export function EntryScreen(props: EntryScreenProps) {
                         <Key onClick={onClose}>{tr('Close')}</Key>
                     </header>
                 )}
-                <p className="entry-note entry-loading">{tr('Loading the item…')}</p>
+                <div className="entry-note entry-loading" aria-live="polite">
+                    <ThinkingOrb state="searching" size={32} theme={orbTheme} paused={!!reducedMotion} aria-hidden="true" />
+                    <span>{tr('Loading the item…')}</span>
+                </div>
             </div>
         );
     }
@@ -207,6 +215,9 @@ let pageStash: PageStash | null = null;
 
 function EntryEditor({ variant, mode, preset, onClose, onSaved, shortcuts = true, existing, missing }: EditorProps) {
     const user = useAtomValue(userAtom);
+    const theme = useAtomValue(themeAtom);
+    const orbTheme = theme === 'aqua' ? 'light' : 'dark';
+    const reducedMotion = useReducedMotion();
     const isDummyMode = useAtomValue(isDummyModeAtom);
     const catalogue = useAtomValue(inventoryAtom);
     const setInventoryVersion = useSetAtom(InventoryVersionAtom);
@@ -711,14 +722,24 @@ function EntryEditor({ variant, mode, preset, onClose, onSaved, shortcuts = true
             tabIndex={variant === 'modal' ? -1 : undefined}>
             <header className="ui-bar entry-bar">
                 <div className="entry-brand">
-                    <span className="entry-logo" aria-hidden="true" />
                     <div>
                         <h2 id={titleId} className="entry-brand__name">{title}</h2>
                         {facts && <small className="entry-brand__facts ui-tnum">{facts}</small>}
                     </div>
                 </div>
                 <span className="ui-grow" />
-                {stage && <span className="entry-stage ui-tnum" aria-live="polite">{stage}</span>}
+                {(stage || saving || numberState.checking) && (
+                    <span className="entry-stage ui-tnum" aria-live="polite">
+                        <ThinkingOrb
+                            state={saving ? 'working' : 'searching'}
+                            size={20}
+                            theme={orbTheme}
+                            paused={!!reducedMotion}
+                            aria-hidden="true"
+                        />
+                        <span>{stage || tr('Checking number…')}</span>
+                    </span>
+                )}
                 {form.vendorId && <ItemTag item={runRow} size="lg" />}
                 {onClose && <Key onClick={requestClose} disabled={saving}>{isEdit ? tr('Cancel') : tr('Close')}</Key>}
                 <Key variant="go" icon={<Save size={14} />} busy={saving} disabled={!!missing}
@@ -754,6 +775,7 @@ function EntryEditor({ variant, mode, preset, onClose, onSaved, shortcuts = true
                             </Key>
                         </div>
                     )}
+                    <LivePreviewCard row={runRow} />
                     {showGenerate ? (
                     <GeneratePanel
                         run={run}
@@ -778,7 +800,6 @@ function EntryEditor({ variant, mode, preset, onClose, onSaved, shortcuts = true
                             <Key size="sm" onClick={() => setGenWithoutPhoto(true)}>{tr('Generate without a photo')}</Key>
                         </div>
                     )}
-                    <LivePreviewCard row={runRow} />
                     {(isEdit || photos.length > 0) && (
                         <HexColorMapEditor
                             row={runRow}
