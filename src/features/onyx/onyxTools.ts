@@ -17,6 +17,7 @@ export const onyxToolDefinitions = [
                 shape: { type: "string", description: "Filter by shape (e.g. Squared, Heart)" },
                 color: { type: "string", description: "Filter by color (e.g. Tehuacan, Black, Blanco)" },
                 material: { type: "string", description: "Filter by material (e.g. Onyx, Marble, Amethyst)" },
+                has_photo: { type: "boolean", description: "Filter by whether the item has a photo (false = missing photo / no photo, true = has photo)" },
                 min_length: { type: "number", description: "Minimum length in cm" },
                 max_length: { type: "number", description: "Maximum length in cm" },
                 min_width: { type: "number", description: "Minimum width in cm" },
@@ -153,7 +154,8 @@ export const onyxToolHandlers = {
                         description: String(item.detailed_description || item.generated_description || item.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || undefined,
                         price_mxn: item.price_mxn,
                         quantity: item.quantity,
-                        status: item.status
+                        status: item.status,
+                        has_photo: Boolean(/https?:\/\//i.test(String(item.media_urls || '')) || /https?:\/\//i.test(String(item.generated_image_urls || '')))
                     };
                 }),
                 total_records: result.total_records,

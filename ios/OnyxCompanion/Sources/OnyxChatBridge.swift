@@ -350,6 +350,8 @@ actor ChatWorker {
     private static let coreOnDeviceToolNames: Set<String> = [
         "navigate_to_view",
         "search_in_app",
+        "search_inventory",
+        "deploy_inventory_artifact",
         "open_item",
         "set_inventory_filter",
         "clear_filters",
@@ -367,7 +369,7 @@ actor ChatWorker {
         var compactToolLines: [String] = []
         if let tools = tools, !tools.isEmpty {
             for tool in tools {
-                if compactToolLines.count >= 8 { break }
+                if compactToolLines.count >= 10 { break }
                 let fn = (tool["function"] as? [String: Any]) ?? tool
                 guard let name = fn["name"] as? String,
                       Self.coreOnDeviceToolNames.contains(name) else {
@@ -391,7 +393,7 @@ actor ChatWorker {
 
         var systemInstruction = trimmedBase
         if hasTools {
-            systemInstruction += "\n\nTo call a tool, respond with:\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {}}\n</tool_call>\n\nAvailable tools:\n"
+            systemInstruction += "\n\nWhen calling a tool, output ONLY the <tool_call> block and never invent fake JSON or items:\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {}}\n</tool_call>\n\nAvailable tools:\n"
             systemInstruction += compactToolLines.joined(separator: "\n")
         }
 

@@ -55,6 +55,10 @@ const resolveVendorId = (nameOrId: string) => {
     return nameOrId;
 };
 
+const hasHttpUrl = (v: unknown): boolean => /https?:\/\//i.test(String(v ?? ''));
+const rowHasPhoto = (row: Partial<InventoryRow>): boolean =>
+    hasHttpUrl(row.media_urls) || hasHttpUrl(row.generated_image_urls);
+
 export const onyxQueries = {
     /**
      * Search inventory & production with flexible status and identifier logic.
@@ -67,6 +71,7 @@ export const onyxQueries = {
         shape?: string,
         color?: string,
         material?: string,
+        has_photo?: boolean,
         min_length?: number,
         max_length?: number,
         min_width?: number,
@@ -100,6 +105,8 @@ export const onyxQueries = {
         if (params.shape) invQ = invQ.ilike('shape', `%${params.shape}%`);
         if (params.color) invQ = invQ.ilike('color', `%${params.color}%`);
         if (params.material) invQ = invQ.ilike('material', `%${params.material}%`);
+        if (params.has_photo === false) invQ = invQ.or('media_urls.is.null,media_urls.eq.');
+        if (params.has_photo === true) invQ = invQ.not('media_urls', 'is', null).neq('media_urls', '');
 
         if (params.min_length) invQ = invQ.gte('length_cm', params.min_length);
         if (params.max_length) invQ = invQ.lte('length_cm', params.max_length);
@@ -190,10 +197,21 @@ export const onyxQueries = {
             book.length > 1 ? Promise.resolve({ data: [] as any[], count: 0 }) : prodQ.limit(params.limit || 50)
         ]);
 
-        const combinedData: OnyxSearchRow[] = [
+        const rawCombined: OnyxSearchRow[] = [
             ...(invRes.data || []).map(i => ({ ...i, source: 'inventory' as const, vendor_id: i.item_id?.substring(0, 2) })),
             ...(prodRes.data || []).map(i => ({ ...i, source: 'production' as const, vendor_id: i.vendor_id || i.tag_id?.substring(0, 2) }))
         ];
+        const combinedData = params.has_photo === undefined
+            ? rawCombined
+            : rawCombined.filter(r => (params.has_photo ? rowHasPhoto(r) : !rowHasPhoto(r)));
+
+        if (params.has_photo !== undefined) {
+            return {
+                items: combinedData,
+                total_records: combinedData.length,
+                total_quantity: combinedData.reduce((acc, curr) => acc + (curr.quantity || 0), 0)
+            };
+        }
 
         // Fetch sum separately (Inventory only for now as per business rules, or both?)
         // User asked to fetch production info too, so we sum both.

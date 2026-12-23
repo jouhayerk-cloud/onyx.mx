@@ -4,10 +4,12 @@ import {
     userAtom,
     languageAtom,
     activeViewAtom,
+    inventoryAtom,
     inventoryArtifactConfigAtom,
     paymentsArtifactConfigAtom,
     sentTruckIdAtom,
 } from '../../lib/atoms';
+import type { InventoryItem } from '../../lib/Types';
 import {
     a2uiPendingBatchesAtom,
     buildInventoryResultMessages,
@@ -70,6 +72,140 @@ export interface OnyxAgentOptions {
 // convert the history to ChatTurn[] on the way out and the ChatResult back to a Gemini-shaped response on the way in.
 
 const CHAT_TIMEOUT_MS = 180000;   // a local model (Ollama) can need a minute just to load and read the prompt
+
+const COMPANION_STOP_WORDS = new Set([
+    'which', 'what', 'where', 'when', 'who', 'how', 'many', 'much', 'pieces', 'piece', 'items', 'item',
+    'have', 'has', 'show', 'find', 'list', 'with', 'without', 'from', 'that', 'this', 'these', 'those',
+    'the', 'are', 'for', 'and', 'not', 'any', 'all', 'our', 'can', 'you', 'give', 'tell', 'some',
+    'que', 'cual', 'cuales', 'piezas', 'pieza', 'articulos', 'tienen', 'tiene', 'muestra', 'busca',
+    'con', 'sin', 'los', 'las', 'del', 'para', 'por', 'una', 'uno', 'hay', 'son', 'foto', 'fotos',
+    'photo', 'photos', 'missing', 'today', 'hoy'
+]);
+
+const hasHttpUrl = (v: unknown): boolean => /https?:\/\//i.test(String(v ?? ''));
+
+function itemHasPhoto(item: InventoryItem): boolean {
+    const data = item.data as unknown as Record<string, unknown> | undefined;
+    return (
+        hasHttpUrl(item.imageUrl) ||
+        hasHttpUrl(item.media_urls) ||
+        hasHttpUrl(item.generated_image_urls) ||
+        hasHttpUrl(data?.mediaUrls) ||
+        hasHttpUrl(data?.media_urls) ||
+        hasHttpUrl(data?.generated_image_urls)
+    );
+}
+
+/** Single-line non-financial summary for on-device prompts (excludes barcodes, costs, vendor full names). */
+function formatSafeCompanionItem(item: InventoryItem): string {
+    const title = String(item.short_description || item.description || item.label || 'Piece')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60);
+    const parts: string[] = [title || 'Piece'];
+    if (item.color) parts.push(`color=${String(item.color).trim()}`);
+    if (item.shape) parts.push(`shape=${String(item.shape).trim()}`);
+    if (item.material) parts.push(`material=${String(item.material).trim()}`);
+    if (item.status) parts.push(`status=${String(item.status).trim()}`);
+    if (item.workbook) parts.push(`book=${String(item.workbook).trim()}`);
+    parts.push(`qty=${Number(item.quantity) || 1}`);
+    parts.push(`photo=${itemHasPhoto(item) ? 'yes' : 'no'}`);
+    return `- ${parts.join(', ')}`;
+}
+
+interface CompanionGrounding {
+    context: string;
+    matchedIds: string[];
+    title: string;
+    disableTools: boolean;
+}
+
+function buildCompanionGrounding(query: string, items: readonly InventoryItem[]): CompanionGrounding | null {
+    const active = items.filter((i) => !i.is_hidden);
+    if (active.length === 0) return null;
+
+    const trimmed = query.trim();
+    const isPhotoQuery = /\b(no\s+photos?|without\s+photos?|missing\s+photos?|sin\s+fotos?|faltan?\s+fotos?)\b/i.test(trimmed);
+    const isNavOrAction = /^\s*(open|go\s+to|navigate|switch\s+to|show\s+me\s+the\s+.*\s+view|clear\s+filters?|say\s+hello|abre|ir\s+a)\b/i.test(trimmed);
+    if (isNavOrAction && !isPhotoQuery) return null;
+
+    if (isPhotoQuery) {
+        const missing = active.filter((i) => !itemHasPhoto(i));
+        const lines = missing.slice(0, 15).map(formatSafeCompanionItem);
+        const context = [
+            `Total pieces without photo: ${missing.length} out of ${active.length}`,
+            missing.length === 0
+                ? 'Every active piece currently has a photo.'
+                : lines.join('\n') + (missing.length > 15 ? `\n...and ${missing.length - 15} more.` : '')
+        ].join('\n');
+        return {
+            context,
+            matchedIds: missing.slice(0, 24).map((i) => String(i.id ?? i.row)).filter(Boolean),
+            title: tr('Pieces without photo'),
+            disableTools: true
+        };
+    }
+
+    const isSummaryQuery =
+        /\b(summar(y|ise|ize)|resumen|how\s+many|cu[aá]nt[oa]s|total|overview)\b/i.test(trimmed) &&
+        /\b(inventory|inventario|pieces?|items?|piezas?|art[ií]culos?|today|hoy|stock)\b/i.test(trimmed);
+    if (isSummaryQuery) {
+        const totalUnits = active.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
+        const missingCount = active.filter((i) => !itemHasPhoto(i)).length;
+        const byStatus = new Map<string, number>();
+        const byBook = new Map<string, number>();
+        for (const i of active) {
+            const st = String(i.status || 'Unspecified').trim() || 'Unspecified';
+            byStatus.set(st, (byStatus.get(st) || 0) + 1);
+            const bk = String(i.workbook || 'Other').trim() || 'Other';
+            byBook.set(bk, (byBook.get(bk) || 0) + 1);
+        }
+        const topStatuses = [...byStatus.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k}: ${v}`).join(', ');
+        const topBooks = [...byBook.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k}: ${v}`).join(', ');
+        return {
+            context: [
+                `Total active records: ${active.length}`,
+                `Total units: ${totalUnits}`,
+                `Pieces without photo: ${missingCount}`,
+                `By status: ${topStatuses}`,
+                `Top workbooks: ${topBooks}`
+            ].join('\n'),
+            matchedIds: [],
+            title: tr('Inventory Summary'),
+            disableTools: true
+        };
+    }
+
+    if (/\b(payment|payments|pago|pagos|expense|expenses|gasto|gastos|truck|crate|shipment|envio|env[ií]o|robot)\b/i.test(trimmed)) {
+        return null;
+    }
+
+    const tokens = trimmed
+        .toLowerCase()
+        .replace(/[^a-z0-9áéíóúüñ\s-]/gi, ' ')
+        .split(/\s+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 3 && !COMPANION_STOP_WORDS.has(t));
+    if (tokens.length === 0) return null;
+
+    const matches = active.filter((i) => {
+        const hay = `${i.short_description || ''} ${i.description || ''} ${i.color || ''} ${i.shape || ''} ${i.material || ''} ${i.status || ''} ${i.workbook || ''}`.toLowerCase();
+        return tokens.every((tok) => hay.includes(tok));
+    });
+    if (matches.length === 0) return null;
+
+    const lines = matches.slice(0, 12).map(formatSafeCompanionItem);
+    return {
+        context: [
+            `Matched ${matches.length} piece(s) out of ${active.length}`,
+            lines.join('\n') + (matches.length > 12 ? `\n...and ${matches.length - 12} more.` : '')
+        ].join('\n'),
+        matchedIds: matches.slice(0, 24).map((i) => String(i.id ?? i.row)).filter(Boolean),
+        title: trimmed.slice(0, 48),
+        disableTools: true
+    };
+}
 
 interface GeminiPart {
     text?: string;
@@ -283,6 +419,17 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
         return options.systemPrompt ? `${systemBase}\n\n${options.systemPrompt}` : systemBase;
     }, [userName, appLanguage, options.systemPrompt]);
 
+    // Compact prompt (<650 chars) so OnyxChatBridge.swift's 900-char base cap never drops these rules.
+    const companionSystemPrompt = useMemo(() => {
+        return `You are Onyx Intelligence, a warehouse assistant for ${userName}. Reply in ${appLanguage === 'es' ? 'SPANISH' : 'ENGLISH'}.
+STRICT RULES:
+1. NEVER invent, guess, or fabricate item names, counts, vendors, prices, or JSON.
+2. Answer ONLY using facts in [REAL WAREHOUSE DATA] or tool outputs. If 0 items match, say none were found.
+3. Do NOT output raw JSON, code blocks, or fake status lines.
+4. Never read out Tag IDs/barcodes in text.
+5. If calling a tool, output ONLY the <tool_call> block and no answer text.`;
+    }, [userName, appLanguage]);
+
     const callGemini = async (apiKey: string, contents: any[], tools: any[], model: string, signal: AbortSignal) => {
         const payload = {
             contents,
@@ -315,11 +462,19 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
     };
 
     // Non-Gemini route: one model turn through the provider's chat(), returned in the Gemini shape the loop in send() reads.
-    const callModel = async (impl: AiProviderImpl, cfg: ProviderConfig, contents: any[], tools: any[], signal: AbortSignal) => {
+    const callModel = async (
+        impl: AiProviderImpl,
+        cfg: ProviderConfig,
+        contents: any[],
+        tools: any[],
+        signal: AbortSignal,
+        overrideSystem?: string,
+        overrideTools?: any[]
+    ) => {
         const result = await impl.chat!(cfg, {
-            system: systemPrompt,
+            system: overrideSystem ?? systemPrompt,
             turns: geminiContentsToChatTurns(contents),
-            tools: geminiToolsToChatTools(tools),
+            tools: geminiToolsToChatTools(overrideTools ?? tools),
             timeoutMs: CHAT_TIMEOUT_MS,
             maxTokens: 4096,
             signal
@@ -448,9 +603,43 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                 throw new Error(classifyGeminiChatError(attemptErrors));
             };
 
+            let activeCompanionTools: any[] | undefined;
             if (chatSetup?.ok && !effectiveViaGemini) {
                 try {
-                    resp = await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal);
+                    if (route.provider === 'companion') {
+                        const grounding = buildCompanionGrounding(finalInput, store.get(inventoryAtom) || []);
+                        let groundedContents = contents;
+                        if (grounding) {
+                            groundedContents = contents.map((c, idx) =>
+                                idx === contents.length - 1
+                                    ? {
+                                        ...c,
+                                        parts: [{
+                                            text: `${finalInput}\n\n[REAL WAREHOUSE DATA — use ONLY these real records, do not invent others]\n${grounding.context}`
+                                        }]
+                                    }
+                                    : c
+                            );
+                            activeCompanionTools = grounding.disableTools ? [] : allDefinitions;
+                            if (grounding.matchedIds.length > 0 && store.get(activeViewAtom) === 'welcome') {
+                                const surfaceId = `local-${Date.now().toString(36)}`;
+                                const msgs = buildInventoryResultMessages(
+                                    surfaceId,
+                                    grounding.title,
+                                    grounding.matchedIds
+                                );
+                                store.set(a2uiPendingBatchesAtom, (prev) => [
+                                    ...prev,
+                                    { id: `batch-${Date.now()}`, meta: { surfaceId, title: grounding.title, createdAt: Date.now(), source: 'tool' }, messages: msgs },
+                                ]);
+                            }
+                        } else {
+                            activeCompanionTools = allDefinitions;
+                        }
+                        resp = await callModel(chatSetup.impl, chatSetup.cfg, groundedContents, allDefinitions, signal, companionSystemPrompt, activeCompanionTools);
+                    } else {
+                        resp = await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal);
+                    }
                 } catch (e: any) {
                     if (signal.aborted) throw e;
                     const errMsg = aiErrorMessage(e);
@@ -500,7 +689,15 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                             });
                             setPhase('thinking');
                             resp = chatSetup?.ok && !effectiveViaGemini
-                                ? await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal)
+                                ? await callModel(
+                                    chatSetup.impl,
+                                    chatSetup.cfg,
+                                    contents,
+                                    allDefinitions,
+                                    signal,
+                                    route.provider === 'companion' ? companionSystemPrompt : undefined,
+                                    route.provider === 'companion' ? activeCompanionTools : undefined
+                                )
                                 : await callGeminiWithFallback(contents, usedModel || undefined);
                             continue;
                         } else {
@@ -509,12 +706,15 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                     }
                 }
 
-                if (fallbackNotice && (modelText || calls.length === 0)) {
+                // Small local models can emit hallucinated JSON/items alongside a tool call; show text only on final turns.
+                const suppressPreToolText = calls.length > 0 && !effectiveViaGemini && (route.provider === 'companion' || route.provider === 'colibri');
+
+                if (fallbackNotice && (!suppressPreToolText && (modelText || calls.length === 0))) {
                     modelText = modelText ? `${fallbackNotice}\n\n${modelText}` : fallbackNotice;
                     fallbackNotice = null;
                 }
 
-                if (modelText) {
+                if (modelText && !suppressPreToolText) {
                     setPhase('speaking');
                     const msgId = Math.random().toString(36).slice(2);
                     setMessages(prev => [...prev, { id: msgId, role: 'model', text: '', t: Date.now() }]);
@@ -779,7 +979,15 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
                     setPhase('thinking');
                     if (chatSetup?.ok && !effectiveViaGemini) {
                         try {
-                            resp = await callModel(chatSetup.impl, chatSetup.cfg, contents, allDefinitions, signal);
+                            resp = await callModel(
+                                chatSetup.impl,
+                                chatSetup.cfg,
+                                contents,
+                                allDefinitions,
+                                signal,
+                                route.provider === 'companion' ? companionSystemPrompt : undefined,
+                                route.provider === 'companion' ? activeCompanionTools : undefined
+                            );
                         } catch (e: any) {
                             if (signal.aborted) throw e;
                             const errMsg = aiErrorMessage(e);

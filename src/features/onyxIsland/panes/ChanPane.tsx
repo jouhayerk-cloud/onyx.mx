@@ -122,7 +122,16 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
     const [companionActive, setCompanionActive] = useState(() => {
         return isCompanionAvailable() && getRoute('chat').provider === 'companion';
     });
+    const [companionModel, setCompanionModel] = useState(() => getProviderConfig('companion').model?.trim() || '');
     const hasCompanion = useMemo(() => isCompanionAvailable(), []);
+    const companionPillLabel = useMemo(() => {
+        if (companionModel === 'apple-on-device') return 'Apple Intelligence';
+        if (companionModel) {
+            const shortName = companionModel.replace(/\.litertlm$/i, '');
+            return `LiteRT-LM (${shortName})`;
+        }
+        return 'On-Device AI';
+    }, [companionModel]);
 
     const isDesktop = useMemo(() => {
         return typeof navigator !== 'undefined' && !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -187,6 +196,7 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
     useEffect(() => {
         const updateRouteState = () => {
             setCompanionActive(isCompanionAvailable() && getRoute('chat').provider === 'companion');
+            setCompanionModel(getProviderConfig('companion').model?.trim() || '');
             setColibriActive(getRoute('chat').provider === 'colibri');
             void refreshColibri();
         };
@@ -358,7 +368,7 @@ export const ChanPane: React.FC<ChanPaneProps> = ({ view, onClose }) => {
                             }}
                         >
                             <span className="chan-local-dot" />
-                            <span>{companionActive ? 'LiteRT-LM (Qwen 1.5B)' : tr('Enable Local SLM')}</span>
+                            <span>{companionActive ? companionPillLabel : tr('Enable Local SLM')}</span>
                         </button>
                     )}
                     {(hasColibri || isDesktop) && (
