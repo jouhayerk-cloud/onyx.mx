@@ -1,7 +1,11 @@
 import React from 'react';
-import { Battery, BatteryCharging, Wifi, QrCode, ScanLine, AlertCircle } from 'lucide-react';
+import { useAtomValue } from 'jotai';
+import { AlertCircle, Battery, BatteryCharging, Bluetooth, Radio, Wifi } from 'lucide-react';
+import { themeAtom } from '../../../../lib/atoms';
+import { findItemByCode } from '../../../../lib/companionHardware';
 import { tr } from '../../../../lib/i18n';
-import type { DeviceState, TelemetryPoint, PackingState } from '../../surfaces/types';
+import { connectivity, type DeviceState, type TelemetryPoint, type PackingState } from '../../surfaces/types';
+import { HwFaceSvg, HwLightStoneCard, HwStatusBar } from '../HardwareWidgets';
 import type { DeviceExtra } from './deviceExtra';
 
 interface StickS3TwinProps {
@@ -12,206 +16,153 @@ interface StickS3TwinProps {
 }
 
 const Metric: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div>
-    <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1">{label}</div>
-    <div className="text-xs font-mono font-bold text-white">{children}</div>
+  <div className="dev-well">
+    <div className="dev-label mb-1">{label}</div>
+    <div className="dev-value text-[12px]">{children}</div>
   </div>
 );
 
-export const StickS3Twin: React.FC<StickS3TwinProps> = ({ device, points, extra, packing }) => {
+/** Digital twin of an OnyxStick (M5Stack StickS3) echoing real 240x135 firmware screens and KEY1/KEY2 hardware. */
+export const StickS3Twin: React.FC<StickS3TwinProps> = ({ device, extra, packing }) => {
+  const theme = useAtomValue(themeAtom);
+  const stone = theme === 'aqua' ? 'aqua' : 'talan';
+  const online = connectivity(device, Date.now()) === 'online';
+  const screenState = extra?.screen || 'idle';
+  const resolvedItem = extra?.last_scan ? findItemByCode(extra.last_scan) : undefined;
+
   const renderScreen = () => {
-    const screenState = extra?.screen || 'unknown';
-    
-    switch (screenState) {
-      case 'idle':
-        return (
-          <div className="flex flex-col items-center justify-center h-full bg-black text-white p-2 text-center">
-            <ScanLine size={28} className="mb-3 text-neutral-400" />
-            <span className="text-xs font-bold">{tr('Ready to scan')}</span>
-          </div>
-        );
-      case 'scan':
-        return (
-          <div className="flex flex-col items-center justify-center h-full bg-black text-white p-2 text-center">
-            <QrCode size={28} className="mb-3 text-emerald-400" />
-            <span className="text-xs font-mono break-all line-clamp-2 px-2 text-emerald-300">
-              {extra?.last_scan || tr('Scanning...')}
-            </span>
-          </div>
-        );
-      case 'item':
-        return (
-          <div className="flex flex-col h-full bg-black text-white overflow-hidden relative">
-             <div className="absolute left-0 top-0 bottom-0 w-2 bg-blue-500"></div>
-             <div className="pl-5 p-3 flex flex-col h-full justify-between">
-               <div className="text-sm font-bold line-clamp-2 mt-1">{extra?.last_scan || tr('Unknown Item')}</div>
-               <div className="self-start px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-[10px] font-bold uppercase mb-1">
-                 {tr('Scanned')}
-               </div>
-             </div>
-          </div>
-        );
-      case 'packing': {
-        const nOfM = packing ? `${packing.scanned.length} / ${packing.expected.length}` : '- / -';
-        const isWrong = packing?.wrong && packing.wrong.length > 0;
-        return (
-          <div className={`flex flex-col items-center justify-center h-full p-2 text-center ${isWrong ? 'bg-rose-950 text-white' : 'bg-black text-white'}`}>
-            <div className={`text-[10px] font-mono uppercase tracking-wider mb-2 ${isWrong ? 'text-rose-200/70' : 'text-neutral-400'}`}>
+    if ((screenState === 'item' || screenState === 'scan') && extra?.last_scan) {
+      return (
+        <HwLightStoneCard
+          tagId={extra.last_scan}
+          item={resolvedItem}
+          source="stick"
+          compact
+        />
+      );
+    }
+
+    if (screenState === 'packing') {
+      const nOfM = packing ? `${packing.scanned.length} / ${packing.expected.length}` : '- / -';
+      const isWrong = packing?.wrong && packing.wrong.length > 0;
+      return (
+        <>
+          <HwStatusBar compact batteryPct={device.battery_pct} charging={device.charging === true} rssi={device.rssi} bleState={extra?.ble} online={online} />
+          <div className={`flex-1 flex flex-col items-center justify-center p-2 text-center ${isWrong ? 'bg-[#4C0519]' : 'bg-[#0B0D10]'}`}>
+            <div className="text-[10px] font-mono uppercase tracking-wider mb-1 text-[#CBD5E1]">
               {packing?.crate || tr('No Crate')}
             </div>
-            <div className={`text-3xl font-bold tracking-tight ${isWrong ? 'text-rose-400' : 'text-emerald-400'}`}>
+            <div className="text-2xl font-bold font-mono" style={{ color: isWrong ? '#FB7185' : '#4ADE80' }}>
               {nOfM}
             </div>
             {isWrong && (
-              <div className="text-[10px] text-rose-300 font-bold bg-rose-900/80 px-2 py-1 rounded mt-2 flex items-center gap-1.5 shadow-sm">
-                <AlertCircle size={12} />
+              <div className="text-[10px] font-bold px-2 py-0.5 rounded mt-1 inline-flex items-center gap-1" style={{ backgroundColor: '#881337', color: '#FFE4E6' }}>
+                <AlertCircle size={11} />
                 {tr('Wrong item')}
               </div>
             )}
           </div>
-        );
-      }
-      case 'offline':
-        return (
-          <div className="flex flex-col items-center justify-center h-full bg-black text-neutral-400 p-2 text-center">
-            <Wifi size={28} className="mb-3 opacity-30" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">{tr('Offline')}</span>
-          </div>
-        );
-      default:
-        return (
-          <div className="flex items-center justify-center h-full bg-black text-neutral-700">
-            <span className="text-[10px] uppercase tracking-widest">{tr('No signal')}</span>
-          </div>
-        );
+        </>
+      );
     }
+
+    if (screenState === 'offline') {
+      return (
+        <>
+          <HwStatusBar compact batteryPct={device.battery_pct} charging={device.charging === true} rssi={null} online={false} />
+          <div className="flex-1 flex flex-col items-center justify-center text-[#94A3B8]">
+            <Wifi size={26} className="mb-2 opacity-35" />
+            <span className="text-[10px] font-bold uppercase tracking-widest">{tr('Offline')}</span>
+          </div>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <HwStatusBar compact batteryPct={device.battery_pct} charging={device.charging === true} rssi={device.rssi} bleState={extra?.ble} online={online} />
+        <div className="flex-1 min-h-0 relative">
+          <HwFaceSvg expression={online ? (extra?.expression || 'neutral') : 'sleepy'} stone={stone} size="stick" />
+          <span
+            className="absolute bottom-1 left-0 right-0 text-center text-[9px] font-mono"
+            style={{ color: 'rgba(248, 250, 252, 0.85)', textShadow: '0 1px 3px rgba(0,0,0,0.85)' }}
+          >
+            KEY1 abrir · KEY2 inicio
+          </span>
+        </div>
+      </>
+    );
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col items-center pt-2">
-        {/* The top button hint */}
-        <div className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-3 translate-x-14">
-          {tr('BTN B')}
-        </div>
-        
-        {/* Device Container */}
-        <div className="glass-panel p-3.5 rounded-[1.25rem] flex items-center gap-5 shadow-xl">
-          <div className="w-[240px] h-[135px] bg-black rounded-md overflow-hidden relative shadow-[inset_0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-white/5 shrink-0">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col items-center">
+        <div className="dev-label mb-2 translate-x-12">KEY2</div>
+        <div className="dev-well p-3 rounded-[1.1rem] flex items-center gap-4">
+          <div className="hw-screen w-[240px] h-[135px] shrink-0">
             {renderScreen()}
           </div>
-          
-          <div className="flex flex-col items-center justify-center gap-2.5 pr-1">
-            <div className="w-9 h-9 rounded-full border border-white/5 flex items-center justify-center text-[10px] font-bold text-neutral-400 bg-neutral-900/50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.3)]">
+          <div className="flex flex-col items-center justify-center gap-2 pr-1">
+            <div className="w-9 h-9 rounded-full border border-(--ui-edge-hi) flex items-center justify-center text-[10px] font-bold dev-dim bg-(--ui-raise)">
               M5
             </div>
-            <span className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest">{tr('BTN A')}</span>
+            <span className="dev-label" style={{ fontSize: 9.5 }}>KEY1</span>
           </div>
-        </div>
-
-        {/* The bottom button hint */}
-        <div className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mt-3 -translate-x-20">
-          {tr('PWR')}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 rounded-xl bg-black/40 border border-white/5">
-        <Metric label={tr('Scanner Unit')}>
-          <div className="flex flex-col gap-1.5 items-start">
-            {extra?.scanner === 'ready' ? (
-              <span className="px-2 py-0.5 rounded border border-emerald-500/20 text-emerald-400 text-[9px] uppercase font-bold tracking-wider">{tr('Ready')}</span>
-            ) : extra?.scanner === 'error' ? (
-              <span className="px-2 py-0.5 rounded border border-rose-500/20 text-rose-400 text-[9px] uppercase font-bold tracking-wider">{tr('Error')}</span>
-            ) : (
-              <span className="px-2 py-0.5 rounded border border-neutral-500/20 text-neutral-400 text-[9px] uppercase font-bold tracking-wider">{tr('None')}</span>
-            )}
-            <span className="text-[10px] text-neutral-500">{tr('QR/barcode on Grove')}</span>
-          </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <Metric label={tr('BLE Scanner')}>
+          <span className="inline-flex items-center gap-1.5" style={{ color: extra?.scanner === 'ready' ? 'var(--ui-ok)' : extra?.scanner === 'error' ? 'var(--ui-bad)' : 'var(--ui-dim)' }}>
+            <Bluetooth size={12} />
+            {extra?.scanner === 'ready' ? tr('Ready') : extra?.scanner === 'error' ? tr('Error') : '0xFF00 / 0xFFE0'}
+          </span>
         </Metric>
 
-        <Metric label={tr('Battery (PMIC)')}>
-          {device.battery_pct !== null || extra?.vbat_mv !== undefined || extra?.charge_ma !== undefined ? (
-            <div className="flex flex-col gap-1.5">
+        <Metric label="ESP-NOW">
+          <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ui-accent-text)' }}>
+            <Radio size={12} />
+            {tr('ESP-NOW via Chan')}
+          </span>
+        </Metric>
+
+        <Metric label="Battery (M5PM1)">
+          {device.battery_pct !== null || extra?.vbat_mv !== undefined ? (
+            <div className="flex flex-col gap-0.5">
               {device.battery_pct !== null && (
-                <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                  {device.charging ? <BatteryCharging size={14} /> : <Battery size={14} />}
+                <span className="inline-flex items-center gap-1" style={{ color: device.battery_pct < 20 && !device.charging ? 'var(--ui-bad)' : 'var(--ui-ok)' }}>
+                  {device.charging ? <BatteryCharging size={12} /> : <Battery size={12} />}
                   {device.battery_pct}%{device.charging ? ` ${tr('charging')}` : ''}
                 </span>
               )}
-              {(extra?.vbat_mv !== undefined || extra?.charge_ma !== undefined) && (
-                <span className="text-[10px] text-neutral-500 font-sans">
-                  {extra?.vbat_mv !== undefined ? `${extra.vbat_mv}mV` : ''}
-                  {extra?.vbat_mv !== undefined && extra?.charge_ma !== undefined ? ' · ' : ''}
-                  {extra?.charge_ma !== undefined ? `${extra.charge_ma}mA` : ''}
-                </span>
+              {extra?.vbat_mv !== undefined && (
+                <span className="text-[10px] font-normal dev-muted">{extra.vbat_mv} mV</span>
               )}
             </div>
           ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
+            <span className="dev-muted">{tr('Not reported')}</span>
           )}
         </Metric>
 
-        <Metric label={tr('Signal')}>
+        <Metric label={tr('Signal (RSSI)')}>
           {device.rssi !== null ? (
-            <div className="flex items-center gap-2">
-              <div className="flex items-end gap-0.5 h-3">
-                <div className={`w-1 bg-cyan-400 rounded-sm ${device.rssi >= -90 ? 'h-1.5' : 'h-1 bg-cyan-900'}`}></div>
-                <div className={`w-1 bg-cyan-400 rounded-sm ${device.rssi >= -80 ? 'h-2' : 'h-1 bg-cyan-900'}`}></div>
-                <div className={`w-1 bg-cyan-400 rounded-sm ${device.rssi >= -70 ? 'h-2.5' : 'h-1 bg-cyan-900'}`}></div>
-                <div className={`w-1 bg-cyan-400 rounded-sm ${device.rssi >= -60 ? 'h-3' : 'h-1 bg-cyan-900'}`}></div>
-              </div>
-              <span className="text-cyan-400">
-                {device.rssi} {tr('dBm')}
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1" style={{ color: 'var(--ui-accent-text)' }}>
+              <Wifi size={12} />
+              {device.rssi} {tr('dBm')}
+            </span>
           ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
+            <span className="dev-muted">{tr('Not reported')}</span>
           )}
         </Metric>
 
-        <Metric label={tr('Firmware')}>
-          {device.fw_version || <span className="text-neutral-600">{tr('Not reported')}</span>}
-        </Metric>
-
-        <Metric label={tr('Uptime')}>
-          {extra?.uptime_s !== undefined ? (
-            <span>{extra.uptime_s}s</span>
-          ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
-          )}
-        </Metric>
-
-        <Metric label={tr('Chip Temp')}>
-          {extra?.chip_temp_c !== undefined ? (
-            <span>{extra.chip_temp_c}°C</span>
-          ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
-          )}
-        </Metric>
-
-        <Metric label={tr('Last Scan')}>
-          {extra?.last_scan ? (
-            <span className="break-all text-white font-sans text-xs">{extra.last_scan}</span>
-          ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
-          )}
-        </Metric>
-
+        <Metric label={tr('Firmware')}>{device.fw_version || <span className="dev-muted">{tr('Not reported')}</span>}</Metric>
+        <Metric label={tr('Uptime')}>{extra?.uptime_s !== undefined ? `${extra.uptime_s}s` : <span className="dev-muted">{tr('Not reported')}</span>}</Metric>
+        <Metric label={tr('Chip Temp')}>{extra?.chip_temp_c !== undefined ? `${extra.chip_temp_c} °C` : <span className="dev-muted">{tr('Not reported')}</span>}</Metric>
+        <Metric label={tr('Last Scan')}>{extra?.last_scan || <span className="dev-muted">{tr('Not reported')}</span>}</Metric>
         <Metric label={tr('Offline Queue')}>
-          {extra?.offline_queue_len !== undefined ? (
-            <span>{extra.offline_queue_len} {tr('items')}</span>
-          ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
-          )}
+          {extra?.offline_queue_len !== undefined ? `${extra.offline_queue_len} ${tr('items')}` : <span className="dev-muted">{tr('Not reported')}</span>}
         </Metric>
-
-        <Metric label={tr('Active workflow')}>
-          {device.active_workflow ? (
-            <span className="text-neutral-300 font-sans text-xs">{device.active_workflow}</span>
-          ) : (
-            <span className="text-neutral-600">{tr('Not reported')}</span>
-          )}
-        </Metric>
+        <Metric label={tr('Active workflow')}>{device.active_workflow || <span className="dev-muted">{tr('None')}</span>}</Metric>
       </div>
     </div>
   );

@@ -1,13 +1,17 @@
 import React, { useEffect, useState, Suspense } from 'react';
+import { useAtomValue } from 'jotai';
+import { useReducedMotion } from 'framer-motion';
+import { ThinkingOrb } from 'thinking-orbs';
 import { X } from 'lucide-react';
+import { themeAtom } from '../../../../lib/atoms';
 import { tr } from '../../../../lib/i18n';
 import type { DeviceState, TelemetryPoint, AgentRun, CommandRow } from '../../surfaces/types';
 import { connectivity } from '../../surfaces/types';
-import type { DeviceProfile } from '../profiles/deviceProfiles';
 import { profileFor } from '../profiles/deviceProfiles';
 import { readExtra } from '../twin/deviceExtra';
 import { CommandLifecycle } from '../../surfaces/CommandLifecycle';
 import { RunTimeline } from '../../surfaces/RunTimeline';
+import { useTelemetryRange, type TelemetryRange } from './useTelemetryRange';
 
 const StackChanTwin = React.lazy(() => import('../twin/StackChanTwin').then(m => ({ default: m.StackChanTwin })));
 const StickS3Twin = React.lazy(() => import('../twin/StickS3Twin').then(m => ({ default: m.StickS3Twin })));
@@ -22,14 +26,14 @@ interface DeviceDetailDrawerProps {
   commands: CommandRow[];
 }
 
-const CHIP: Record<string, string> = {
-  online: 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30',
-  stale: 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30',
-  offline: 'bg-neutral-100 text-neutral-600 border-neutral-200 dark:bg-neutral-500/10 dark:text-neutral-400 dark:border-neutral-500/30',
+const PILL: Record<string, string> = {
+  online: 'dev-pill--ok',
+  stale: 'dev-pill--warn',
+  offline: '',
 };
 const CHIP_LABEL: Record<string, string> = { online: 'Online', stale: 'Stale', offline: 'Offline' };
 
-/** Side drawer with overview, telemetry, commands and runs for the selected device. */
+/** Frosted Liquid Onyx drawer with overview, ranged telemetry, commands, runs and info. */
 export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
   deviceId,
   onClose,
@@ -38,9 +42,14 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
   runs,
   commands,
 }) => {
+  const theme = useAtomValue(themeAtom);
+  const orbTheme = theme === 'aqua' ? 'light' : 'dark';
+  const reducedMotion = useReducedMotion();
   const [now, setNow] = useState(Date.now());
   const [tab, setTab] = useState<'overview' | 'telemetry' | 'commands' | 'runs' | 'info'>('overview');
-  const [range, setRange] = useState<'1h' | '24h' | '7d'>('1h');
+  const [range, setRange] = useState<TelemetryRange>('1h');
+
+  const rangeQuery = useTelemetryRange(tab === 'telemetry' ? deviceId : null, range);
 
   useEffect(() => {
     if (!deviceId) return;
@@ -67,60 +76,58 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
   const profile = profileFor(hwModel);
   const conn = connectivity(device, now);
   const extra = readExtra(device);
-  const points = telemetryFor(deviceId);
+  const fallbackPoints = telemetryFor(deviceId);
+  const points = rangeQuery.points.length > 0 ? rangeQuery.points : fallbackPoints;
   const deviceRuns = runs.filter(r => r.device_id === deviceId);
   const deviceCommands = commands.filter(c => c.target_device === deviceId);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/20 backdrop-blur-sm sm:items-end md:items-stretch transition-opacity motion-reduce:transition-none"
+      className="dev-scrim fixed inset-0 z-50 flex justify-end sm:items-end md:items-stretch"
       aria-modal="true"
       role="dialog"
     >
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
-      
-      {/* Drawer Panel */}
-      <div className="relative w-full max-h-[90vh] md:max-h-none md:w-[480px] bg-white dark:bg-[#121212] border-t md:border-t-0 md:border-l border-neutral-200 dark:border-white/10 flex flex-col rounded-t-2xl md:rounded-none overflow-hidden shadow-2xl transition-transform motion-reduce:transition-none translate-y-0 md:translate-x-0">
-        
+
+      <div className="dev-drawer relative w-full max-h-[90vh] md:max-h-none md:w-[520px] flex flex-col rounded-t-2xl md:rounded-none overflow-hidden">
         {/* Header */}
-        <div className="flex-none p-4 md:p-6 border-b border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-black/20">
-          <div className="flex items-start justify-between gap-4 mb-4">
+        <div className="flex-none p-4 md:p-5 border-b border-(--ui-edge) flex flex-col gap-3.5">
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-neutral-900 dark:text-white truncate">{device.device_id}</h2>
-              <div className="flex flex-wrap items-center gap-2 mt-2">
-                <span className="px-2 py-0.5 rounded-full border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-[10px] font-bold text-neutral-600 dark:text-neutral-300 uppercase tracking-widest">
-                  {profile.shortLabel}
-                </span>
-                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-widest ${CHIP[conn]}`}>
+              <h2 className="text-[17px] font-bold truncate m-0" style={{ color: 'var(--ui-ink)' }}>{device.device_id}</h2>
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <span className="dev-pill" style={{ height: 22, fontSize: 10.5 }}>{profile.shortLabel}</span>
+                <span className={`dev-pill ${PILL[conn]}`} style={{ height: 22, fontSize: 10.5 }}>
+                  <span className="dev-dot" />
                   {tr(CHIP_LABEL[conn])}
                 </span>
                 {device.fw_version && (
-                  <span className="px-2 py-0.5 rounded-full border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-[10px] font-mono text-neutral-600 dark:text-neutral-400">
-                    v{device.fw_version}
-                  </span>
+                  <span className="dev-pill font-mono" style={{ height: 22, fontSize: 10.5 }}>{device.fw_version}</span>
                 )}
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 -mr-2 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-200 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-white/10 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:focus:ring-white/50"
+              className="dev-chip"
+              style={{ width: 34, height: 34, padding: 0 }}
               aria-label={tr('Close')}
             >
-              <X size={20} />
+              <X size={16} />
             </button>
           </div>
 
           {/* Segmented Control */}
-          <div className="flex p-1 bg-neutral-200/50 dark:bg-black/40 border border-neutral-200 dark:border-white/10 rounded-lg overflow-x-auto hide-scrollbar">
-            {['overview', 'telemetry', 'commands', 'runs', 'info'].map((t) => (
+          <div className="dev-tabs w-full" role="tablist">
+            {(['overview', 'telemetry', 'commands', 'runs', 'info'] as const).map((t) => (
               <button
                 key={t}
-                onClick={() => setTab(t as any)}
-                className={`flex-1 min-w-[80px] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:focus:ring-white/50 ${
-                  tab === t
-                    ? 'bg-white text-neutral-900 dark:bg-white/10 dark:text-white shadow-sm'
-                    : 'text-neutral-600 hover:text-neutral-900 hover:bg-white/50 dark:text-neutral-500 dark:hover:text-neutral-300 dark:hover:bg-white/5'
-                }`}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={`dev-tab flex-1${tab === t ? ' dev-tab--active' : ''}`}
+                style={{ minHeight: 30, fontSize: 11.5, padding: '0 8px' }}
               >
                 {tr(t.charAt(0).toUpperCase() + t.slice(1))}
               </button>
@@ -129,49 +136,57 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto p-4 md:p-5 custom-scrollbar">
           {tab === 'overview' && (
-            <Suspense fallback={<div className="py-8 text-center text-xs font-mono text-neutral-500">{tr('Loading...')}</div>}>
+            <Suspense fallback={<div className="py-8 flex justify-center"><ThinkingOrb state="searching" size={20} theme={orbTheme} paused={!!reducedMotion} aria-hidden="true" /></div>}>
               {profile.model === 'M5StackChan' ? (
-                <StackChanTwin device={device} points={points} extra={extra} />
+                <StackChanTwin device={device} points={fallbackPoints} extra={extra} />
               ) : profile.model === 'M5StickS3' ? (
-                <StickS3Twin device={device} points={points} extra={extra} />
+                <StickS3Twin device={device} points={fallbackPoints} extra={extra} />
               ) : (
-                <div className="rounded-xl bg-neutral-50 dark:bg-black/40 border border-neutral-200 dark:border-white/5 p-6 text-center space-y-2">
-                  <div className="text-neutral-600 dark:text-neutral-400 font-bold">{tr('Unknown device model')}</div>
-                  <div className="text-xs text-neutral-500 font-mono">{hwModel || tr('Not reported')}</div>
+                <div className="dev-well p-6 text-center space-y-2">
+                  <div className="font-bold text-[13px]" style={{ color: 'var(--ui-ink)' }}>{tr('Unknown device model')}</div>
+                  <div className="text-[12px] font-mono dev-muted">{hwModel || tr('Not reported')}</div>
                 </div>
               )}
             </Suspense>
           )}
 
           {tab === 'telemetry' && (
-            <div className="space-y-4">
-              <div className="flex justify-end">
-                <div className="flex p-0.5 bg-neutral-200/50 dark:bg-black/40 border border-neutral-200 dark:border-white/10 rounded-md">
-                  {['1h', '24h', '7d'].map((r) => (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                {rangeQuery.loading ? (
+                  <span className="inline-flex items-center gap-2 text-[11.5px] dev-muted">
+                    <ThinkingOrb state="searching" size={20} theme={orbTheme} paused={!!reducedMotion} aria-hidden="true" />
+                    {tr('Loading...')}
+                  </span>
+                ) : rangeQuery.error ? (
+                  <span className="text-[11px]" style={{ color: 'var(--ui-warn)' }}>{rangeQuery.error}</span>
+                ) : <span />}
+                <div className="dev-tabs">
+                  {(['1h', '24h', '7d'] as const).map((r) => (
                     <button
                       key={r}
-                      onClick={() => setRange(r as any)}
-                      className={`px-3 py-1 text-[10px] font-bold rounded transition-colors focus:outline-none focus:ring-2 focus:ring-neutral-400 dark:focus:ring-white/50 ${
-                        range === r
-                          ? 'bg-white text-neutral-900 dark:bg-white/10 dark:text-white shadow-sm'
-                          : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-500 dark:hover:text-neutral-300'
-                      }`}
+                      type="button"
+                      onClick={() => setRange(r)}
+                      className={`dev-tab${range === r ? ' dev-tab--active' : ''}`}
+                      style={{ minHeight: 28, fontSize: 11, padding: '0 10px' }}
                     >
                       {tr(r)}
                     </button>
                   ))}
                 </div>
               </div>
-              <Suspense fallback={<div className="py-8 text-center text-xs font-mono text-neutral-500">{tr('Loading...')}</div>}>
+              <Suspense fallback={<div className="py-8 flex justify-center"><ThinkingOrb state="searching" size={20} theme={orbTheme} paused={!!reducedMotion} aria-hidden="true" /></div>}>
                 <TelemetryCharts points={points} profile={profile} range={range} />
               </Suspense>
             </div>
           )}
 
           {tab === 'commands' && (
-            <CommandLifecycle commands={deviceCommands} now={now} />
+            <div className="dev-well">
+              <CommandLifecycle commands={deviceCommands} now={now} />
+            </div>
           )}
 
           {tab === 'runs' && (
@@ -179,28 +194,28 @@ export const DeviceDetailDrawer: React.FC<DeviceDetailDrawerProps> = ({
           )}
 
           {tab === 'info' && (
-            <div className="space-y-4">
-              <h3 className="text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-widest">{tr('Device Info')}</h3>
-              <dl className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <dt className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{tr('ID')}</dt>
-                  <dd className="mt-1 text-xs font-mono text-neutral-900 dark:text-white break-all bg-neutral-100 dark:bg-black/20 p-2 rounded border border-neutral-200 dark:border-white/5">{device.device_id}</dd>
+            <div className="flex flex-col gap-3">
+              <h3 className="dev-label m-0">{tr('Device Info')}</h3>
+              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 m-0">
+                <div className="sm:col-span-2 dev-well">
+                  <dt className="dev-label">{tr('ID')}</dt>
+                  <dd className="mt-1 dev-value text-[12px] break-all m-0">{device.device_id}</dd>
                 </div>
-                <div>
-                  <dt className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{tr('Role')}</dt>
-                  <dd className="mt-1 text-xs font-mono text-neutral-900 dark:text-white">{(device as any).role ?? <span className="text-neutral-500">{tr('Not reported')}</span>}</dd>
+                <div className="dev-well">
+                  <dt className="dev-label">{tr('Role')}</dt>
+                  <dd className="mt-1 dev-value text-[12px] m-0">{(device as any).role ?? <span className="dev-muted">{tr('Not reported')}</span>}</dd>
                 </div>
-                <div>
-                  <dt className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{tr('Interval')}</dt>
-                  <dd className="mt-1 text-xs font-mono text-neutral-900 dark:text-white">{device.checkin_interval_s !== null ? `${device.checkin_interval_s}s` : <span className="text-neutral-500">{tr('Not reported')}</span>}</dd>
+                <div className="dev-well">
+                  <dt className="dev-label">{tr('Interval')}</dt>
+                  <dd className="mt-1 dev-value text-[12px] m-0">{device.checkin_interval_s !== null ? `${device.checkin_interval_s}s` : <span className="dev-muted">{tr('Not reported')}</span>}</dd>
                 </div>
-                <div>
-                  <dt className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{tr('Last check-in')}</dt>
-                  <dd className="mt-1 text-xs font-mono text-neutral-900 dark:text-white">{device.last_checkin_at ? new Date(device.last_checkin_at).toLocaleString() : <span className="text-neutral-500">{tr('Not reported')}</span>}</dd>
+                <div className="dev-well">
+                  <dt className="dev-label">{tr('Last check-in')}</dt>
+                  <dd className="mt-1 dev-value text-[11.5px] m-0">{device.last_checkin_at ? new Date(device.last_checkin_at).toLocaleString() : <span className="dev-muted">{tr('Not reported')}</span>}</dd>
                 </div>
-                <div>
-                  <dt className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{tr('Session open until')}</dt>
-                  <dd className="mt-1 text-xs font-mono text-neutral-900 dark:text-white">{device.session_open_until ? new Date(device.session_open_until).toLocaleString() : <span className="text-neutral-500">{tr('Not reported')}</span>}</dd>
+                <div className="dev-well">
+                  <dt className="dev-label">{tr('Session open until')}</dt>
+                  <dd className="mt-1 dev-value text-[11.5px] m-0">{device.session_open_until ? new Date(device.session_open_until).toLocaleString() : <span className="dev-muted">{tr('Not reported')}</span>}</dd>
                 </div>
               </dl>
             </div>

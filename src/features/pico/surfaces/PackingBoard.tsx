@@ -7,8 +7,8 @@ import type { PackingState } from './types';
 export const PackingBoard: React.FC<{ packing: PackingState | null }> = ({ packing }) => {
   if (!packing) {
     return (
-      <div className="py-6 text-center">
-        <p className="text-xs font-semibold text-neutral-500">{tr('No telemetry yet')}</p>
+      <div className="py-4 text-center">
+        <p className="text-[12px] dev-muted m-0">{tr('No telemetry yet')}</p>
       </div>
     );
   }
@@ -18,19 +18,29 @@ export const PackingBoard: React.FC<{ packing: PackingState | null }> = ({ packi
   const hasWrong = packing.wrong.length > 0;
 
   return (
-    <div className={`rounded-xl bg-black/40 border p-4 space-y-3 ${hasWrong ? 'border-rose-500/40' : 'border-white/5'}`}>
+    <div
+      className="dev-well flex flex-col gap-3"
+      style={hasWrong ? { borderColor: 'color-mix(in srgb, var(--ui-bad) 45%, transparent)' } : undefined}
+    >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
-          <Package size={16} className="text-neutral-400 shrink-0" />
-          <span className="text-xs font-bold text-white truncate">{packing.crate}</span>
+          <Package size={15} className="dev-dim shrink-0" />
+          <span className="text-[12.5px] font-bold truncate" style={{ color: 'var(--ui-ink)' }}>{packing.crate}</span>
         </div>
-        <span className="text-xs font-mono font-bold text-emerald-400">
+        <span className="dev-pill dev-pill--ok" style={{ height: 22, fontSize: 11 }}>
           {trf('{n} of {m} scanned', { n: scannedOk.length, m: packing.expected.length })}
         </span>
       </div>
 
       {hasWrong && (
-        <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-2 py-1.5">
+        <div
+          className="flex items-center gap-1.5 text-[11px] font-mono font-bold rounded-lg px-2.5 py-1.5"
+          style={{
+            color: 'var(--ui-bad)',
+            backgroundColor: 'color-mix(in srgb, var(--ui-bad) 12%, var(--ui-well))',
+            border: '1px solid color-mix(in srgb, var(--ui-bad) 30%, transparent)',
+          }}
+        >
           <AlertTriangle size={13} className="shrink-0" />
           {trf('{n} wrong items', { n: packing.wrong.length })}: {packing.wrong.join(', ')}
         </div>
@@ -38,21 +48,21 @@ export const PackingBoard: React.FC<{ packing: PackingState | null }> = ({ packi
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1">{tr('Scanned')}</div>
+          <div className="dev-label mb-1">{tr('Scanned')}</div>
           {scannedOk.length === 0 ? (
-            <span className="text-[10px] font-mono text-neutral-600">-</span>
+            <span className="text-[11px] font-mono dev-muted">-</span>
           ) : (
-            <ul className="text-[11px] font-mono text-emerald-400 space-y-0.5">
+            <ul className="text-[11.5px] font-mono space-y-0.5 m-0 p-0 list-none" style={{ color: 'var(--ui-ok)' }}>
               {scannedOk.map((id) => <li key={id} className="flex items-center gap-1"><Check size={11} />{id}</li>)}
             </ul>
           )}
         </div>
         <div>
-          <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1">{tr('Missing')}</div>
+          <div className="dev-label mb-1">{tr('Missing')}</div>
           {missing.length === 0 ? (
-            <span className="text-[10px] font-mono text-neutral-600">-</span>
+            <span className="text-[11px] font-mono dev-muted">-</span>
           ) : (
-            <ul className="text-[11px] font-mono text-amber-400 space-y-0.5">
+            <ul className="text-[11.5px] font-mono space-y-0.5 m-0 p-0 list-none" style={{ color: 'var(--ui-warn)' }}>
               {missing.map((id) => <li key={id}>{id}</li>)}
             </ul>
           )}

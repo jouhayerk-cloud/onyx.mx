@@ -18,8 +18,8 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ points, profil
 
   if (sorted.length === 0) {
     return (
-      <div className="py-8 text-center bg-black/40 rounded-xl border border-white/5">
-        <p className="text-sm font-semibold text-neutral-500">{tr('No telemetry yet')}</p>
+      <div className="dev-well py-8 text-center">
+        <p className="text-[13px] font-medium dev-muted m-0">{tr('No telemetry yet')}</p>
       </div>
     );
   }
@@ -73,35 +73,43 @@ export const TelemetryCharts: React.FC<TelemetryChartsProps> = ({ points, profil
     <div className="space-y-4">
       {/* Alerts */}
       {alerts.length > 0 && (
-        <div className="flex flex-wrap gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-xl">
-          <div className="flex items-center gap-1.5 text-red-400 font-bold text-xs uppercase tracking-wider">
+        <div
+          className="flex flex-wrap gap-2 p-3 rounded-xl"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--ui-bad) 12%, var(--ui-well))',
+            border: '1px solid color-mix(in srgb, var(--ui-bad) 32%, transparent)',
+          }}
+        >
+          <div className="flex items-center gap-1.5 font-bold text-[11.5px] uppercase tracking-wider" style={{ color: 'var(--ui-bad)' }}>
             <AlertCircle size={14} />
             {tr('Alerts')}
           </div>
           {alerts.map((a, i) => (
-            <span key={i} className="text-xs text-red-300 font-medium px-2 py-0.5 bg-red-500/20 rounded-full">
+            <span key={i} className="dev-pill dev-pill--bad" style={{ height: 22, fontSize: 11 }}>
               {a}
             </span>
           ))}
         </div>
       )}
 
-      {/* Range Selector */}
-      <div className="flex justify-end gap-1">
-        {(['1h', '24h', '7d'] as const).map(r => (
-          <button
-            key={r}
-            onClick={() => onRangeChange?.(r)}
-            className={`px-3 py-1 text-xs font-bold rounded-full transition-colors ${
-              range === r 
-                ? 'bg-white text-black' 
-                : 'text-neutral-400 hover:text-white hover:bg-white/10'
-            } ${!onRangeChange ? 'cursor-default' : ''}`}
-          >
-            {r}
-          </button>
-        ))}
-      </div>
+      {/* Range Selector (only when caller wires onRangeChange) */}
+      {onRangeChange && (
+        <div className="flex justify-end">
+          <div className="dev-tabs">
+            {(['1h', '24h', '7d'] as const).map(r => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => onRangeChange(r)}
+                className={`dev-tab${range === r ? ' dev-tab--active' : ''}`}
+                style={{ minHeight: 28, fontSize: 11, padding: '0 10px' }}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Charts */}
       {profile.battery && (
@@ -201,9 +209,9 @@ function LineChart({ title, data, unit, minY, maxY, warnBelow, warnAbove, critic
   
   if (validData.length === 0) {
     return (
-      <div className="bg-black/40 rounded-xl border border-white/5 p-4 flex flex-col items-center justify-center h-40">
-        <h3 className="text-xs font-bold text-neutral-400 mb-2 uppercase tracking-widest">{title}</h3>
-        <span className="text-neutral-500 text-sm font-medium">{tr('Not reported')}</span>
+      <div className="dev-well p-4 flex flex-col items-center justify-center h-36">
+        <h3 className="dev-label mb-2 m-0">{title}</h3>
+        <span className="dev-muted text-[13px] font-medium">{tr('Not reported')}</span>
       </div>
     );
   }
@@ -249,21 +257,21 @@ function LineChart({ title, data, unit, minY, maxY, warnBelow, warnAbove, critic
   const activePoint = hoverIndex !== null ? validData[hoverIndex] : validData[validData.length - 1];
 
   return (
-    <div className="bg-black/40 rounded-xl border border-white/5 p-4 flex flex-col space-y-2 group">
+    <div className="dev-well p-4 flex flex-col gap-2">
       <div className="flex justify-between items-baseline">
-        <h3 className="text-xs font-bold text-neutral-400 uppercase tracking-widest">{title}</h3>
+        <h3 className="dev-label m-0">{title}</h3>
         <div className="text-right">
-          <span className="text-xl font-mono font-bold text-white transition-all">
+          <span className="dev-value text-[18px]">
             {activePoint.value.toFixed(1)}
-            <span className="text-xs text-neutral-500 ml-1">{unit}</span>
+            <span className="text-[11px] dev-muted ml-1 font-normal">{unit}</span>
           </span>
         </div>
       </div>
-      
-      <div className="relative w-full h-[120px]" aria-label={`${title} chart. ${trf('Min: {0}', {0: actMin.toFixed(1)})}, ${trf('Max: {0}', {0: actMax.toFixed(1)})}, ${trf('Latest: {0}', {0: latest.toFixed(1)})}`}>
-        <svg 
-          viewBox={`0 0 ${width} ${height}`} 
-          className="absolute inset-0 w-full h-full overflow-visible focus:outline-none focus-visible:ring-2 focus-visible:ring-white/20 rounded"
+
+      <div className="relative w-full h-[116px]" aria-label={`${title} chart. ${trf('Min: {0}', {0: actMin.toFixed(1)})}, ${trf('Max: {0}', {0: actMax.toFixed(1)})}, ${trf('Latest: {0}', {0: latest.toFixed(1)})}`}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="absolute inset-0 w-full h-full overflow-visible focus:outline-none rounded"
           preserveAspectRatio="none"
           onMouseMove={e => setHoverIndex(getHoverAt(e))}
           onMouseLeave={() => setHoverIndex(null)}
@@ -274,13 +282,12 @@ function LineChart({ title, data, unit, minY, maxY, warnBelow, warnAbove, critic
           <defs>
             {fillBelow && (
               <linearGradient id={`grad-${title.replace(/\s+/g, '')}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity="0.2" />
+                <stop offset="0%" stopColor={color} stopOpacity="0.22" />
                 <stop offset="100%" stopColor={color} stopOpacity="0.0" />
               </linearGradient>
             )}
           </defs>
 
-          {/* Warn/Critical Bands */}
           {warnBelow !== undefined && (
             <rect x="0" y={toY(warnBelow)} width={width} height={height - toY(warnBelow)} fill="rgba(234, 179, 8, 0.1)" />
           )}
@@ -291,51 +298,25 @@ function LineChart({ title, data, unit, minY, maxY, warnBelow, warnAbove, critic
             <rect x="0" y="0" width={width} height={toY(warnAbove)} fill="rgba(234, 179, 8, 0.1)" />
           )}
 
-          {/* Grid lines for Min and Max */}
-          <line x1="0" y1={toY(plotMaxY)} x2={width} y2={toY(plotMaxY)} stroke="rgba(255,255,255,0.1)" strokeWidth="1" strokeDasharray="4 4" />
-          <line x1="0" y1={toY(plotMinY)} x2={width} y2={toY(plotMinY)} stroke="rgba(255,255,255,0.1)" strokeWidth="1" />
+          <line x1="0" y1={toY(plotMaxY)} x2={width} y2={toY(plotMaxY)} stroke="var(--ui-edge-hi)" strokeWidth="1" strokeDasharray="4 4" />
+          <line x1="0" y1={toY(plotMinY)} x2={width} y2={toY(plotMinY)} stroke="var(--ui-edge)" strokeWidth="1" />
 
-          {/* Area Fill */}
           {fillBelow && areaD && (
-            <path d={areaD} fill={`url(#grad-${title.replace(/\s+/g, '')})`} className="transition-all duration-300" />
+            <path d={areaD} fill={`url(#grad-${title.replace(/\s+/g, '')})`} />
           )}
 
-          {/* Line Path */}
-          <path 
-            d={pathD} 
-            fill="none" 
-            stroke={color} 
-            strokeWidth="2"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            className="transition-all duration-300"
-          />
+          <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
 
-          {/* Hover indicator */}
           {hoverIndex !== null && (
             <>
-              <line 
-                x1={toX(activePoint.at)} 
-                y1="0" 
-                x2={toX(activePoint.at)} 
-                y2={height} 
-                stroke="rgba(255,255,255,0.2)" 
-                strokeWidth="1" 
-              />
-              <circle 
-                cx={toX(activePoint.at)} 
-                cy={toY(activePoint.value)} 
-                r="4" 
-                fill={color}
-                stroke="var(--color-bg, #000)"
-                strokeWidth="2"
-              />
+              <line x1={toX(activePoint.at)} y1="0" x2={toX(activePoint.at)} y2={height} stroke="var(--ui-edge-hi)" strokeWidth="1" />
+              <circle cx={toX(activePoint.at)} cy={toY(activePoint.value)} r="4" fill={color} stroke="var(--ui-ground)" strokeWidth="2" />
             </>
           )}
         </svg>
       </div>
 
-      <div className="flex justify-between text-[10px] text-neutral-500 font-mono">
+      <div className="flex justify-between text-[10.5px] dev-muted font-mono">
         <span>{new Date(minTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         <span>{new Date(maxTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
       </div>

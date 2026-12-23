@@ -3,11 +3,11 @@ import { tr } from '../../../lib/i18n';
 import type { AgentRun, AgentRunEvent } from './types';
 import { formatDuration, relativeTime } from './format';
 
-const STATUS_CHIP: Record<string, string> = {
-  running: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30',
-  succeeded: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-  failed: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
-  cancelled: 'bg-neutral-500/10 text-neutral-400 border-neutral-500/30',
+const STATUS_PILL: Record<string, string> = {
+  running: 'dev-pill--accent',
+  succeeded: 'dev-pill--ok',
+  failed: 'dev-pill--bad',
+  cancelled: '',
 };
 const STATUS_LABEL: Record<string, string> = {
   running: 'Running', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled',
@@ -49,38 +49,45 @@ const RunCard: React.FC<{ run: AgentRun; now: number }> = ({ run, now }) => {
   const hasError = events.some((e) => e.type === 'RunError') || run.status === 'failed';
 
   return (
-    <div className={`rounded-xl bg-black/40 border p-4 ${hasError ? 'border-rose-500/30' : 'border-white/5'}`}>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+    <div
+      className="dev-well"
+      style={hasError ? { borderColor: 'color-mix(in srgb, var(--ui-bad) 38%, transparent)' } : undefined}
+    >
+      <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
         <div className="min-w-0">
-          <div className="text-xs font-bold text-white truncate">{run.workflow}</div>
-          <div className="text-[10px] font-mono text-neutral-500">
+          <div className="text-[12.5px] font-bold truncate" style={{ color: 'var(--ui-ink)' }}>{run.workflow}</div>
+          <div className="text-[11px] font-mono dev-muted">
             {run.device_id ?? '-'} · {relativeTime(run.started_at, now)}
             {!Number.isNaN(t0) && !Number.isNaN(end) ? ` · ${formatDuration(end - t0)}` : ''}
           </div>
         </div>
-        <span className={`px-2 py-0.5 rounded-full border text-[9px] font-bold uppercase tracking-widest ${STATUS_CHIP[run.status] ?? STATUS_CHIP.cancelled}`}>
+        <span className={`dev-pill ${STATUS_PILL[run.status] ?? ''}`} style={{ height: 22, fontSize: 10.5 }}>
           {tr(STATUS_LABEL[run.status] ?? run.status)}
         </span>
       </div>
 
       {events.length === 0 ? (
-        <p className="text-[10px] font-mono text-neutral-600">{tr('No telemetry yet')}</p>
+        <p className="text-[11px] font-mono dev-muted m-0">{tr('No telemetry yet')}</p>
       ) : (
-        <ol className="relative border-l border-white/10 ml-1.5 space-y-2">
+        <ol className="relative border-l border-(--ui-edge) ml-1.5 space-y-2 m-0 p-0 list-none">
           {events.map((e) => {
             const isErr = e.type === 'RunError';
             const isTool = e.type === 'ToolCallStart' || e.type === 'ToolCallResult';
             const offset = Date.parse(e.at) - t0;
             const d = dur.get(e.seq);
             const detail = isErr ? String(e.payload?.message ?? e.payload?.error ?? '') : nameOf(e);
+            const dotColor = isErr ? 'var(--ui-bad)' : isTool ? 'var(--ui-accent)' : 'var(--ui-faint)';
             return (
               <li key={e.seq} className="pl-4 relative">
-                <span className={`absolute -left-[4px] top-1.5 w-2 h-2 rounded-full ${isErr ? 'bg-rose-400' : isTool ? 'bg-purple-400' : 'bg-neutral-400'}`} />
-                <div className={`flex items-baseline gap-2 flex-wrap text-[10px] font-mono ${isErr ? 'text-rose-400' : 'text-neutral-300'}`}>
+                <span className="absolute -left-[4px] top-1.5 w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} />
+                <div
+                  className="flex items-baseline gap-2 flex-wrap text-[11px] font-mono"
+                  style={{ color: isErr ? 'var(--ui-bad)' : 'var(--ui-dim)' }}
+                >
                   <span className="font-bold uppercase tracking-wider">{tr(EVENT_LABEL[e.type] ?? e.type)}</span>
-                  {detail && <span className="text-neutral-400 break-words min-w-0">{detail}</span>}
-                  {d !== undefined && <span className="text-amber-400">{formatDuration(d)}</span>}
-                  {!Number.isNaN(offset) && <span className="text-neutral-600 ml-auto">+{formatDuration(Math.max(0, offset))}</span>}
+                  {detail && <span className="break-words min-w-0">{detail}</span>}
+                  {d !== undefined && <span style={{ color: 'var(--ui-warn)' }}>{formatDuration(d)}</span>}
+                  {!Number.isNaN(offset) && <span className="dev-muted ml-auto">+{formatDuration(Math.max(0, offset))}</span>}
                 </div>
               </li>
             );
@@ -95,13 +102,13 @@ const RunCard: React.FC<{ run: AgentRun; now: number }> = ({ run, now }) => {
 export const RunTimeline: React.FC<{ runs: AgentRun[]; now: number }> = ({ runs, now }) => {
   if (runs.length === 0) {
     return (
-      <div className="py-6 text-center">
-        <p className="text-xs font-semibold text-neutral-500">{tr('No telemetry yet')}</p>
+      <div className="py-4 text-center">
+        <p className="text-[12px] dev-muted m-0">{tr('No telemetry yet')}</p>
       </div>
     );
   }
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-2.5">
       {runs.map((r) => <RunCard key={r.id} run={r} now={now} />)}
     </div>
   );

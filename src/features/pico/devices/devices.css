@@ -1,0 +1,655 @@
+/* ==========================================================================
+   DEVICES MODULE — Liquid Onyx style + Chan & StickS3 hardware visual grammar
+   --------------------------------------------------------------------------
+   All chrome surfaces read --ui-* / --lq-* tokens so dark (Talan) and light
+   (Aqua) themes stay crisp. Authentic hardware display widgets (.hw-*) keep
+   their physical CoreS3 / StickS3 palette inside dark bezels.
+   No backdrop-filter: url(#...) anywhere.
+   ========================================================================== */
+
+.dev-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1320px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 76px 20px 36px;
+  gap: 16px;
+  color: var(--ui-ink);
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .dev-root {
+    padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 92px);
+    gap: 12px;
+  }
+}
+
+/* ── Top Chrome Bar ──────────────────────────────────────────────────────── */
+.dev-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--ui-rim);
+  border-radius: var(--ui-r-lg);
+  background-color: var(--ui-surface);
+  background-image: var(--lq-sheen, none);
+  backdrop-filter: var(--ui-blur-bar);
+  -webkit-backdrop-filter: var(--ui-blur-bar);
+  box-shadow: var(--lq-highlight, none), var(--ui-lift);
+}
+
+.dev-header__left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.dev-title {
+  margin: 0;
+  font: 700 17px/1.15 var(--ui-font-display);
+  letter-spacing: 0.01em;
+  color: var(--ui-ink);
+}
+
+.dev-meters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dev-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--ui-r-pill);
+  border: 1px solid var(--ui-edge);
+  background-color: var(--ui-well);
+  color: var(--ui-dim);
+  font: 600 11.5px/1 var(--ui-font-display);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-pill--ok {
+  color: var(--ui-ok);
+  border-color: color-mix(in srgb, var(--ui-ok) 38%, var(--ui-edge));
+  background-color: color-mix(in srgb, var(--ui-ok) 12%, var(--ui-well));
+}
+
+.dev-pill--warn {
+  color: var(--ui-warn);
+  border-color: color-mix(in srgb, var(--ui-warn) 40%, var(--ui-edge));
+  background-color: color-mix(in srgb, var(--ui-warn) 12%, var(--ui-well));
+}
+
+.dev-pill--bad {
+  color: var(--ui-bad);
+  border-color: color-mix(in srgb, var(--ui-bad) 40%, var(--ui-edge));
+  background-color: color-mix(in srgb, var(--ui-bad) 12%, var(--ui-well));
+}
+
+.dev-pill--accent {
+  color: var(--ui-accent-text);
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-edge));
+  background-color: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-well));
+}
+
+.dev-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background-color: currentColor;
+}
+
+/* ── Segmented Tab Control ───────────────────────────────────────────────── */
+.dev-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--ui-r-md);
+  border: 1px solid var(--ui-edge);
+  background-color: var(--ui-well);
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.dev-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--ui-r-md) - 2px);
+  background: transparent;
+  color: var(--ui-dim);
+  font: 600 13px/1 var(--ui-font-display);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ui-ease), color var(--ui-ease), border-color var(--ui-ease), box-shadow var(--ui-ease);
+}
+
+.dev-tab:hover:not(.dev-tab--active) {
+  color: var(--ui-ink);
+  background-color: var(--ui-hover);
+}
+
+.dev-tab--active {
+  color: var(--ui-ink);
+  background-color: var(--ui-raise);
+  border-color: var(--ui-edge-hi);
+  box-shadow: var(--ui-lift);
+}
+
+.dev-tab:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+}
+
+/* ── Glass Cards & Nested Wells ──────────────────────────────────────────── */
+.dev-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ui-rim);
+  border-radius: var(--ui-r-lg);
+  background-color: var(--ui-surface);
+  background-image: var(--lq-sheen, none);
+  backdrop-filter: var(--ui-blur);
+  -webkit-backdrop-filter: var(--ui-blur);
+  box-shadow: var(--lq-highlight, none), var(--ui-lift);
+}
+
+.dev-card--interactive {
+  cursor: pointer;
+  transition: border-color var(--ui-ease), background-color var(--ui-ease), transform var(--ui-ease);
+}
+
+.dev-card--interactive:hover {
+  border-color: var(--ui-accent);
+  transform: translateY(-1px);
+}
+
+.dev-card--interactive:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.dev-well {
+  padding: 10px 12px;
+  border: 1px solid var(--ui-edge);
+  border-radius: var(--ui-r-md);
+  background-color: var(--ui-well);
+  min-width: 0;
+}
+
+.dev-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dev-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font: 700 13px/1.2 var(--ui-font-display);
+  letter-spacing: 0.02em;
+  color: var(--ui-ink);
+}
+
+.dev-label {
+  font: 600 11px/1.2 var(--ui-font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ui-faint);
+}
+
+.dev-value {
+  font: 700 13px/1.3 var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink);
+}
+
+.dev-muted {
+  color: var(--ui-faint);
+}
+
+.dev-dim {
+  color: var(--ui-dim);
+}
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+.dev-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--ui-edge-hi);
+  border-radius: var(--ui-r-sm);
+  background-color: var(--ui-raise);
+  color: var(--ui-ink);
+  font: 600 12.5px/1 var(--ui-font-display);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ui-ease), border-color var(--ui-ease), color var(--ui-ease), transform var(--ui-ease);
+}
+
+.dev-chip:hover:not(:disabled) {
+  background-color: var(--ui-hover);
+  border-color: var(--ui-accent);
+}
+
+.dev-chip:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.dev-chip:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.dev-chip:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.dev-chip--active {
+  background-color: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-well));
+  border-color: var(--ui-accent);
+  color: var(--ui-ink);
+}
+
+.dev-chip--go {
+  background-color: var(--ui-accent);
+  border-color: transparent;
+  color: var(--ui-accent-ink);
+}
+
+.dev-chip--go:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--ui-accent) 86%, var(--ui-ink));
+  border-color: transparent;
+}
+
+.dev-chip--danger {
+  background-color: color-mix(in srgb, var(--ui-bad) 14%, var(--ui-well));
+  border-color: color-mix(in srgb, var(--ui-bad) 45%, transparent);
+  color: var(--ui-bad);
+}
+
+.dev-chip--danger:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--ui-bad) 22%, var(--ui-well));
+  border-color: var(--ui-bad);
+}
+
+.dev-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--ui-edge-hi);
+  border-radius: var(--ui-r-sm);
+  background-color: var(--ui-well);
+  color: var(--ui-ink);
+  font: 400 13.5px/1.2 var(--ui-font-body);
+  box-shadow: var(--ui-pressed);
+}
+
+.dev-input--mono {
+  font-family: var(--ui-font-mono);
+  font-size: 13px;
+}
+
+.dev-input::placeholder {
+  color: var(--ui-faint);
+}
+
+.dev-input:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+  border-color: var(--ui-accent);
+}
+
+/* ── Joystick (Theme-aware Liquid Onyx) ──────────────────────────────────── */
+.dev-joystick {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  border-radius: 50%;
+  border: 1px solid var(--ui-edge-hi);
+  background: radial-gradient(circle at 50% 45%, var(--ui-raise), var(--ui-well));
+  box-shadow: var(--ui-pressed);
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  cursor: grab;
+}
+
+.dev-joystick:active {
+  cursor: grabbing;
+}
+
+.dev-joystick:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+.dev-joystick--disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.dev-joystick__cross {
+  position: absolute;
+  inset: 20px;
+  border-radius: 50%;
+  border: 1px dashed var(--ui-edge);
+  pointer-events: none;
+}
+
+.dev-joystick__knob {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--ui-accent) 45%, transparent), inset 0 1px 1px rgb(255 255 255 / 0.45);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* ── Drawer Scrim & Frosted Sheet (LiquidOnyx §3) ────────────────────────── */
+html .dev-scrim.dev-scrim {
+  background-color: rgba(2, 6, 16, 0.18) !important;
+  backdrop-filter: blur(12px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.35) !important;
+}
+
+html.theme-aqua .dev-scrim.dev-scrim {
+  background-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.dev-drawer {
+  background-color: var(--ui-surface);
+  background-image: var(--lq-sheen, none);
+  backdrop-filter: var(--ui-blur-bar);
+  -webkit-backdrop-filter: var(--ui-blur-bar);
+  border-left: 1px solid var(--ui-rim);
+  color: var(--ui-ink);
+  box-shadow: var(--ui-pop-shadow);
+}
+
+@media (max-width: 767px) {
+  .dev-drawer {
+    border-left: 0;
+    border-top: 1px solid var(--ui-rim);
+  }
+}
+
+/* ── Beam wrapper ────────────────────────────────────────────────────────── */
+.dev-beam {
+  display: block;
+  width: 100%;
+  border-radius: var(--ui-r-lg);
+}
+
+/* ==========================================================================
+   AUTHENTIC HARDWARE PRIMITIVES (CoreS3 Chan & StickS3 Screen Grammar)
+   ========================================================================== */
+
+.hw-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--ui-edge-hi);
+  background-color: #0B0D10;
+  color: #F8FAFC;
+  box-shadow: inset 0 2px 10px rgb(0 0 0 / 0.55);
+}
+
+.hw-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 24px;
+  padding: 0 9px;
+  background-color: #0B0D10;
+  color: #F8FAFC;
+  font: 700 11px/1 var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  flex: none;
+}
+
+.hw-statusbar--compact {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.hw-statusbar__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Light Stone Item Card (exact firmware palette: #F3F5F8 / #FFFFFF / #E6EBF1) */
+.hw-lightcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  min-height: 112px;
+  background-color: #F3F5F8;
+  color: #11161F;
+  overflow: hidden;
+  text-align: left;
+  border: 0;
+  padding: 0;
+}
+
+button.hw-lightcard {
+  cursor: pointer;
+}
+
+.hw-lightcard__rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+
+.hw-lightcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px 5px 12px;
+  border-bottom: 1px solid #DCE3EC;
+}
+
+.hw-lightcard__title {
+  font: 700 12px/1.2 var(--ui-font-display);
+  color: #11161F;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hw-lightcard__vendor {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 800 10px/1.1 var(--ui-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.hw-lightcard__stage {
+  margin: 6px 8px 6px 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  border: 1px solid #D2DBE6;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+}
+
+.hw-lightcard__meta {
+  font: 500 10.5px/1.25 var(--ui-font-body);
+  color: #526075;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hw-lightcard__dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  height: 26px;
+  background-color: #E6EBF1;
+  border-top: 1px solid #CFD8E3;
+  flex: none;
+}
+
+.hw-lightcard__retail {
+  font: 800 12.5px/1 var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: #11161F;
+}
+
+/* Hardware Event Bubble (exact firmware #2A3340 slate pill) */
+.hw-bubble {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background-color: #2A3340;
+  color: #F8FAFC;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: 0 8px 20px -6px rgb(0 0 0 / 0.5);
+  min-width: 0;
+}
+
+.hw-bubble__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex: none;
+  border: 1.5px solid rgb(255 255 255 / 0.85);
+}
+
+.hw-bubble__body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.hw-bubble__title {
+  font: 700 12.5px/1.2 var(--ui-font-display);
+  color: #F8FAFC;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hw-bubble__sub {
+  font: 500 11px/1.2 var(--ui-font-body);
+  color: #CBD5E1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+/* Living Onyx Stone backdrops behind Gloss Face */
+.hw-stone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.hw-stone--miel {
+  background: radial-gradient(circle at 38% 35%, #f5c36b 0%, #c8842a 42%, #593310 82%, #1d1208 100%);
+}
+
+.hw-stone--aqua {
+  background: radial-gradient(circle at 38% 35%, #7de4ed 0%, #1c8ea6 42%, #0c3d4c 82%, #06181f 100%);
+}
+
+.hw-stone--talan {
+  background: radial-gradient(circle at 38% 35%, #8a7f74 0%, #45403c 44%, #1f1c1b 82%, #0b0d10 100%);
+}
+
+/* ── Touch targets & Reduced Motion/Transparency ─────────────────────────── */
+@media (max-width: 768px), (pointer: coarse) {
+  .dev-tab,
+  .dev-chip {
+    min-height: 44px;
+  }
+  .dev-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dev-header,
+  .dev-card,
+  .dev-drawer {
+    background-color: var(--ui-ground);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev-tab,
+  .dev-card--interactive,
+  .dev-chip {
+    transition: none !important;
+  }
+}

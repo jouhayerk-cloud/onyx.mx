@@ -39,6 +39,15 @@ export interface OnyxChanScan {
   tagId: string;
   payload: string;
   onSd: boolean;
+  source: 'robot' | 'stick' | '';
+  at: number;
+}
+
+export interface OnyxChanWeight {
+  text: string;
+  value: number;
+  unit: string;
+  stable: boolean;
   at: number;
 }
 
@@ -92,6 +101,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
   const [telemetry, setTelemetry] = useState<OnyxChanTelemetry | null>(null);
   const [history, setHistory] = useState<OnyxChanTelemetry[]>([]);
   const [scans, setScans] = useState<OnyxChanScan[]>([]);
+  const [weight, setWeight] = useState<OnyxChanWeight | null>(null);
   const [lastPhotoUrl, setLastPhotoUrl] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const quietRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -111,6 +121,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     }
     setStatus('idle');
     setLinkedByEmail(false);
+    setWeight(null);
   }, []);
 
   const connect = useCallback(() => {
@@ -130,6 +141,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     const clearReadings = () => {
       setTelemetry(null);
       setHistory([]);
+      setWeight(null);
     };
     ws.onopen = () => {
       opened = true;
@@ -171,9 +183,17 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
         setTelemetry(msg);
         setHistory(h => (h.length >= HISTORY ? [...h.slice(h.length - HISTORY + 1), msg] : [...h, msg]));
       } else if (msg.type === 'scan' && typeof msg.tagId === 'string') {
-        const scan: OnyxChanScan = { tagId: msg.tagId, payload: String(msg.payload ?? ''), onSd: !!msg.onSd, at: Date.now() };
+        const src = msg.source === 'stick' ? 'stick' : msg.source === 'robot' ? 'robot' : '';
+        const scan: OnyxChanScan = { tagId: msg.tagId, payload: String(msg.payload ?? ''), onSd: !!msg.onSd, source: src, at: Date.now() };
         setScans(s => [scan, ...s].slice(0, 50));
         onScanRef.current?.(scan);
+      } else if (msg.type === 'weight' && typeof msg.text === 'string') {
+        const val = Number(msg.value) || 0;
+        if (!msg.text || val <= 0) {
+          setWeight(null);
+        } else {
+          setWeight({ text: String(msg.text), value: val, unit: String(msg.unit ?? ''), stable: !!msg.stable, at: Date.now() });
+        }
       } else if (msg.type === 'photo') {
         if (msg.ok && typeof msg.url === 'string') setLastPhotoUrl(`${urls.http}${msg.url}`);
         else setError(msg.error || tr('Photo failed'));
@@ -206,13 +226,16 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     telemetry,
     history,
     scans,
+    weight,
     lastPhotoUrl,
     connect,
     disconnect,
     joystick,
     setFace: (expression: string) => send({ type: 'face', expression, ms: 5000 }),
+    setServo: (pan: number, tilt: number, ms = 400) => send({ type: 'servo', pan, tilt, ms }),
     gesture: (name: string) => send({ type: 'gesture', name }),
     say: (text: string) => send({ type: 'tts', text }),
+    requestWeight: () => send({ type: 'weight' }),
     takePhoto: () => send({ type: 'photo' }),
     /** Current camera frame URL (a new one each call, so an <img> reloads). Null without a key. */
     cameraFrameUrl: () => (urls && keyQuery ? `${urls.http}/cam.jpg?${keyQuery}&t=${Date.now()}` : null),
