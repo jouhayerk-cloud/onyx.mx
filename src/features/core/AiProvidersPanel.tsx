@@ -46,8 +46,6 @@ const SHORT_NAMES: Record<ProviderId, string> = {
     colibri: 'Colibrì',
 };
 
-const UI_JOBS: RouteJob[] = ['chat', 'content', 'translate', 'segmentation'];
-
 const JOB_META: Partial<Record<RouteJob, { label: string; tag: string }>> = {
     chat: { label: 'Chan chat', tag: 'Tools' },
     content: { label: 'Content', tag: 'Copy' },
@@ -382,9 +380,55 @@ export const AiProvidersPanel: React.FC = () => {
     const configuredProviderIds = listConfigured();
     const otherConfigured = configuredProviderIds.filter((p) => p !== 'gemini');
     const activeChatRoute = routes.chat || { provider: 'gemini' };
+    const activeChatProvider = activeChatRoute.provider;
+    const companionAvailable = isCompanionAvailable();
 
-    const orderedJobs: RouteJob[] = UI_JOBS;
-    const providerList = PROVIDER_INFOS.filter((p) => p.id !== 'colibri');
+    const secondaryJobs: RouteJob[] = ['content', 'translate', 'segmentation'];
+    const customOverrideCount = secondaryJobs.filter(
+        (j) => (routes[j]?.provider || 'gemini') !== 'gemini'
+    ).length;
+
+    const providerList = PROVIDER_INFOS.filter((p) => {
+        if (p.id === 'colibri') return false;
+        if (p.id === 'companion' && !companionAvailable) return false;
+        return true;
+    }).sort((a, b) => {
+        if (companionAvailable) {
+            if (a.id === 'companion') return -1;
+            if (b.id === 'companion') return 1;
+        }
+        return 0;
+    });
+
+    const activeSavedModel =
+        activeChatProvider === 'gemini'
+            ? (savedModels.gemini || GEMINI_4_HYDROGEN)
+            : activeChatProvider === 'companion'
+            ? (draftModels.companion?.trim() || savedModels.companion || 'auto')
+            : activeChatProvider === 'colibri'
+            ? (savedModels.colibri || 'auto')
+            : (draftModels[activeChatProvider] ?? savedModels[activeChatProvider] ?? '');
+
+    const activeHasKey = configuredKeys[activeChatProvider];
+    const activeTestResult = testStatus[activeChatProvider];
+    const activeIsTesting = testing[activeChatProvider];
+    const activeLoadingModels = loadingModels[activeChatProvider];
+
+    const activeStatusText = activeTestResult
+        ? activeTestResult.message
+        : activeChatProvider === 'companion'
+        ? tr("On-device native bridge")
+        : activeChatProvider === 'colibri'
+        ? tr("Local / Tailscale engine (see Local tab)")
+        : activeHasKey
+        ? (activeChatProvider === 'gemini' ? geminiKeyStatus() : tr("API key saved"))
+        : tr("No API key saved yet");
+
+    const activeDotState = activeTestResult
+        ? (activeTestResult.ok ? 'ok' : 'warn')
+        : (activeHasKey || activeChatProvider === 'companion')
+        ? 'ok'
+        : undefined;
 
     const fieldRowStyle: React.CSSProperties = {
         display: 'flex',
@@ -402,72 +446,209 @@ export const AiProvidersPanel: React.FC = () => {
 
     return (
         <>
-            {/* 1. Task routing section */}
-            {isDevOrAdmin && (
-                <section className="sk-section">
-                    <div className="sk-section-head">
-                        <span className="sk-eyebrow">{tr("Task routing")}</span>
+            {/* 1. Active chat — single source of truth */}
+            <section className="sk-section">
+                <div className="sk-section-head">
+                    <span className="sk-eyebrow">{tr("Active chat")}</span>
+                    <span className="sk-badge" data-tone={activeDotState === 'ok' ? 'ok' : undefined}>
+                        {SHORT_NAMES[activeChatProvider] || activeChatProvider}
+                    </span>
+                </div>
+                <div className="sk-group">
+                    <div className="sk-row">
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Provider")}</span>
+                        </div>
+                        <div className="sk-row-value">
+                            <div className="sk-field" style={{ flex: '0 0 auto', minWidth: 164 }}>
+                                <select
+                                    value={activeChatProvider}
+                                    onChange={(e) => {
+                                        const nextProv = e.target.value as ProviderId;
+                                        if (nextProv === 'gemini') {
+                                            setRoute('chat', null);
+                                        } else {
+                                            setRoute('chat', { provider: nextProv });
+                                        }
+                                    }}
+                                    aria-label={tr("Active chat provider")}
+                                >
+                                    <option value="gemini">Gemini</option>
+                                    {companionAvailable && (
+                                        <option value="companion">{tr("iOS On-Device")}</option>
+                                    )}
+                                    <option value="colibri">Colibrì MoE</option>
+                                    {otherConfigured
+                                        .filter((p) => p !== 'colibri' && p !== 'companion')
+                                        .map((pId) => (
+                                            <option key={pId} value={pId}>
+                                                {SHORT_NAMES[pId] || pId}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
+                        </div>
                     </div>
-                    <div className="sk-group">
-                        {orderedJobs.map((job) => {
-                            const currentRoute = routes[job] || { provider: 'gemini' };
-                            const meta = JOB_META[job] || { label: job, tag: '' };
 
-                            return (
-                                <div key={job} className="sk-row">
-                                    <div className="sk-row-label">
-                                        <span className="sk-row-title">{tr(meta.label)}</span>
-                                        {meta.tag && (
-                                            <span className="sk-row-sub">{tr(meta.tag)}</span>
-                                        )}
-                                    </div>
-                                    <div className="sk-row-value">
-                                        <div
-                                            className="sk-field"
-                                            style={{ flex: '0 0 auto', minWidth: 140 }}
-                                        >
-                                            <select
-                                                value={currentRoute.provider}
-                                                onChange={(e) => {
-                                                    const nextProv = e.target.value as ProviderId;
-                                                    if (nextProv === 'gemini') {
-                                                        setRoute(job, null);
-                                                    } else {
-                                                        setRoute(job, { provider: nextProv });
-                                                    }
-                                                }}
-                                                aria-label={tr(meta.label)}
-                                            >
-                                                <option value="gemini">Gemini</option>
-                                                {providerAllowedForJob('colibri', job) && (
-                                                    <option value="colibri">Colibrì MoE</option>
-                                                )}
-                                                {providerAllowedForJob('companion', job) && (
-                                                    <option value="companion">iOS A17</option>
-                                                )}
-                                                {otherConfigured
-                                                    .filter((p) => p !== 'colibri' && p !== 'companion')
-                                                    .map((pId) => (
-                                                        <option key={pId} value={pId}>
-                                                            {SHORT_NAMES[pId] || pId}
-                                                        </option>
-                                                    ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
+                    <div className="sk-row">
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Model")}</span>
+                        </div>
+                        <div className="sk-row-value" style={{ flex: '1 1 200px' }}>
+                            <div className="sk-field" style={{ flex: '1 1 160px', maxWidth: 260 }}>
+                                {activeChatProvider === 'companion' ? (
+                                    <select
+                                        value={activeSavedModel || 'auto'}
+                                        onChange={(e) => {
+                                            const nextVal = e.target.value;
+                                            setDraftModels((prev) => ({ ...prev, companion: nextVal }));
+                                            setProviderConfig('companion', {
+                                                model: nextVal === 'auto' ? '' : nextVal,
+                                            });
+                                            setSavedModels((prev) => ({ ...prev, companion: nextVal }));
+                                            setRoute('chat', { provider: 'companion' });
+                                        }}
+                                        aria-label={tr("Active chat model")}
+                                        className="sk-mono"
+                                    >
+                                        <option value="auto">{tr("Auto (best on-device)")}</option>
+                                        {activeSavedModel &&
+                                            activeSavedModel !== 'auto' &&
+                                            !(availableModels.companion || []).includes(activeSavedModel) && (
+                                                <option value={activeSavedModel}>{activeSavedModel}</option>
+                                            )}
+                                        {(availableModels.companion || [])
+                                            .filter((mItem) => mItem !== 'auto')
+                                            .map((mItem) => (
+                                                <option key={mItem} value={mItem}>
+                                                    {mItem}
+                                                </option>
+                                            ))}
+                                    </select>
+                                ) : activeChatProvider === 'gemini' ? (
+                                    <select
+                                        value={savedModels.gemini || GEMINI_4_HYDROGEN}
+                                        onChange={(e) => {
+                                            const nextVal = e.target.value;
+                                            setDraftModels((prev) => ({ ...prev, gemini: nextVal }));
+                                            setProviderConfig('gemini', { model: nextVal });
+                                            setSavedModels((prev) => ({ ...prev, gemini: nextVal }));
+                                        }}
+                                        aria-label={tr("Active chat model")}
+                                        className="sk-mono"
+                                    >
+                                        {GEMINI_SELECTABLE_MODELS.map((mItem) => (
+                                            <option key={mItem} value={mItem}>
+                                                {mItem}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : activeChatProvider === 'colibri' ? (
+                                    <select
+                                        value={savedModels.colibri || 'auto'}
+                                        onChange={(e) => {
+                                            const nextVal = e.target.value;
+                                            setDraftModels((prev) => ({ ...prev, colibri: nextVal }));
+                                            setProviderConfig('colibri', { model: nextVal });
+                                            setSavedModels((prev) => ({ ...prev, colibri: nextVal }));
+                                            setRoute('chat', { provider: 'colibri', model: nextVal });
+                                        }}
+                                        aria-label={tr("Active chat model")}
+                                        className="sk-mono"
+                                    >
+                                        <option value="auto">{tr("Auto (Task / MoE)")}</option>
+                                        {COLIBRI_MODELS.filter((mItem) => mItem !== 'auto').map((mItem) => (
+                                            <option key={mItem} value={mItem}>
+                                                {mItem}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <>
+                                        <input
+                                            list={`ap-active-${activeChatProvider}`}
+                                            value={draftModels[activeChatProvider] ?? ''}
+                                            onChange={(e) =>
+                                                setDraftModels((prev) => ({
+                                                    ...prev,
+                                                    [activeChatProvider]: e.target.value,
+                                                }))
+                                            }
+                                            onBlur={() => handleSave(activeChatProvider)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    handleSave(activeChatProvider);
+                                                }
+                                            }}
+                                            placeholder={tr("Model ID")}
+                                            aria-label={tr("Active chat model")}
+                                            className="sk-mono"
+                                        />
+                                        <datalist id={`ap-active-${activeChatProvider}`}>
+                                            {(availableModels[activeChatProvider] || []).map((mItem) => (
+                                                <option key={mItem} value={mItem} label={mItem} />
+                                            ))}
+                                        </datalist>
+                                    </>
+                                )}
+                                {activeChatProvider === 'companion' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleLoadModels('companion')}
+                                        disabled={activeLoadingModels}
+                                        title={tr("Refresh models")}
+                                        aria-label={tr("Refresh models")}
+                                        className="sk-btn"
+                                        data-variant="plain"
+                                        data-icon-only
+                                        style={{ width: 22, height: 22 }}
+                                    >
+                                        <RefreshCw
+                                            size={12}
+                                            className={activeLoadingModels ? 'animate-spin' : undefined}
+                                        />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                     </div>
-                </section>
-            )}
 
-            {/* 2. Providers section */}
+                    <div className="sk-row">
+                        <span className="sk-dot" data-state={activeDotState} />
+                        <div className="sk-row-label">
+                            <span
+                                className="sk-row-sub"
+                                style={{
+                                    color: activeTestResult
+                                        ? (activeTestResult.ok ? 'var(--ss-ok)' : 'var(--ss-warn)')
+                                        : 'var(--ss-fg2)',
+                                }}
+                                title={activeStatusText}
+                            >
+                                {activeStatusText}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <button
+                                type="button"
+                                onClick={() => handleTest(activeChatProvider)}
+                                disabled={activeIsTesting}
+                                className="sk-btn"
+                            >
+                                {activeIsTesting ? '…' : tr("Test")}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* 2. Clean Providers list — one status badge per row, model on subtitle line */}
             <section className="sk-section">
                 <div className="sk-section-head">
                     <span className="sk-eyebrow">{tr("Providers")}</span>
-                    <span className="sk-badge" data-tone="accent">
-                        {tr("Chat")}: {SHORT_NAMES[activeChatRoute.provider] || activeChatRoute.provider}
+                    <span className="sk-footnote" style={{ padding: 0 }}>
+                        {tr("Tap to configure keys")}
                     </span>
                 </div>
                 <div className="sk-group">
@@ -479,6 +660,7 @@ export const AiProvidersPanel: React.FC = () => {
                             (p.id === 'companion' && hasProviderKey('companion')) ||
                             (p.id === 'compat' && hasProviderKey('compat') && !draftKeys[p.id]);
                         const isOk = Boolean(hasKey || isKeylessAvailable);
+                        const isActiveForChat = activeChatProvider === p.id;
 
                         const savedModel = savedModels[p.id];
                         const modelDraft = draftModels[p.id] ?? '';
@@ -490,6 +672,19 @@ export const AiProvidersPanel: React.FC = () => {
                         const isLoadingMods = loadingModels[p.id];
                         const testResult = testStatus[p.id];
                         const models = availableModels[p.id] || [];
+
+                        const badgeText = isActiveForChat
+                            ? tr("Active")
+                            : p.id === 'companion'
+                            ? tr("On device")
+                            : hasKey
+                            ? tr("Ready")
+                            : tr("Not set");
+                        const badgeTone = isActiveForChat
+                            ? 'accent'
+                            : isOk
+                            ? 'ok'
+                            : undefined;
 
                         return (
                             <React.Fragment key={p.id}>
@@ -509,22 +704,13 @@ export const AiProvidersPanel: React.FC = () => {
                                         <span className="sk-row-title">
                                             {SHORT_NAMES[p.id] || p.label}
                                         </span>
+                                        <span className={`sk-row-sub${savedModel ? ' sk-mono' : ''}`}>
+                                            {savedModel || (p.id === 'companion' ? tr("Auto (best on-device)") : tr("No model set"))}
+                                        </span>
                                     </span>
                                     <span className="sk-row-value">
-                                        {p.id === 'companion' ? (
-                                            <span className="sk-badge">{tr("On device")}</span>
-                                        ) : hasKey ? (
-                                            <span className="sk-badge" data-tone="ok">
-                                                {tr("Key saved")}
-                                            </span>
-                                        ) : (
-                                            <span className="sk-badge">{tr("No key")}</span>
-                                        )}
-                                        <span
-                                            className={`${savedModel ? 'sk-mono ' : ''}sk-truncate`}
-                                            style={{ maxWidth: 148 }}
-                                        >
-                                            {savedModel || tr("No model")}
+                                        <span className="sk-badge" data-tone={badgeTone}>
+                                            {badgeText}
                                         </span>
                                         <ChevronRight
                                             size={14}
@@ -843,6 +1029,85 @@ export const AiProvidersPanel: React.FC = () => {
                     })}
                 </div>
             </section>
+
+            {/* 3. Advanced task overrides — collapsed by default */}
+            {isDevOrAdmin && (
+                <section className="sk-section">
+                    <div className="sk-group">
+                        <details className="sk-disclosure">
+                            <summary className="sk-row">
+                                <span className="sk-row-label">
+                                    <span className="sk-row-title">{tr("Advanced routing")}</span>
+                                    <span className="sk-row-sub">
+                                        {tr("Content, Translate, Segmentation overrides")}
+                                    </span>
+                                </span>
+                                <span className="sk-row-value">
+                                    <span
+                                        className="sk-badge"
+                                        data-tone={customOverrideCount > 0 ? 'accent' : undefined}
+                                    >
+                                        {customOverrideCount > 0
+                                            ? `${customOverrideCount} ${tr("custom")}`
+                                            : tr("Default")}
+                                    </span>
+                                    <ChevronRight size={14} className="sk-chevron" />
+                                </span>
+                            </summary>
+
+                            {secondaryJobs.map((job) => {
+                                const currentRoute = routes[job] || { provider: 'gemini' };
+                                const meta = JOB_META[job] || { label: job, tag: '' };
+
+                                return (
+                                    <div key={job} className="sk-row">
+                                        <div className="sk-row-label">
+                                            <span className="sk-row-title">{tr(meta.label)}</span>
+                                            {meta.tag && (
+                                                <span className="sk-row-sub">{tr(meta.tag)}</span>
+                                            )}
+                                        </div>
+                                        <div className="sk-row-value">
+                                            <div
+                                                className="sk-field"
+                                                style={{ flex: '0 0 auto', minWidth: 140 }}
+                                            >
+                                                <select
+                                                    value={currentRoute.provider}
+                                                    onChange={(e) => {
+                                                        const nextProv = e.target.value as ProviderId;
+                                                        if (nextProv === 'gemini') {
+                                                            setRoute(job, null);
+                                                        } else {
+                                                            setRoute(job, { provider: nextProv });
+                                                        }
+                                                    }}
+                                                    aria-label={tr(meta.label)}
+                                                >
+                                                    <option value="gemini">Gemini</option>
+                                                    {providerAllowedForJob('colibri', job) && (
+                                                        <option value="colibri">Colibrì MoE</option>
+                                                    )}
+                                                    {providerAllowedForJob('companion', job) && (
+                                                        <option value="companion">iOS A17</option>
+                                                    )}
+                                                    {otherConfigured
+                                                        .filter((p) => p !== 'colibri' && p !== 'companion')
+                                                        .map((pId) => (
+                                                            <option key={pId} value={pId}>
+                                                                {SHORT_NAMES[pId] || pId}
+                                                            </option>
+                                                        ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </details>
+                    </div>
+                </section>
+            )}
         </>
     );
 };

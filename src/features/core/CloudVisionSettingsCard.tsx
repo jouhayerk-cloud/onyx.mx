@@ -7,13 +7,16 @@ import {
     CLOUD_ROUTING_EVENT,
     getCloudRouting,
     getCloudSegUrl,
+    getSegLocal,
     resetCloudSegUrl,
     segServiceHealth,
     SEG_LOCAL_EVENT,
     setCloudRouting,
     setCloudSegUrl,
+    setSegLocal,
     type CloudRoutingMode,
     type SegHealth,
+    type SegLocalSwitch,
 } from '../../lib/ai/providers/segService';
 import {
     getCloudIopaintUrl,
@@ -35,17 +38,20 @@ import {
 } from '../../lib/ai/providers/cloudBatchService';
 
 const ROUTING_OPTIONS: readonly { id: CloudRoutingMode; label: string }[] = [
-    { id: 'cloud-first', label: 'Cloud L4' },
+    { id: 'cloud-first', label: 'Cloud L4 first' },
     { id: 'local-first', label: 'Local first' },
     { id: 'cloud-only', label: 'Cloud only' },
     { id: 'local-only', label: 'Local only' },
 ];
 
-export const CloudVisionSettingsCard: React.FC = () => {
+export const CloudVisionSettingsCard: React.FC<{ includeLocalSeg?: boolean }> = ({
+    includeLocalSeg = false,
+}) => {
     const user = useAtomValue(userAtom);
     const isDevOrAdmin = user?.role === 'Developer' || user?.role === 'Admin';
 
     const [routing, setRouting] = useState<CloudRoutingMode>(getCloudRouting);
+    const [segSwitch, setSegSwitch] = useState<SegLocalSwitch>(getSegLocal);
     const [segUrl, setSegUrl] = useState(getCloudSegUrl);
     const [iopaintUrl, setIopaintUrl] = useState(getCloudIopaintUrl);
     const [batchUrl, setBatchUrl] = useState(getCloudBatchUrl);
@@ -78,6 +84,7 @@ export const CloudVisionSettingsCard: React.FC = () => {
         void refreshAll(false);
         const sync = () => {
             setRouting(getCloudRouting());
+            setSegSwitch(getSegLocal());
             setSegUrl(getCloudSegUrl());
             setIopaintUrl(getCloudIopaintUrl());
             setBatchUrl(getCloudBatchUrl());
@@ -170,29 +177,61 @@ export const CloudVisionSettingsCard: React.FC = () => {
             </div>
 
             <div className="sk-group">
-                {/* 1. Routing segmented control */}
-                <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+                {/* 1. Routing select (stays single-line on mobile & desktop) */}
+                <div className="sk-row">
                     <div className="sk-row-label">
                         <span className="sk-row-title">{tr('Routing')}</span>
-                        <span className="sk-row-sub">{tr('Preferred order for segmentation & cleanup')}</span>
+                        <span className="sk-row-sub">{tr('Order for segmentation & cleanup')}</span>
                     </div>
                     <div className="sk-row-value">
-                        <div className="sk-seg sk-seg-keep" role="radiogroup" aria-label={tr('Cloud routing')}>
-                            {ROUTING_OPTIONS.map((opt) => (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={routing === opt.id}
-                                    onClick={() => handleRoutingChange(opt.id)}
-                                    className="sk-seg-btn"
-                                >
-                                    <span className="sk-seg-label">{tr(opt.label)}</span>
-                                </button>
-                            ))}
+                        <div className="sk-field" style={{ flex: '0 0 auto', minWidth: 146 }}>
+                            <select
+                                value={routing}
+                                onChange={(e) => handleRoutingChange(e.target.value as CloudRoutingMode)}
+                                aria-label={tr('Cloud routing')}
+                            >
+                                {ROUTING_OPTIONS.map((opt) => (
+                                    <option key={opt.id} value={opt.id}>
+                                        {tr(opt.label)}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
                     </div>
                 </div>
+
+                {/* Optional local SAM 2 fallback row inside Vision tab */}
+                {includeLocalSeg && (
+                    <div className="sk-row">
+                        <span className="sk-dot" data-state={segStatus && !segStatus.isCloud ? 'ok' : segSwitch === 'off' ? 'warn' : 'ok'} />
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr('Local segmentation (SAM 2)')}</span>
+                            <span className="sk-row-sub">
+                                {segSwitch === 'auto' ? tr('Used when local GPU is reachable') : tr('Disabled — cloud only')}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <div className="sk-seg sk-seg-keep" role="radiogroup" aria-label={tr('Local segmentation (SAM 2)')}>
+                                {(['auto', 'off'] as const).map((v) => (
+                                    <button
+                                        key={v}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={segSwitch === v}
+                                        onClick={() => {
+                                            setSegLocal(v);
+                                            setSegSwitch(v);
+                                            void refreshAll(true);
+                                        }}
+                                        className="sk-seg-btn"
+                                    >
+                                        <span className="sk-seg-label">{v === 'auto' ? tr('Auto') : tr('Off')}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* 2. Compact health rows */}
                 <div className="sk-row">

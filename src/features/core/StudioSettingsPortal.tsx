@@ -29,6 +29,8 @@ import {
     ChevronRight,
     ChevronLeft,
     Cpu,
+    Laptop,
+    ScanEye,
     Mic,
     Plug,
     ScrollText,
@@ -43,6 +45,7 @@ import { SiriAccessPanel } from './SiriAccessPanel';
 import { McpAccessPanel } from './McpAccessPanel';
 import { AiProvidersPanel } from './AiProvidersPanel';
 import { ColibriSettingsCard } from './ColibriSettingsCard';
+import { CloudVisionSettingsCard } from './CloudVisionSettingsCard';
 import { siriTokenPendingAtom } from './siriState';
 import { tr } from '../../lib/i18n';
 import './settingsKit.css';
@@ -138,6 +141,7 @@ export const StudioSettingsPortal: React.FC = () => {
     const [isOpen, setIsOpen] = useAtom(isStudioSettingsOpenAtom);
     const [viewMode, setViewMode] = useAtom(studioSettingsViewModeAtom);
     const [activeTab, setActiveTab] = useState<SettingsTab>(readStoredSettingsTab);
+    const [aiSubTab, setAiSubTab] = useState<'chat' | 'local' | 'vision'>('chat');
     const [connectorMode, setConnectorMode] = useState<'mcp' | 'siri'>('mcp');
     const [theme, setTheme] = useAtom(themeAtom);
     const appStyle = useAtomValue(appStyleAtom);
@@ -311,6 +315,7 @@ export const StudioSettingsPortal: React.FC = () => {
     };
 
     const initials = user?.name ? user.name.substring(0, 2).toUpperCase() : '';
+    const isDevOrAdmin = user?.role === 'Developer' || user?.role === 'Admin';
     const displayedVersions = showAllLogs ? versions : versions.slice(0, 6);
 
     const tabs: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
@@ -878,8 +883,86 @@ export const StudioSettingsPortal: React.FC = () => {
                                                         transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                                                         className="sk-stack"
                                                     >
-                                                        <AiProvidersPanel />
-                                                        <ColibriSettingsCard />
+                                                        <div className="sk-sub-switcher">
+                                                            <div
+                                                                className="sk-seg sk-seg-keep"
+                                                                role="radiogroup"
+                                                                aria-label={tr("AI & Models")}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    role="radio"
+                                                                    aria-checked={aiSubTab === 'chat'}
+                                                                    className="sk-seg-btn"
+                                                                    onClick={() => setAiSubTab('chat')}
+                                                                    aria-label={tr("Models")}
+                                                                >
+                                                                    <Cpu size={13} />
+                                                                    <span className="sk-seg-label">{tr("Models")}</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    role="radio"
+                                                                    aria-checked={aiSubTab === 'local'}
+                                                                    className="sk-seg-btn"
+                                                                    onClick={() => setAiSubTab('local')}
+                                                                    aria-label={tr("Local")}
+                                                                >
+                                                                    <Laptop size={13} />
+                                                                    <span className="sk-seg-label">{tr("Local")}</span>
+                                                                </button>
+                                                                {isDevOrAdmin && (
+                                                                    <button
+                                                                        type="button"
+                                                                        role="radio"
+                                                                        aria-checked={aiSubTab === 'vision'}
+                                                                        className="sk-seg-btn"
+                                                                        onClick={() => setAiSubTab('vision')}
+                                                                        aria-label={tr("Vision")}
+                                                                    >
+                                                                        <ScanEye size={13} />
+                                                                        <span className="sk-seg-label">{tr("Vision")}</span>
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        <AnimatePresence mode="wait">
+                                                            {aiSubTab === 'local' ? (
+                                                                <m.div
+                                                                    key="ai-local"
+                                                                    initial={{ opacity: 0, y: 3 }}
+                                                                    animate={{ opacity: 1, y: 0 }}
+                                                                    exit={{ opacity: 0, y: -3 }}
+                                                                    transition={{ duration: 0.14 }}
+                                                                    className="sk-stack"
+                                                                >
+                                                                    <ColibriSettingsCard showVision={false} />
+                                                                </m.div>
+                                                            ) : aiSubTab === 'vision' && isDevOrAdmin ? (
+                                                                <m.div
+                                                                    key="ai-vision"
+                                                                    initial={{ opacity: 0, y: 3 }}
+                                                                    animate={{ opacity: 1, y: 0 }}
+                                                                    exit={{ opacity: 0, y: -3 }}
+                                                                    transition={{ duration: 0.14 }}
+                                                                    className="sk-stack"
+                                                                >
+                                                                    <CloudVisionSettingsCard includeLocalSeg />
+                                                                </m.div>
+                                                            ) : (
+                                                                <m.div
+                                                                    key="ai-chat"
+                                                                    initial={{ opacity: 0, y: 3 }}
+                                                                    animate={{ opacity: 1, y: 0 }}
+                                                                    exit={{ opacity: 0, y: -3 }}
+                                                                    transition={{ duration: 0.14 }}
+                                                                    className="sk-stack"
+                                                                >
+                                                                    <AiProvidersPanel />
+                                                                </m.div>
+                                                            )}
+                                                        </AnimatePresence>
                                                     </m.div>
                                                 )}
 

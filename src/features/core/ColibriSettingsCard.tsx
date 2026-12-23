@@ -48,7 +48,7 @@ function resolveMode(url: string): ConnectionMode {
     return url.replace(/\/+$/, '') === COLIBRI_TAILSCALE_URL ? 'tailscale' : 'localhost';
 }
 
-export const ColibriSettingsCard: React.FC = () => {
+export const ColibriSettingsCard: React.FC<{ showVision?: boolean }> = ({ showVision = true }) => {
     const [theme] = useAtom(themeAtom);
     const [user] = useAtom(userAtom);
     const isDevOrAdmin = user?.role === 'Developer' || user?.role === 'Admin';
@@ -237,7 +237,7 @@ export const ColibriSettingsCard: React.FC = () => {
                 </div>
 
                 <div className="sk-group">
-                    {/* Row 1: Colibrì status dot + telemetry subtitle + Use in Chan switch */}
+                    {/* Row 1: Colibrì status dot + telemetry subtitle + explicit chat action */}
                     <div className="sk-row">
                         <span
                             className="sk-dot"
@@ -250,7 +250,7 @@ export const ColibriSettingsCard: React.FC = () => {
                             }
                         />
                         <div className="sk-row-label">
-                            <span className="sk-row-title">{tr("Colibri")}</span>
+                            <span className="sk-row-title">{tr("Colibri MoE")}</span>
                             <span
                                 className="sk-row-sub"
                                 style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -265,14 +265,25 @@ export const ColibriSettingsCard: React.FC = () => {
                             </span>
                         </div>
                         <div className="sk-row-value">
-                            <button
-                                type="button"
-                                role="switch"
-                                aria-checked={isChanActive}
-                                aria-label={tr("Use in Chan")}
-                                onClick={() => handleToggleChanChat(!isChanActive)}
-                                className="sk-switch"
-                            />
+                            {isChanActive ? (
+                                <button
+                                    type="button"
+                                    onClick={() => handleToggleChanChat(false)}
+                                    className="sk-btn"
+                                    title={tr("Switch back to Gemini")}
+                                >
+                                    <span className="sk-dot" data-state="ok" />
+                                    <span>{tr("Active for chat")}</span>
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => handleToggleChanChat(true)}
+                                    className="sk-btn"
+                                >
+                                    {tr("Use for chat")}
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -367,32 +378,34 @@ export const ColibriSettingsCard: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* Row 5: Local segmentation service (SAM 2) */}
-                    <div className="sk-row">
-                        <span className="sk-dot" data-state={segState} />
-                        <div className="sk-row-label">
-                            <span className="sk-row-title">{tr("Local segmentation (SAM 2)")}</span>
-                            <span className="sk-row-sub">
-                                {segState === 'ok' ? tr("Ready") : segState === 'warn' ? tr("Loading") : tr("Offline")}
-                            </span>
-                        </div>
-                        <div className="sk-row-value">
-                            <div className="sk-seg" role="radiogroup" aria-label={tr("Local segmentation (SAM 2)")}>
-                                {(['auto', 'off'] as const).map((v) => (
-                                    <button
-                                        key={v}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={segSwitch === v}
-                                        onClick={() => { setSegLocal(v); setSegSwitch(v); void refreshSeg(); }}
-                                        className="sk-seg-btn"
-                                    >
-                                        <span className="sk-seg-label">{v === 'auto' ? tr("Auto") : tr("Off")}</span>
-                                    </button>
-                                ))}
+                    {/* Row 5: Local segmentation service (SAM 2) — shown here only when showVision is true */}
+                    {showVision && (
+                        <div className="sk-row">
+                            <span className="sk-dot" data-state={segState} />
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">{tr("Local segmentation (SAM 2)")}</span>
+                                <span className="sk-row-sub">
+                                    {segState === 'ok' ? tr("Ready") : segState === 'warn' ? tr("Loading") : tr("Offline")}
+                                </span>
+                            </div>
+                            <div className="sk-row-value">
+                                <div className="sk-seg" role="radiogroup" aria-label={tr("Local segmentation (SAM 2)")}>
+                                    {(['auto', 'off'] as const).map((v) => (
+                                        <button
+                                            key={v}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={segSwitch === v}
+                                            onClick={() => { setSegLocal(v); setSegSwitch(v); void refreshSeg(); }}
+                                            className="sk-seg-btn"
+                                        >
+                                            <span className="sk-seg-label">{v === 'auto' ? tr("Auto") : tr("Off")}</span>
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* Row 6 (Dev/Admin): Collapsed Mesh nodes disclosure */}
                     {isDevOrAdmin && (
@@ -467,7 +480,7 @@ export const ColibriSettingsCard: React.FC = () => {
                 </div>
             </section>
 
-            <CloudVisionSettingsCard />
+            {showVision && <CloudVisionSettingsCard />}
         </>
     );
 };

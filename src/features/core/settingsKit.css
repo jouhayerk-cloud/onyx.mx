@@ -519,3 +519,104 @@ html.theme-aqua .sk-row {
     border-color: var(--lq-rim-contrast, currentColor);
   }
 }
+
+/* ── Calm UI layout primitives (AI, MCP, Siri) ─────────────────────── */
+.sk-sub-switcher {
+  display: flex;
+  justify-content: center;
+}
+
+.sk-create-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.sk-create-row > .sk-field {
+  flex: 1 1 auto;
+}
+
+.sk-code-box {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background-color: var(--lq-fill-control, var(--ss-field));
+  border: 1px solid var(--lq-rim-subtle, var(--ss-sep));
+  color: var(--ss-fg);
+  font-size: 11.5px;
+  line-height: 1.48;
+  overflow-x: auto;
+  white-space: pre;
+  user-select: text;
+}
+
+.sk-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+}
+
+.sk-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ss-fg2);
+}
+
+.sk-step-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--ss-accent) 18%, var(--ss-field));
+  border: 1px solid color-mix(in srgb, var(--ss-accent) 34%, var(--ss-sep));
+  color: var(--ss-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sk-step-item strong {
+  color: var(--ss-fg);
+  font-weight: 600;
+}
+
+.sk-row + .sk-create-row::before,
+.sk-create-row + .sk-row::before,
+.sk-create-row + .sk-disclosure::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: var(--lq-rim-subtle, var(--ss-sep));
+}
+
+.sk-create-row {
+  position: relative;
+}
+
+.sk-section-note {
+  padding: 8px 14px 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ss-fg3);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sk-code-box {
+    background-color: var(--lq-solid-control, #1a202c);
+  }
+  html.theme-aqua .sk-code-box {
+    background-color: var(--lq-solid-control, #eef4f6);
+  }
+}

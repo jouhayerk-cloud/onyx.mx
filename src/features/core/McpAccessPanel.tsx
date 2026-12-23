@@ -32,6 +32,7 @@ export const McpAccessPanel: React.FC = () => {
     const [tokens, setTokens] = useState<McpTokenItem[]>([]);
     const [label, setLabel] = useState<string>('Cursor / Antigravity');
     const [createdToken, setCreatedToken] = useState<string | null>(null);
+    const [activeClient, setActiveClient] = useState<McpClientTab>('cursor');
     const setTokenPending = useSetAtom(siriTokenPendingAtom);
     const [language] = useAtom(languageAtom);
 
@@ -43,9 +44,7 @@ export const McpAccessPanel: React.FC = () => {
 
     const [copiedToken, setCopiedToken] = useState<boolean>(false);
     const [copiedEndpoint, setCopiedEndpoint] = useState<boolean>(false);
-    const [copiedCursor, setCopiedCursor] = useState<boolean>(false);
-    const [copiedClaude, setCopiedClaude] = useState<boolean>(false);
-    const [copiedColibri, setCopiedColibri] = useState<boolean>(false);
+    const [copiedSnippet, setCopiedSnippet] = useState<boolean>(false);
     const [showFallback, setShowFallback] = useState<string | null>(null);
     const fallbackRef = useRef<HTMLTextAreaElement>(null);
 
@@ -229,15 +228,29 @@ export const McpAccessPanel: React.FC = () => {
         }
     };
 
+    const getClientNote = (tab: McpClientTab): string => {
+        switch (tab) {
+            case 'cursor':
+                return tr("Paste into ~/.cursor/mcp.json or ~/.gemini/config/mcp_config.json");
+            case 'claude':
+                return tr("Run once in your terminal to register globally.");
+            case 'colibri':
+                return tr("Local PC stdio bridge — no cloud token needed.");
+        }
+    };
+
     const activeTokens = tokens.filter(
         (t) => !t.revoked_at && (!t.expires_at || new Date(t.expires_at).getTime() > Date.now())
+    );
+    const pastTokens = tokens.filter(
+        (t) => Boolean(t.revoked_at) || (Boolean(t.expires_at) && new Date(t.expires_at).getTime() <= Date.now())
     );
     const hasActiveToken = activeTokens.length > 0;
 
     return (
         <>
-            <div className="sk-group">
-                {errorMessage && (
+            {errorMessage && (
+                <div className="sk-group">
                     <div className="sk-row" role="alert">
                         <AlertCircle size={14} className="sk-row-icon" style={{ color: 'var(--ss-danger)' }} />
                         <div className="sk-row-label">
@@ -257,57 +270,82 @@ export const McpAccessPanel: React.FC = () => {
                             </button>
                         </div>
                     </div>
-                )}
+                </div>
+            )}
 
-                {/* 1. Endpoint row */}
-                <div className="sk-row">
-                    <div className="sk-row-icon">
-                        <Globe size={14} />
+            {/* 1. MCP Server overview & endpoint */}
+            <section className="sk-section">
+                <div className="sk-section-head">
+                    <span className="sk-eyebrow">{tr("MCP Server")}</span>
+                </div>
+                <div className="sk-group">
+                    <div className="sk-row">
+                        <span className="sk-dot" data-state={hasActiveToken ? 'ok' : undefined} />
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Onyx Remote MCP")}</span>
+                            <span className="sk-row-sub">
+                                {tr("Connect Cursor, Claude CLI, or Antigravity to live inventory")}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <span className="sk-badge" data-tone={hasActiveToken ? 'ok' : undefined}>
+                                {hasActiveToken
+                                    ? (activeTokens.length > 1
+                                        ? trf("{n} active", { n: activeTokens.length })
+                                        : tr("1 active"))
+                                    : tr("No token")}
+                            </span>
+                        </div>
                     </div>
-                    <div className="sk-row-label">
-                        <span className="sk-row-title">{tr("Endpoint")}</span>
-                    </div>
-                    <div className="sk-row-value">
-                        <span className="sk-mono sk-truncate" title={mcpEndpoint}>
-                            {mcpEndpoint}
-                        </span>
-                        <button
-                            type="button"
-                            className="sk-btn"
-                            data-icon-only
-                            aria-label={tr("Copy URL")}
-                            title={tr("Copy URL")}
-                            onClick={() =>
-                                copyText(mcpEndpoint, () => {
-                                    setCopiedEndpoint(true);
-                                    setTimeout(() => setCopiedEndpoint(false), 1800);
-                                })
-                            }
-                        >
-                            {copiedEndpoint ? <Check size={14} /> : <Copy size={14} />}
-                        </button>
+                    <div className="sk-row">
+                        <div className="sk-row-icon">
+                            <Globe size={14} />
+                        </div>
+                        <div className="sk-row-label" style={{ minWidth: 0 }}>
+                            <span className="sk-row-title">{tr("Endpoint")}</span>
+                            <span className="sk-row-sub sk-mono sk-truncate" title={mcpEndpoint}>
+                                {mcpEndpoint}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <button
+                                type="button"
+                                className="sk-btn"
+                                data-icon-only
+                                aria-label={tr("Copy URL")}
+                                title={tr("Copy URL")}
+                                onClick={() =>
+                                    copyText(mcpEndpoint, () => {
+                                        setCopiedEndpoint(true);
+                                        setTimeout(() => setCopiedEndpoint(false), 1800);
+                                    })
+                                }
+                            >
+                                {copiedEndpoint ? <Check size={14} /> : <Copy size={14} />}
+                            </button>
+                        </div>
                     </div>
                 </div>
+            </section>
 
-                {/* 2. Token creation row */}
-                <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 8 }}>
-                    <div className="sk-row-label" style={{ flex: '0 0 auto' }}>
-                        <span className="sk-row-title">{tr("Token")}</span>
-                        <span className="sk-row-sub" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                            {hasActiveToken
-                                ? (activeTokens.length > 1 ? trf("{n} active", { n: activeTokens.length }) : tr("1 active"))
-                                : tr("No active token")}
-                        </span>
-                    </div>
-                    <div
-                        className="sk-row-value"
-                        style={{ flex: '1 1 200px', flexWrap: 'nowrap' }}
+            {/* 2. Access tokens — active tokens visible directly */}
+            <section className="sk-section">
+                <div className="sk-section-head">
+                    <span className="sk-eyebrow">{tr("Access tokens")}</span>
+                    <span
+                        className="sk-badge sk-mono"
+                        data-tone={activeTokens.length >= 5 ? 'warn' : undefined}
                     >
+                        {activeTokens.length}/5
+                    </span>
+                </div>
+                <div className="sk-group">
+                    <div className="sk-create-row">
                         <div className="sk-field">
                             <input
                                 type="text"
                                 maxLength={40}
-                                placeholder={tr("Token label (e.g. Cursor, Claude)")}
+                                placeholder={tr("Label (e.g. Cursor, Claude)")}
                                 value={label}
                                 onChange={(e) => setLabel(e.target.value)}
                                 onKeyDown={(e) => {
@@ -323,261 +361,237 @@ export const McpAccessPanel: React.FC = () => {
                         <button
                             type="button"
                             className="sk-btn"
-                            data-variant={hasActiveToken ? undefined : 'primary'}
+                            data-variant="primary"
                             onClick={() => void handleCreate()}
                             disabled={isBusy || !label.trim() || createdToken !== null || activeTokens.length >= 5}
                             title={activeTokens.length >= 5 ? tr("Max 5 active tokens reached. Revoke one first.") : undefined}
                         >
                             {isCreating ? <Loader2 size={12} className="animate-spin" /> : null}
-                            <span>{hasActiveToken ? tr("New token") : tr("Create")}</span>
+                            <span>{hasActiveToken ? tr("New token") : tr("Create token")}</span>
                         </button>
                     </div>
-                </div>
 
-                {/* One-time token reveal flow */}
-                {createdToken && (
-                    <div
-                        className="sk-row-editor"
-                        role="status"
-                        style={{
-                            flexDirection: 'column',
-                            alignItems: 'stretch',
-                            gap: 8,
-                        }}
-                    >
+                    {createdToken && (
                         <div
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                flexWrap: 'wrap',
-                                gap: 8,
-                            }}
+                            className="sk-row-editor sk-row-editor--stack"
+                            role="status"
+                            style={{ gap: 8 }}
                         >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                <span className="sk-badge" data-tone="ok">
-                                    {tr("New token")}
-                                </span>
-                                <span className="sk-row-sub">
-                                    {tr("Copy now — will not be shown again")}
-                                </span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <button
-                                    type="button"
-                                    className="sk-btn"
-                                    data-variant="primary"
-                                    onClick={() =>
-                                        copyText(createdToken, () => {
-                                            setCopiedToken(true);
-                                            setTimeout(() => setCopiedToken(false), 1800);
-                                        })
-                                    }
-                                >
-                                    {copiedToken ? <Check size={12} /> : <Copy size={12} />}
-                                    <span>{copiedToken ? tr("Copied") : tr("Copy token")}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    className="sk-btn"
-                                    onClick={() => setCreatedToken(null)}
-                                >
-                                    {tr("Done")}
-                                </button>
-                            </div>
-                        </div>
-                        <div className="sk-field sk-mono" style={{ flex: '1 1 auto' }}>
-                            <input
-                                type="text"
-                                readOnly
-                                value={createdToken}
-                                className="sk-mono"
-                                onFocus={(e) => e.currentTarget.select()}
-                                aria-label={tr("Generated token")}
-                            />
-                        </div>
-                        <div className="sk-footnote" style={{ padding: 0 }}>
-                            {tr("Copy your token before closing. It is shown only once.")}
-                        </div>
-                    </div>
-                )}
-
-                {/* 3. Token history disclosure */}
-                <details className="sk-disclosure">
-                    <summary className="sk-row">
-                        <ChevronRight size={14} className="sk-chevron" />
-                        <span className="sk-row-label">
-                            <span className="sk-row-title">{tr("Tokens")}</span>
-                            <span className="sk-row-sub">{tr("Active and past tokens")}</span>
-                        </span>
-                        <span className="sk-row-value">
-                            <span
-                                className="sk-badge sk-mono"
-                                data-tone={activeTokens.length >= 5 ? 'warn' : undefined}
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    flexWrap: 'wrap',
+                                    gap: 8,
+                                }}
                             >
-                                {activeTokens.length}/5
-                            </span>
-                        </span>
-                    </summary>
-                    {tokens.length === 0 ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                    <span className="sk-badge" data-tone="ok">
+                                        {tr("New token")}
+                                    </span>
+                                    <span className="sk-row-sub">
+                                        {tr("Copy now — shown once")}
+                                    </span>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <button
+                                        type="button"
+                                        className="sk-btn"
+                                        data-variant="primary"
+                                        onClick={() =>
+                                            copyText(createdToken, () => {
+                                                setCopiedToken(true);
+                                                setTimeout(() => setCopiedToken(false), 1800);
+                                            })
+                                        }
+                                    >
+                                        {copiedToken ? <Check size={12} /> : <Copy size={12} />}
+                                        <span>{copiedToken ? tr("Copied") : tr("Copy token")}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="sk-btn"
+                                        onClick={() => setCreatedToken(null)}
+                                    >
+                                        {tr("Done")}
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="sk-field sk-mono">
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={createdToken}
+                                    className="sk-mono"
+                                    onFocus={(e) => e.currentTarget.select()}
+                                    aria-label={tr("Generated token")}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTokens.length === 0 ? (
                         <div className="sk-row">
                             <div className="sk-row-label">
                                 <span className="sk-row-sub">
-                                    {isLoading ? tr("Loading...") : tr("No tokens")}
+                                    {isLoading ? tr("Loading...") : tr("No active tokens yet.")}
                                 </span>
                             </div>
                         </div>
                     ) : (
-                        tokens.map((token) => {
-                            const isRevoked = Boolean(token.revoked_at);
-                            const isExpired =
-                                !isRevoked &&
-                                Boolean(token.expires_at) &&
-                                new Date(token.expires_at).getTime() <= Date.now();
-                            const isActive = !isRevoked && !isExpired;
+                        activeTokens.map((token) => {
                             const prefix = token.token_prefix || token.prefix || '';
-
                             return (
                                 <div key={token.id} className="sk-row">
+                                    <span className="sk-dot" data-state="ok" />
                                     <div className="sk-row-label">
                                         <span className="sk-row-title">{token.label}</span>
                                         <span
-                                            className="sk-row-sub"
+                                            className="sk-row-sub sk-mono"
                                             style={{ fontVariantNumeric: 'tabular-nums' }}
                                         >
                                             {prefix ? `${prefix}… · ` : ''}{formatDate(token.created_at)}
                                         </span>
                                     </div>
                                     <div className="sk-row-value">
-                                        <span
-                                            className="sk-badge"
-                                            data-tone={isActive ? 'ok' : isExpired ? 'warn' : undefined}
-                                        >
-                                            {isActive ? tr("Active") : isExpired ? tr("Expired") : tr("Revoked")}
-                                        </span>
-                                        {isActive && (
-                                            confirmRevokeId === token.id ? (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className="sk-btn"
-                                                        data-variant="danger"
-                                                        onClick={() => void handleRevoke(token.id)}
-                                                        disabled={isBusy}
-                                                    >
-                                                        {revokingId === token.id ? (
-                                                            <Loader2 size={12} className="animate-spin" />
-                                                        ) : (
-                                                            tr("Confirm")
-                                                        )}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="sk-btn"
-                                                        data-variant="plain"
-                                                        onClick={() => setConfirmRevokeId(null)}
-                                                        disabled={isBusy}
-                                                    >
-                                                        {tr("Cancel")}
-                                                    </button>
-                                                </>
-                                            ) : (
+                                        {confirmRevokeId === token.id ? (
+                                            <>
                                                 <button
                                                     type="button"
                                                     className="sk-btn"
                                                     data-variant="danger"
-                                                    onClick={() => setConfirmRevokeId(token.id)}
+                                                    onClick={() => void handleRevoke(token.id)}
                                                     disabled={isBusy}
                                                 >
-                                                    <span>{tr("Revoke")}</span>
+                                                    {revokingId === token.id ? (
+                                                        <Loader2 size={12} className="animate-spin" />
+                                                    ) : (
+                                                        tr("Confirm")
+                                                    )}
                                                 </button>
-                                            )
+                                                <button
+                                                    type="button"
+                                                    className="sk-btn"
+                                                    data-variant="plain"
+                                                    onClick={() => setConfirmRevokeId(null)}
+                                                    disabled={isBusy}
+                                                >
+                                                    {tr("Cancel")}
+                                                </button>
+                                            </>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="sk-btn"
+                                                data-variant="danger"
+                                                onClick={() => setConfirmRevokeId(token.id)}
+                                                disabled={isBusy}
+                                            >
+                                                {tr("Revoke")}
+                                            </button>
                                         )}
                                     </div>
                                 </div>
                             );
                         })
                     )}
-                </details>
 
-                {/* 4. Client setup disclosure */}
-                <details className="sk-disclosure">
-                    <summary className="sk-row">
-                        <ChevronRight size={14} className="sk-chevron" />
-                        <span className="sk-row-label">
-                            <span className="sk-row-title">{tr("Client setup")}</span>
-                            <span className="sk-row-sub">{tr("Cursor, Claude and Colibrì config")}</span>
-                        </span>
-                    </summary>
-                    <div className="sk-row">
-                        <div className="sk-row-label" style={{ minWidth: 0 }}>
-                            <span className="sk-row-title">Cursor / Antigravity</span>
-                            <span className="sk-row-sub sk-mono sk-truncate">{tr("JSON configuration")}</span>
-                        </div>
-                        <div className="sk-row-value">
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                onClick={() =>
-                                    copyText(getSnippetForTab('cursor'), () => {
-                                        setCopiedCursor(true);
-                                        setTimeout(() => setCopiedCursor(false), 1800);
-                                    })
-                                }
-                                aria-label={tr("Copy Cursor config")}
-                            >
-                                {copiedCursor ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{copiedCursor ? tr("Copied") : tr("Copy")}</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div className="sk-row">
-                        <div className="sk-row-label" style={{ minWidth: 0 }}>
-                            <span className="sk-row-title">Claude CLI</span>
-                            <span className="sk-row-sub sk-mono sk-truncate">{getSnippetForTab('claude')}</span>
-                        </div>
-                        <div className="sk-row-value">
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                onClick={() =>
-                                    copyText(getSnippetForTab('claude'), () => {
-                                        setCopiedClaude(true);
-                                        setTimeout(() => setCopiedClaude(false), 1800);
-                                    })
-                                }
-                                aria-label={tr("Copy Claude command")}
-                            >
-                                {copiedClaude ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{copiedClaude ? tr("Copied") : tr("Copy")}</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div className="sk-row">
-                        <div className="sk-row-label" style={{ minWidth: 0 }}>
-                            <span className="sk-row-title">Colibrì STDIO</span>
-                            <span className="sk-row-sub sk-mono sk-truncate">{getSnippetForTab('colibri')}</span>
-                        </div>
-                        <div className="sk-row-value">
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                onClick={() =>
-                                    copyText(getSnippetForTab('colibri'), () => {
-                                        setCopiedColibri(true);
-                                        setTimeout(() => setCopiedColibri(false), 1800);
-                                    })
-                                }
-                                aria-label={tr("Copy Colibri command")}
-                            >
-                                {copiedColibri ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{copiedColibri ? tr("Copied") : tr("Copy")}</span>
-                            </button>
-                        </div>
-                    </div>
-                </details>
+                    {pastTokens.length > 0 && (
+                        <details className="sk-disclosure">
+                            <summary className="sk-row">
+                                <span className="sk-row-label">
+                                    <span className="sk-row-sub">
+                                        {tr("Past tokens")} ({pastTokens.length})
+                                    </span>
+                                </span>
+                                <ChevronRight size={14} className="sk-chevron" />
+                            </summary>
+                            {pastTokens.map((token) => {
+                                const isExpired =
+                                    !token.revoked_at &&
+                                    Boolean(token.expires_at) &&
+                                    new Date(token.expires_at).getTime() <= Date.now();
+                                const prefix = token.token_prefix || token.prefix || '';
+                                return (
+                                    <div key={token.id} className="sk-row">
+                                        <div className="sk-row-label">
+                                            <span className="sk-row-title">{token.label}</span>
+                                            <span className="sk-row-sub sk-mono">
+                                                {prefix ? `${prefix}… · ` : ''}{formatDate(token.created_at)}
+                                            </span>
+                                        </div>
+                                        <span className="sk-badge" data-tone={isExpired ? 'warn' : undefined}>
+                                            {isExpired ? tr("Expired") : tr("Revoked")}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </details>
+                    )}
+                </div>
+            </section>
 
-                {showFallback && (
+            {/* 3. Client setup with live preview snippet */}
+            <section className="sk-section">
+                <div className="sk-section-head">
+                    <span className="sk-eyebrow">{tr("Client setup")}</span>
+                </div>
+                <div className="sk-group">
+                    <div className="sk-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                        <div className="sk-seg sk-seg-keep" role="radiogroup" aria-label={tr("MCP client")}>
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked={activeClient === 'cursor'}
+                                className="sk-seg-btn"
+                                onClick={() => setActiveClient('cursor')}
+                            >
+                                <span className="sk-seg-label">Cursor / Antigravity</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked={activeClient === 'claude'}
+                                className="sk-seg-btn"
+                                onClick={() => setActiveClient('claude')}
+                            >
+                                <span className="sk-seg-label">Claude CLI</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="radio"
+                                aria-checked={activeClient === 'colibri'}
+                                className="sk-seg-btn"
+                                onClick={() => setActiveClient('colibri')}
+                            >
+                                <span className="sk-seg-label">Colibrì</span>
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            className="sk-btn"
+                            data-variant="primary"
+                            onClick={() =>
+                                copyText(getSnippetForTab(activeClient), () => {
+                                    setCopiedSnippet(true);
+                                    setTimeout(() => setCopiedSnippet(false), 1800);
+                                })
+                            }
+                        >
+                            {copiedSnippet ? <Check size={12} /> : <Copy size={12} />}
+                            <span>{copiedSnippet ? tr("Copied") : tr("Copy")}</span>
+                        </button>
+                    </div>
+                    <div style={{ padding: '0 14px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <pre className="sk-code-box sk-mono">{getSnippetForTab(activeClient)}</pre>
+                        <span className="sk-row-sub">{getClientNote(activeClient)}</span>
+                    </div>
+                </div>
+            </section>
+
+            {showFallback && (
+                <div className="sk-group">
                     <div className="sk-row-editor">
                         <textarea
                             ref={fallbackRef}
@@ -597,8 +611,8 @@ export const McpAccessPanel: React.FC = () => {
                             onFocus={(e) => e.currentTarget.select()}
                         />
                     </div>
-                )}
-            </div>
+                </div>
+            )}
         </>
     );
 };
