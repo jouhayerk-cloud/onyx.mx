@@ -7,7 +7,7 @@
  * cell (background cells skipped, the same rule as the colour bar), so every histogram sums to 1.
  */
 import { parseHexMapString } from './axonometric';
-import { isHexMapBackground } from './canonicalColors';
+import { hexValue, isHexMapBackground } from './canonicalColors';
 
 export const HUE_BINS = 12;
 export const NEUTRAL_COL = HUE_BINS;
@@ -45,9 +45,8 @@ export function histogramOf(hexes: readonly string[], rgbOut?: Float32Array): Fl
     const hist = new Float32Array(CELLS);
     let n = 0;
     for (const h of hexes) {
-        const m = /^#?([0-9a-f]{6})/i.exec(h.trim());
-        if (!m) continue;
-        const v = parseInt(m[1], 16);
+        const v = hexValue(h);
+        if (v < 0) continue;
         const r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
         if (isHexMapBackground(r, g, b)) continue;
         const c = cellOf(r, g, b);

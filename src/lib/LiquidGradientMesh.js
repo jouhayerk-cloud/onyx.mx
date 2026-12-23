@@ -20,7 +20,7 @@
         const _miniGl = this,
           debug_output = -1 !== document.location.search.toLowerCase().indexOf("debug=webgl");
         _miniGl.canvas = canvas, _miniGl.gl = _miniGl.canvas.getContext("webgl", {
-          antialias: true
+          antialias: false // a smooth gradient has no edges inside the canvas
         }), _miniGl.meshes = [];
         const context = _miniGl.gl;
         width && height && this.setSize(width, height), _miniGl.lastDebugMsg, _miniGl.debug = debug && debug_output ? function (e) {
@@ -279,113 +279,58 @@
     //Gradient object
     class Gradient {
       constructor(...t) {
-        e(this, "el", void 0), e(this, "cssVarRetries", 0), e(this, "maxCssVarRetries", 200), e(this, "angle", 0), e(this, "isLoadedClass", !1), e(this, "isScrolling", !1), /*e(this, "isStatic", o.disableAmbientAnimations()),*/ e(this, "scrollingTimeout", void 0), e(this, "scrollingRefreshDelay", 200), e(this, "isIntersecting", !1), e(this, "shaderFiles", void 0), e(this, "vertexShader", void 0), e(this, "sectionColors", void 0), e(this, "computedCanvasStyle", void 0), e(this, "conf", void 0), e(this, "uniforms", void 0), e(this, "t", 1253106), e(this, "last", 0), e(this, "width", void 0), e(this, "minWidth", 1111), e(this, "height", window.innerHeight || 600), e(this, "xSegCount", void 0), e(this, "ySegCount", void 0), e(this, "mesh", void 0), e(this, "material", void 0), e(this, "geometry", void 0), e(this, "minigl", void 0), e(this, "scrollObserver", void 0), e(this, "amp", 320), e(this, "seed", 5), e(this, "freqX", 14e-5), e(this, "freqY", 29e-5), e(this, "freqDelta", 1e-5), e(this, "activeColors", [1, 1, 1, 1]), e(this, "isMetaKey", !1), e(this, "isGradientLegendVisible", !1), e(this, "isMouseDown", !1), e(this, "handleScroll", () => {
+        e(this, "el", void 0), e(this, "cssVarRetries", 0), e(this, "maxCssVarRetries", 200), e(this, "angle", 0), e(this, "isLoadedClass", !1), e(this, "isScrolling", !1), /*e(this, "isStatic", o.disableAmbientAnimations()),*/ e(this, "scrollingTimeout", void 0), e(this, "scrollingRefreshDelay", 200), e(this, "isIntersecting", !1), e(this, "shaderFiles", void 0), e(this, "vertexShader", void 0), e(this, "sectionColors", void 0), e(this, "computedCanvasStyle", void 0), e(this, "conf", void 0), e(this, "uniforms", void 0), e(this, "t", 1253106), e(this, "last", 0), e(this, "speed", 0), e(this, "opacity", 0), e(this, "width", void 0), e(this, "minWidth", 1111), e(this, "height", window.innerHeight || 600), e(this, "xSegCount", void 0), e(this, "ySegCount", void 0), e(this, "mesh", void 0), e(this, "material", void 0), e(this, "geometry", void 0), e(this, "minigl", void 0), e(this, "scrollObserver", void 0), e(this, "amp", 320), e(this, "seed", 5), e(this, "freqX", 14e-5), e(this, "freqY", 29e-5), e(this, "freqDelta", 1e-5), e(this, "activeColors", [1, 1, 1, 1]), e(this, "isMetaKey", !1), e(this, "isGradientLegendVisible", !1), e(this, "isMouseDown", !1), e(this, "handleScroll", () => {
           clearTimeout(this.scrollingTimeout), this.scrollingTimeout = setTimeout(this.handleScrollEnd, this.scrollingRefreshDelay), this.isGradientLegendVisible && this.hideGradientLegend(), this.conf.playing && (this.isScrolling = !0, this.pause())
         }), e(this, "handleScrollEnd", () => {
           this.isScrolling = !1, this.isIntersecting && this.play()
         }), e(this, "resize", () => {
-          this.width = window.innerWidth, this.height = window.innerHeight, this.minigl.setSize(this.width, this.height), this.minigl.setOrthographicCamera(), this.xSegCount = Math.ceil(this.width * this.conf.density[0]), this.ySegCount = Math.ceil(this.height * this.conf.density[1]), this.mesh.geometry.setTopology(this.xSegCount, this.ySegCount), this.mesh.geometry.setSize(this.width, this.height), this.mesh.material.uniforms.u_shadow_power.value = this.width < 600 ? 5 : 6
+          this.width = window.innerWidth, this.height = window.innerHeight, this.minigl.setSize(this.width, this.height), this.minigl.setOrthographicCamera(), this.xSegCount = Math.ceil(this.width * this.conf.density[0]), this.ySegCount = Math.ceil(this.height * this.conf.density[1]), this.mesh.geometry.setTopology(this.xSegCount, this.ySegCount), this.mesh.geometry.setSize(this.width, this.height), this.mesh.material.uniforms.u_shadow_power.value = this.width < 600 ? 5 : 6;
+          this.minigl.render(); // resizing clears the canvas, and a resting background has no next frame
         }), e(this, "handleMouseDown", e => {
           this.isGradientLegendVisible && (this.isMetaKey = e.metaKey, this.isMouseDown = !0, !1 === this.conf.playing && requestAnimationFrame(this.animate))
         }), e(this, "handleMouseUp", () => {
           this.isMouseDown = !1
-        }), e(this, "triggerBurst", () => {
-            const now = performance.now();
-            this.burstDuration = 3000; // 3s total animation duration
-            this.burstEndTime = now + this.burstDuration; // Reset to 3s from latest click
-            this.minOpacity = 0.325; // 50% resting baseline (faded out only 50%)
-            this.targetOpacity = 0.65; // Peak opacity
-
-            // Velocity stacking: speed up on each click without resetting or jumping opacity
-            const prevSpeed = (typeof this.burstSpeed === 'number' && this.burstSpeed > 0.5) ? this.burstSpeed : 3.0;
-            this.burstSpeed = Math.min(8.5, prevSpeed + 2.5);
-
-            if (!this.conf.playing) {
-                this.conf.playing = true;
-                this.last = now;
-                requestAnimationFrame(this.animate);
-            }
         }), e(this, "colorSlots", () => {
             // The live colour uniforms: base + one per wave layer. Mutated in place; minigl uploads them every draw.
             const u = this.uniforms;
             return u ? [u.u_baseColor.value, ...u.u_waveLayers.value.map(l => l.value.color.value)] : [];
-        }), e(this, "setTargetColors", hexes => {
-            this.targetColors = (hexes || []).map(h => normalizeColor(parseInt(String(h).replace('#', ''), 16)));
-        }), e(this, "applyColorsNow", () => {
-            // Reduced motion: the new palette in one still frame, no burst.
+        }), e(this, "fadeTo", (hexes, opacity, ms) => {
+            // One slow fade: the colours move to `hexes` (null keeps them) and the canvas to `opacity`, while the mesh
+            // drifts and comes to rest. A new fade starts from whatever is on screen. ms 0 = at once, in one still frame.
+            if (!this.mesh) return; // not drawn yet
             const slots = this.colorSlots();
-            (this.targetColors || []).forEach((c, i) => { if (slots[i]) for (let k = 0; k < 3; k++) slots[i][k] = c[k]; });
-            this.targetColors = null;
-            if (this.minigl) this.minigl.render();
-        }), e(this, "animate", e => {
-          if (!this.shouldSkipFrame(e) || this.isMouseDown || this.conf.playing) {
-            let timeDelta = this.last ? Math.min(e - this.last, 1e3 / 15) : 16;
-            
-            if (this.burstEndTime && this.conf.playing && !this.isMouseDown) {
-                let timeLeft = this.burstEndTime - e;
-
-                if (timeLeft <= 0) {
-                    // A live background (liveSpeed set) keeps its loop running after the burst.
-                    if (!this.liveSpeed) this.conf.playing = false;
-                    this.burstSpeed = 0;
-                    this.currentOpacity = this.minOpacity;
-                    if (this.el && !this.liveSpeed) this.el.style.opacity = this.minOpacity.toFixed(3);
-                } else {
-                    // 1. Continuous Opacity Interpolation (immune to click-restart flickers); a live background stays at full opacity.
-                    if (this.el && !this.liveSpeed) {
-                        if (timeLeft > 1000) {
-                            // Rise smoothly towards peak 0.65
-                            const cur = typeof this.currentOpacity === 'number' ? this.currentOpacity : this.minOpacity;
-                            this.currentOpacity = Math.min(this.targetOpacity, cur + 0.04);
-                        } else {
-                            // Final 1.0s ease-out: fade down only 50% to resting baseline (0.325)
-                            let p = Math.max(0, timeLeft / 1000);
-                            let ease = p * p * (3 - 2 * p);
-                            let target = this.minOpacity + ease * (this.targetOpacity - this.minOpacity);
-                            const cur = typeof this.currentOpacity === 'number' ? this.currentOpacity : target;
-                            this.currentOpacity = cur + (target - cur) * 0.15;
-                        }
-                        this.el.style.opacity = this.currentOpacity.toFixed(3);
-                    }
-
-                    // 2. Continuous Fluid Velocity & Speed Deceleration
-                    if (timeLeft > 1000) {
-                        // Maintain active speed, smoothly decaying towards high-flow 5.5
-                        this.burstSpeed = Math.max(5.0, this.burstSpeed * 0.99);
-                    } else {
-                        // Smooth ease-out deceleration in final 1.0s
-                        let p = Math.max(0, timeLeft / 1000);
-                        let ease = p * p * (3 - 2 * p);
-                        this.burstSpeed = ease * 5.0;
-                    }
-                }
-            }
-
-            // Ease the colours toward the next palette across the burst (about 1.5 s to settle).
-            if (this.targetColors) {
-                const slots = this.colorSlots();
-                let moving = false;
-                this.targetColors.forEach((c, i) => {
-                    const s = slots[i];
-                    if (!s) return;
-                    for (let k = 0; k < 3; k++) { const d = c[k] - s[k]; if (Math.abs(d) > 0.002) { s[k] += d * 0.06; moving = true; } else s[k] = c[k]; }
-                });
-                if (!moving) this.targetColors = null;
-            }
-
-            const speed = this.burstSpeed > 0.001 ? this.burstSpeed : (this.liveSpeed || 0);
-            if (speed > 0.001) {
-                this.t += timeDelta * speed;
-                this.mesh.material.uniforms.u_time.value = this.t;
-                // Settings > Performance Max: draw every other burst frame (time still advances every frame).
-                this.oddFrame = !this.oddFrame;
-                if (!(this.oddFrame && document.documentElement.classList.contains('performance-mode-active'))) this.minigl.render();
-            }
-            this.last = e;
+            this.fade = {
+                start: performance.now(), ms, fromOpacity: this.opacity, opacity, drift: !!hexes,
+                from: slots.map(s => [...s]),
+                to: hexes ? hexes.map(h => normalizeColor(parseInt(String(h).replace('#', ''), 16))) : null
+            };
+            if (ms > 0) return this.play();
+            this.fadeStep(1);
+            this.minigl.render();
+        }), e(this, "fadeStep", p => {
+            const f = this.fade, k = p * p * (3 - 2 * p);
+            if (f.to) this.colorSlots().forEach((s, i) => { if (f.to[i]) for (let c = 0; c < 3; c++) s[c] = f.from[i][c] + (f.to[i][c] - f.from[i][c]) * k; });
+            // brighter while the colours change, then back to its resting strength
+            const lift = f.drift && f.ms ? 0.325 * Math.sin(Math.PI * p) : 0;
+            this.opacity = Math.min(0.65, f.fromOpacity + (f.opacity - f.fromOpacity) * k + lift);
+            if (this.el) this.el.style.opacity = this.opacity.toFixed(3);
+            if (p === 1) this.fade = null;
+        }), e(this, "animate", now => {
+          if (!this.conf.playing) return;
+          // 30 frames a second on every screen: each new frame makes the glass above blur again
+          if (now - this.last > 30) {
+            const dt = Math.min(now - this.last, 1e3 / 15);
+            this.last = now;
+            const p = this.fade ? Math.min(1, Math.max(0, (now - this.fade.start) / this.fade.ms)) : 1;
+            const goal = this.fade && this.fade.drift && p < 0.7 ? 3 : (this.liveSpeed || 0);
+            this.speed += (goal - this.speed) * (1 - Math.exp(-dt / 400));
+            if (this.fade) this.fadeStep(p);
+            this.t += dt * this.speed;
+            this.mesh.material.uniforms.u_time.value = this.t;
+            this.minigl.render();
+            if (!this.fade && !this.liveSpeed) { this.speed = 0; this.conf.playing = false; return; }
           }
-
-          if (0 !== this.last && this.isStatic) return this.minigl.render(), void this.disconnect();
-          if (this.conf.playing || this.isMouseDown) requestAnimationFrame(this.animate);
+          requestAnimationFrame(this.animate);
         }), e(this, "addIsLoadedClass", () => {
           /*this.isIntersecting && */!this.isLoadedClass && (this.isLoadedClass = !0, this.el.classList.add("isLoaded"), setTimeout(() => {
           this.el.parentElement.classList.add("isLoaded")
@@ -393,7 +338,8 @@
         }), e(this, "pause", () => {
           this.conf.playing = false
         }), e(this, "play", () => {
-          requestAnimationFrame(this.animate), this.conf.playing = true
+          if (this.conf.playing) return;
+          this.conf.playing = true, this.last = performance.now(), requestAnimationFrame(this.animate)
         }), e(this, "initGradient", (selector, colors) => {
           this.el = typeof selector === 'string' ? document.querySelector(selector) : selector;
           
@@ -433,7 +379,7 @@
             density: [.03, .08],
             zoom: 1,
             rotation: 0,
-            playing: true
+            playing: false
           },
           document.querySelectorAll("canvas").length < 1 ? console.log("DID NOT LOAD HERO STRIPE CANVAS") : (
 
@@ -558,9 +504,6 @@
       initMesh() {
         this.material = this.initMaterial(), this.geometry = new this.minigl.PlaneGeometry, this.mesh = new this.minigl.Mesh(this.geometry, this.material)
       }
-      shouldSkipFrame(e) {
-        return !!window.document.hidden || (!this.conf.playing || (parseInt(e, 10) % 2 == 0 || void 0))
-      }
       updateFrequency(e) {
         this.freqX += e, this.freqY += e
       }
@@ -574,7 +517,7 @@
         this.isGradientLegendVisible = !1, document.body.classList.remove("isGradientLegendVisible")
       }
       init() {
-        this.initGradientColors(), this.initMesh(), this.resize(), requestAnimationFrame(this.animate), window.addEventListener("resize", this.resize)
+        this.initGradientColors(), this.initMesh(), this.resize(), window.addEventListener("resize", this.resize), this.liveSpeed && this.play()
       }
       /*
       * Waiting for the css variables to become available, usually on page load before we can continue.
