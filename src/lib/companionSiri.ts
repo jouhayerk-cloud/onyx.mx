@@ -1,0 +1,123 @@
+import { getDefaultStore } from 'jotai';
+import {
+    activeViewAtom,
+    inventoryAtom,
+    SelectedItemDataAtom,
+    SelectedItemRowAtom,
+    selectedCrateIdAtom,
+    storeInventoryAtom,
+} from './atoms';
+import { DEFAULT_EXCHANGE_RATE } from './consts';
+import { calculateCodesAndPrices } from './utils';
+
+/** One inventory entry sent to the iOS companion's Siri / Spotlight index (no cost fields). */
+export interface SiriIndexItem {
+    id: string;
+    barcode: string;
+    shape: string;
+    shortDescription: string;
+    stone: string;
+}
+
+export interface OnyxNavigateRoute {
+    type: 'item' | 'view' | 'crate';
+    id: string;
+}
+
+const VALID_VIEWS = [
+    'create', 'inventory', 'logistics', 'warehouse', 'trucking', 'packing',
+    'finance', 'upload', 'control', 'dashboard', 'overview', 'workbook',
+    'typeboard', 'store', 'process', 'viewer', 'welcome', 'onyx',
+    'pico-bridge', 'onyx-reg', 'devices', 'threed', 'image-canvas',
+] as const;
+
+type OnyxView = (typeof VALID_VIEWS)[number];
+const VALID_VIEW_SET = new Set<string>(VALID_VIEWS);
+
+let lastSent = '';
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function toSiriItems(records: any[]): SiriIndexItem[] {
+    const out: SiriIndexItem[] = [];
+    for (const r of records) {
+        const rawId = r?.row ?? r?.id;
+        if (rawId === undefined || rawId === null || rawId === '') continue;
+        const norm = r.data ?? {};
+        out.push({
+            id: String(rawId),
+            // A stored book_barcode wins: the calculation returns '-' for unpriced rows.
+            barcode: norm.book_barcode || calculateCodesAndPrices(norm, DEFAULT_EXCHANGE_RATE, '326').bookBarcode,
+            shape: String(norm.shape || ''),
+            shortDescription: String(norm.shortDescription || ''),
+            stone: [norm.color, norm.material].filter(Boolean).join(' '),
+        });
+    }
+    return out;
+}
+
+/** Sends all inventory items to the iOS companion's Spotlight / Siri index. No-op outside the companion app. */
+export function pushSiriIndex(records: any[]): void {
+    if (typeof window === 'undefined') return;
+    const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
+    if (!handler) return;
+    clearTimeout(timer);
+    // Debounced: the inventory and production subscriptions fire back to back on every sync.
+    timer = setTimeout(() => {
+        const items = toSiriItems(records);
+        const json = JSON.stringify(items);
+        if (json === lastSent) return;
+        lastSent = json;
+        handler.postMessage({ op: 'index', items });
+    }, 2000);
+}
+
+/** Registers window.onyxNavigate so native Siri Intents and deep links can route inside the web app. */
+export function installNavigateHandler(): void {
+    if (typeof window === 'undefined') return;
+    const store = getDefaultStore();
+    let unsubs: Array<() => void> = [];
+
+    // Returns false only when an item route cannot be resolved yet (data still loading).
+    const apply = (route: OnyxNavigateRoute): boolean => {
+        if (!route || typeof route !== 'object') return true;
+        const id = typeof route.id === 'string' ? route.id.trim() : '';
+        if (!id) return true;
+
+        if (route.type === 'item') {
+            store.set(activeViewAtom, 'inventory');
+            // WIP items live in inventoryAtom, store-status items in storeInventoryAtom.
+            const item = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)]
+                .find((r: any) => String(r?.row ?? r?.id) === id);
+            if (!item) return false;
+            store.set(SelectedItemRowAtom, (item as any).row ?? (item as any).id ?? id);
+            store.set(SelectedItemDataAtom, (item as any).data ?? null);
+        } else if (route.type === 'crate') {
+            store.set(activeViewAtom, 'warehouse');
+            store.set(selectedCrateIdAtom, id);
+        } else if (route.type === 'view') {
+            if (VALID_VIEW_SET.has(id)) {
+                store.set(activeViewAtom, id as OnyxView);
+            }
+        }
+        return true;
+    };
+
+    const navigate = (route: OnyxNavigateRoute) => {
+        (window as any).__onyxPendingRoute = undefined;
+        unsubs.forEach((u) => u());
+        unsubs = [];
+        if (apply(route)) return;
+        // Cold launch: retry until RxDB fills the atoms, then stop.
+        const retry = () => {
+            if (!apply(route)) return;
+            unsubs.forEach((u) => u());
+            unsubs = [];
+        };
+        unsubs = [store.sub(inventoryAtom, retry), store.sub(storeInventoryAtom, retry)];
+    };
+    (window as any).onyxNavigate = navigate;
+
+    // Native parks a cold-launch route here before this handler exists.
+    const pending = (window as any).__onyxPendingRoute;
+    if (pending) navigate(pending);
+}

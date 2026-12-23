@@ -1,0 +1,4 @@
+# xtool / SwiftPM build output
+.build/
+.bsp/
+xtool/

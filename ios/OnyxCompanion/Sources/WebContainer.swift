@@ -35,9 +35,21 @@ public struct WebContainer: UIViewRepresentable {
             name: "onyxChat"
         )
 
+        configuration.userContentController.add(
+            context.coordinator.widgetBridge,
+            contentWorld: .page,
+            name: "onyxWidget"
+        )
+
+        configuration.userContentController.add(
+            context.coordinator.siriBridge,
+            contentWorld: .page,
+            name: "onyxSiri"
+        )
+
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
-        context.coordinator.chatBridge.setWebView(webView)
+        context.coordinator.attach(webView: webView)
 
         #if DEBUG
         if #available(iOS 16.4, *) {
@@ -58,11 +70,62 @@ public struct WebContainer: UIViewRepresentable {
     public final class Coordinator: NSObject, WKNavigationDelegate {
         let embedBridge: OnyxEmbedBridge
         let chatBridge: OnyxChatBridge
+        let widgetBridge = OnyxWidgetBridge()
+        let siriBridge = OnyxSiriBridge()
+        @MainActor private weak var webView: WKWebView?
+        @MainActor private var isPageLoaded = false
 
         init(modelStore: ModelStore) {
             self.embedBridge = OnyxEmbedBridge(modelStore: modelStore)
             self.chatBridge = OnyxChatBridge(modelStore: modelStore)
             super.init()
+        }
+
+        @MainActor
+        func attach(webView: WKWebView) {
+            self.webView = webView
+            chatBridge.setWebView(webView)
+            OnyxRouter.shared.onRoute = { [weak self] route in
+                self?.deliverIfReady(route)
+            }
+        }
+
+        public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            Task { @MainActor [weak self] in
+                self?.isPageLoaded = false
+            }
+        }
+
+        public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView else { return }
+                self.isPageLoaded = true
+                if let route = OnyxRouter.shared.consumePendingRoute() {
+                    self.evaluateRoute(route, in: webView)
+                }
+            }
+        }
+
+        @MainActor
+        private func deliverIfReady(_ route: OnyxRouter.Route) {
+            guard isPageLoaded, let webView else { return }
+            _ = OnyxRouter.shared.consumePendingRoute()
+            evaluateRoute(route, in: webView)
+        }
+
+        @MainActor
+        private func evaluateRoute(_ route: OnyxRouter.Route, in webView: WKWebView) {
+            guard let data = try? JSONSerialization.data(withJSONObject: route.payload),
+                  let json = String(data: data, encoding: .utf8) else {
+                return
+            }
+            // Park the route for a cold launch: the web handler is installed after React mounts and claims it then.
+            let js = "window.__onyxPendingRoute=\(json); window.onyxNavigate && window.onyxNavigate(\(json));"
+            webView.evaluateJavaScript(js) { _, error in
+                if let error = error {
+                    print("[OnyxRouter] JS eval error: \(error.localizedDescription)")
+                }
+            }
         }
     }
 }
