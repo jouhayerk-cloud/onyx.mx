@@ -20,7 +20,7 @@ import {
   shapeTelemetryRow,
   type OnyxChanTelemetryResult,
 } from "./onyxDataTools.ts";
-import { selectColumns, capPayload, VENDOR_DENY } from "./inventoryView.ts";
+import { selectColumns, capPayload, VENDOR_DENY, KNOWN_COLUMNS } from "./inventoryView.ts";
 import { ALL_ONYX_TOOLS } from "./allTools.ts";
 import {
   validateAuditArgs,
@@ -83,6 +83,33 @@ function stripVendorDenyColumns<T>(data: T): T {
   return data;
 }
 
+// Every inventory column except the spatial_* hex maps (~22 KB per row, data transfer quota).
+const ITEM_COLUMNS = [
+  ...KNOWN_COLUMNS.filter((c) => !c.startsWith("spatial_")),
+  "top_type", "character_ai", "invoice_title", "shopify_title", "canonical_type",
+  "process_type", "copy_status", "reviewed_by", "reviewed_at", "gallery_drive",
+].join(",");
+
+function listColumns(args: Record<string, unknown>, isFinance: boolean, isVendor: boolean): string {
+  const fields = args.fields as string[] | undefined;
+  const cols = selectColumns(args.view as string | undefined, fields, isFinance, isVendor);
+  if (fields?.length || args.view !== "full") return cols;
+  return isVendor ? cols.split(",").filter((c) => !c.startsWith("spatial_")).join(",") : ITEM_COLUMNS;
+}
+
+// Money columns outside inventory (logistics, production): finance roles only.
+const OTHER_MONEY_COLUMNS = ["cost_mxn", "freight_cost", "insurance_value", "pay_req", "price_unit", "total", "advance"];
+
+function stripMoney<T>(row: T, isFinance: boolean): T {
+  if (isFinance || !row) return row;
+  if (Array.isArray(row)) return row.map((r) => stripMoney(r, isFinance)) as unknown as T;
+  const clone: Record<string, any> = { ...(row as Record<string, any>) };
+  for (const col of OTHER_MONEY_COLUMNS) delete clone[col];
+  return clone as T;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Standardizes pagination parameters against MAX_LIMIT.
  */
@@ -103,24 +130,20 @@ function calculateRetailUsd(costMxn: number, rate = 17.0): number {
 }
 
 /**
- * Fetches the current exchange rate from the settings table with a 17.0 fallback.
+ * Reads the exchange rate from settings. When there is none, returns 17.0 with a warning saying it is a default.
  */
-async function getExchangeRateFromSettings(supabase: any): Promise<number> {
+async function getExchangeRate(supabase: any): Promise<{ rate: number; warning?: string }> {
+  let reason = "settings has no usable exchange_rate value";
   try {
-    const { data } = await supabase.from("settings").select("value").eq("key", "exchange_rate").maybeSingle();
-    if (data?.value !== undefined && data?.value !== null) {
-      if (typeof data.value === "number") return data.value;
-      if (typeof data.value === "string") {
-        const parsed = parseFloat(data.value);
-        if (Number.isFinite(parsed) && parsed > 0) return parsed;
-      }
-      if (typeof data.value === "object" && (data.value as any)?.rate) {
-        const parsed = Number((data.value as any).rate);
-        if (Number.isFinite(parsed) && parsed > 0) return parsed;
-      }
-    }
-  } catch {}
-  return 17.0;
+    const { data, error } = await supabase.from("settings").select("value").eq("key", "exchange_rate").maybeSingle();
+    if (error) reason = `settings read failed (${error.message})`;
+    const value = data?.value;
+    const parsed = typeof value === "object" && value ? Number(value.rate) : parseFloat(value);
+    if (Number.isFinite(parsed) && parsed > 0) return { rate: parsed };
+  } catch (e: any) {
+    reason = `settings read failed (${e?.message ?? e})`;
+  }
+  return { rate: 17.0, warning: `17.0 MXN per USD is a DEFAULT, not a set rate: ${reason}.` };
 }
 
 /**
@@ -168,7 +191,7 @@ export async function executeOnyxDataTool(
 
     const isFinance = FINANCE_ROLES.includes(effectiveCaller.role);
     const isVendor = effectiveCaller.role === "Vendor";
-    const scopedVendor = isVendor ? effectiveCaller.vendorPrefix || "" : undefined;
+    const scopedVendor = isVendor ? effectiveCaller.vendorPrefix || "__no_vendor__" : undefined;
 
     // ── Tool Implementations ─────────────────────────────────────────────────
 
@@ -211,7 +234,7 @@ export async function executeOnyxDataTool(
       const { limit, offset } = clampPagination(args, 20);
       let q = supabase
         .from("inventory")
-        .select(selectColumns(args.view as string | undefined, args.fields as string[] | undefined, isFinance, isVendor), {
+        .select(listColumns(args, isFinance, isVendor), {
           count: "exact",
         });
 
@@ -284,7 +307,7 @@ export async function executeOnyxDataTool(
         };
       }
 
-      let q = supabase.from("inventory").select("*");
+      let q = supabase.from("inventory").select(ITEM_COLUMNS);
       if (args.id) {
         q = q.eq("id", String(args.id).trim());
       } else {
@@ -324,7 +347,7 @@ export async function executeOnyxDataTool(
 
       let q = supabase
         .from("inventory")
-        .select("*")
+        .select(ITEM_COLUMNS)
         .or(`book_barcode.eq.${barcode},item_id.eq.${barcode}`);
 
       if (isVendor) {
@@ -361,7 +384,7 @@ export async function executeOnyxDataTool(
       const { limit, offset } = clampPagination(args, 50);
       let q = supabase
         .from("inventory")
-        .select(selectColumns(args.view as string | undefined, args.fields as string[] | undefined, isFinance, isVendor), {
+        .select(listColumns(args, isFinance, isVendor), {
           count: "exact",
         })
         .eq("crate_id", crateId);
@@ -417,7 +440,7 @@ export async function executeOnyxDataTool(
       const { limit, offset } = clampPagination(args, 50);
       let q = supabase
         .from("inventory")
-        .select(selectColumns(args.view as string | undefined, args.fields as string[] | undefined, isFinance, isVendor), {
+        .select(listColumns(args, isFinance, isVendor), {
           count: "exact",
         })
         .eq("vendor_id", vendorId);
@@ -553,7 +576,7 @@ export async function executeOnyxDataTool(
 
       let q = supabase
         .from("inventory")
-        .select("*")
+        .select("id, item_id, book_barcode, price_mxn, book_retail, book_acquisition, book_landed, book_aq_code, book_land_code")
         .or(`id.eq.${id},item_id.eq.${id},book_barcode.eq.${id}`);
 
       if (isVendor) {
@@ -569,7 +592,7 @@ export async function executeOnyxDataTool(
         };
       }
 
-      const exchangeRate = await getExchangeRateFromSettings(supabase);
+      const { rate: exchangeRate, warning: rateWarning } = await getExchangeRate(supabase);
       const costMxn = Number(data.price_mxn ?? 0);
       let bookRetail = data.book_retail !== null && data.book_retail !== undefined ? Number(data.book_retail) : null;
       if (bookRetail === null && costMxn > 0) {
@@ -610,6 +633,7 @@ export async function executeOnyxDataTool(
         book_aq_code: data.book_aq_code || null,
         book_land_code: data.book_land_code || null,
         exchange_rate: exchangeRate,
+        ...(rateWarning ? { exchange_rate_warning: rateWarning } : {}),
       };
 
       return {
@@ -1020,7 +1044,7 @@ export async function executeOnyxDataTool(
       }
 
       const filterOr = idList.map((i) => `id.eq.${cleanTerm(i)},item_id.eq.${cleanTerm(i)}`).join(",");
-      const { data: invItems, error: invErr } = await supabase.from("inventory").select("*").or(filterOr);
+      const { data: invItems, error: invErr } = await supabase.from("inventory").select(ITEM_COLUMNS).or(filterOr);
       if (invErr) throw invErr;
 
       return {
@@ -1061,7 +1085,7 @@ export async function executeOnyxDataTool(
 
       const totalCount = count ?? (data || []).length;
       const resultPayload = {
-        containers: data || [],
+        containers: stripMoney(data || [], isFinance),
         total_count: totalCount,
         offset,
         limit,
@@ -1084,7 +1108,10 @@ export async function executeOnyxDataTool(
         };
       }
 
-      let { data, error } = await supabase.from("logistics").select("*").eq("id", id).maybeSingle();
+      // id is a uuid column: any other identifier goes straight to the fallback search.
+      let { data, error } = UUID_RE.test(id)
+        ? await supabase.from("logistics").select("*").eq("id", id).maybeSingle()
+        : { data: null, error: null };
       if (!data) {
         const { data: d2 } = await supabase
           .from("logistics")
@@ -1103,8 +1130,8 @@ export async function executeOnyxDataTool(
       }
 
       return {
-        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-        structuredContent: data,
+        content: [{ type: "text", text: JSON.stringify(stripMoney(data, isFinance), null, 2) }],
+        structuredContent: stripMoney(data, isFinance),
       };
     }
 
@@ -1147,21 +1174,14 @@ export async function executeOnyxDataTool(
     // ── 19. logistics_list_shipments ─────────────────────────────────────────
     if (toolName === "logistics_list_shipments") {
       const { limit, offset } = clampPagination(args, 20);
-      let q = supabase.from("shipments").select("*", { count: "exact" });
+      let q = supabase.from("shipments").select("id, manifest_id, metadata, timestamp, updated_at", { count: "exact" });
       q = q.order("timestamp", { ascending: false, nullsFirst: false });
       q = q.range(offset, offset + limit - 1);
 
       const { data, count, error } = await q;
       if (error) throw error;
 
-      const shipments = (data || []).map((s: any) => {
-        if (typeof s.payload === "string" && s.payload.trim().startsWith("{")) {
-          try {
-            s.payload = JSON.parse(s.payload);
-          } catch {}
-        }
-        return s;
-      });
+      const shipments = data || [];
 
       const totalCount = count ?? shipments.length;
       const resultPayload = {
@@ -1214,7 +1234,7 @@ export async function executeOnyxDataTool(
           pallets: palletCount,
           cardboard: cardboardCount,
         },
-        containers,
+        containers: stripMoney(containers, isFinance),
       };
 
       return {
@@ -1234,7 +1254,7 @@ export async function executeOnyxDataTool(
       }
 
       const { data: logRow } = await supabase.from("logistics").select("*").eq("id", containerId).maybeSingle();
-      const { data: byCrate } = await supabase.from("inventory").select("*").eq("crate_id", containerId);
+      const { data: byCrate } = await supabase.from("inventory").select(ITEM_COLUMNS).eq("crate_id", containerId);
 
       let idList: string[] = [];
       if (logRow?.inventory_ids) {
@@ -1247,7 +1267,7 @@ export async function executeOnyxDataTool(
       let extraItems: any[] = [];
       if (idList.length > 0) {
         const orExpr = idList.map((i) => `id.eq.${cleanTerm(i)},item_id.eq.${cleanTerm(i)}`).join(",");
-        const { data: byIds } = await supabase.from("inventory").select("*").or(orExpr);
+        const { data: byIds } = await supabase.from("inventory").select(ITEM_COLUMNS).or(orExpr);
         if (byIds) extraItems = byIds;
       }
 
@@ -1262,7 +1282,7 @@ export async function executeOnyxDataTool(
 
       const resultPayload = {
         container_id: containerId,
-        container_info: logRow || null,
+        container_info: stripMoney(logRow || null, isFinance),
         items: allItems,
         total_items: allItems.length,
         total_weight_kg: allItems.reduce((acc, it) => acc + (Number(it.weight_kg) || 0), 0),
@@ -1288,7 +1308,7 @@ export async function executeOnyxDataTool(
 
       const totalCount = count ?? (data || []).length;
       const resultPayload = {
-        orders: data || [],
+        orders: stripMoney(data || [], isFinance),
         total_count: totalCount,
         offset,
         limit,
@@ -1314,7 +1334,7 @@ export async function executeOnyxDataTool(
       const { data, error } = await supabase
         .from("production")
         .select("*")
-        .or(`id.eq.${id},tag_id.eq.${id}`)
+        .or(UUID_RE.test(id) ? `id.eq.${id},tag_id.eq.${id}` : `tag_id.eq.${id}`)
         .maybeSingle();
 
       if (error) throw error;
@@ -1326,8 +1346,8 @@ export async function executeOnyxDataTool(
       }
 
       return {
-        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-        structuredContent: data,
+        content: [{ type: "text", text: JSON.stringify(stripMoney(data, isFinance), null, 2) }],
+        structuredContent: stripMoney(data, isFinance),
       };
     }
 
@@ -1381,15 +1401,12 @@ export async function executeOnyxDataTool(
 
     // ── 26. system_get_exchange_rate ─────────────────────────────────────────
     if (toolName === "system_get_exchange_rate") {
-      const rate = await getExchangeRateFromSettings(supabase);
-      // getExchangeRateFromSettings hides read errors behind 17.0; report the real source here.
-      const { data: rateRow, error: rateErr } = await supabase.from("settings").select("key").eq("key", "exchange_rate").maybeSingle();
-      const fromSettings = !rateErr && !!rateRow;
+      const { rate, warning } = await getExchangeRate(supabase);
       const resultPayload = {
         exchange_rate: rate,
         currency_pair: "MXN/USD",
-        source: fromSettings ? "settings" : "fallback_default",
-        ...(fromSettings ? {} : { warning: `settings read failed (${rateErr?.message ?? "no exchange_rate row"}); using default 17.0` }),
+        source: warning ? "fallback_default" : "settings",
+        ...(warning ? { warning } : {}),
         description: "Official MXN per 1 USD conversion rate used across Onyx.mx",
       };
 
@@ -1478,7 +1495,7 @@ export async function executeOnyxDataTool(
 
       let q = supabase
         .from("inventory")
-        .select("*")
+        .select(ITEM_COLUMNS)
         .or(`id.eq.${id},item_id.eq.${id},book_barcode.eq.${id}`);
 
       if (isVendor) {
@@ -1494,11 +1511,13 @@ export async function executeOnyxDataTool(
         };
       }
 
-      const exchangeRate = isFinance ? await getExchangeRateFromSettings(supabase) : 17.0;
+      const { rate: exchangeRate, warning: rateWarning } = isFinance ? await getExchangeRate(supabase) : { rate: 17.0, warning: undefined };
       const costMxn = isFinance ? Number(data.price_mxn ?? 0) : 0;
       let bookRetail = isFinance && data.book_retail !== null && data.book_retail !== undefined ? Number(data.book_retail) : null;
+      let defaultRateNote: string | undefined;
       if (isFinance && bookRetail === null && costMxn > 0) {
         bookRetail = calculateRetailUsd(costMxn, exchangeRate);
+        defaultRateNote = rateWarning;
       }
 
       let heroImage: string | null = null;
@@ -1545,6 +1564,7 @@ export async function executeOnyxDataTool(
         lines.push(
           `- **Acquisition Cost (MXN):** $${costMxn ? costMxn.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "N/A"} MXN`
         );
+        if (defaultRateNote) lines.push(`- **Note:** retail price computed with a default rate. ${defaultRateNote}`);
         if (data.book_acquisition) {
           lines.push(
             `- **Acquisition Cost (USD):** $${Number(data.book_acquisition).toLocaleString("en-US", { minimumFractionDigits: 2 })} USD`
@@ -1685,7 +1705,7 @@ export async function executeOnyxDataTool(
       const { data: logRow } = await supabase.from("logistics").select("*").eq("id", crateId).maybeSingle();
       const { data: itemsData, error: itemsErr } = await supabase
         .from("inventory")
-        .select("*")
+        .select("item_id, book_barcode, shape, material, length_cm, width_cm, height_cm, weight_kg, quantity, status")
         .eq("crate_id", crateId);
 
       if (itemsErr) throw itemsErr;

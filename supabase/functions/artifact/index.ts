@@ -274,8 +274,13 @@ serve(async (req) => {
   if (artifact?.hexMap && item) {
     try {
       const { data: sp } = await supabase.from('inventory').select('spatial_points').eq('id', item.id as string).maybeSingle()
-      const full = fullHexMapFor(sp?.spatial_points, artifact.hexMap)
-      if (full) artifact.hexMap = full
+      // Match on the bare cells: hexMap may carry a "COLSxROWS:" prefix, and the full map needs its own.
+      const full = fullHexMapFor(sp?.spatial_points, artifact.hexMap.replace(/^\d+x\d+:/, ''))
+      if (full) {
+        const maps = typeof sp!.spatial_points === 'string' ? JSON.parse(sp!.spatial_points) : sp!.spatial_points
+        const m = maps.find((e: Record<string, unknown>) => e?.hex_string === full)
+        artifact.hexMap = `${m.cols}x${m.rows}:${full}`
+      }
     } catch (_e) { /* keep the preview */ }
   }
 
