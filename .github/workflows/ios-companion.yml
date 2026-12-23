@@ -68,6 +68,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
             CODE_SIGNING_REQUIRED=NO
             CODE_SIGNING_IDENTITY=""
+            "CURRENT_PROJECT_VERSION=${{ github.run_number }}"
           )
           if [ "${{ matrix.flavor }}" = "siri-tools" ]; then
             ARGS+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SIRI_TOOLS')
@@ -84,6 +85,9 @@ jobs:
           for key in NSCameraUsageDescription CFBundleURLTypes; do
             /usr/libexec/PlistBuddy -c "Print :$key" Payload/OnyxCompanion.app/Info.plist > /dev/null || { echo "Info.plist is missing $key"; exit 1; }
           done
+          echo "=== Bundle Versions ==="
+          echo "App:    $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/OnyxCompanion.app/Info.plist) ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/OnyxCompanion.app/Info.plist))"
+          echo "Widget: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/OnyxCompanion.app/PlugIns/OnyxWidget.appex/Info.plist) ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/OnyxCompanion.app/PlugIns/OnyxWidget.appex/Info.plist))"
           zip -r OnyxCompanion.ipa Payload
           ls -la Payload/OnyxCompanion.app/PlugIns Payload/OnyxCompanion.app/Metadata.appintents || true
           echo "=== Unsigned IPA Created ==="

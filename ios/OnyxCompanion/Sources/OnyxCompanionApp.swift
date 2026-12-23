@@ -5,6 +5,10 @@ import SwiftUI
 struct OnyxCompanionApp: App {
     @StateObject private var modelStore = ModelStore.shared
 
+    init() {
+        OnyxShortcuts.updateAppShortcutParameters()
+    }
+
     var body: some Scene {
         WindowGroup {
             OnyxMainView(modelStore: modelStore)
@@ -82,6 +86,7 @@ struct OnyxMainView: View {
         }
         .onAppear {
             modelStore.refresh()
+            OnyxShortcuts.updateAppShortcutParameters()
         }
     }
 }
