@@ -1956,9 +1956,8 @@ html.style-slab .inv-scope .inv-grid.inv-row.is-open:not(:hover) {
 /* ── Settings > Performance: Max ──────────────────────────────────────────
    Lighter glass inside inventory rows, open panels, cards and sheets: one
    blur per surface (the surface's own), none on what sits inside it, and the
-   row at the 18px row blur instead of the 30px .glass-sm one. The gradient
-   halves its burst frames (LiquidGradientMesh). Off by default; it may read
-   slightly flatter, which is the trade. */
+   row at the 18px row blur instead of the 30px .glass-sm one. Off by default;
+   it may read slightly flatter, which is the trade. */
 html.performance-mode-active :is(.inv-row, .inv-drawer, .inv-card, .inv-sheet) * {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;

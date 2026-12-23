@@ -28,6 +28,8 @@ export interface AxoBoundingBoxOptions {
 export function parseHexMapString(hexMapString?: string): string[] {
     if (!hexMapString) return [];
     const trimmed = hexMapString.replace(/^\s*\d+x\d+:/, '').trim();
+    // the stored form, #RRGGBB,#RRGGBB,...: one check of the whole string instead of three passes over 14,400 cells
+    if (/^#[0-9A-Fa-f]{6}(?:,#[0-9A-Fa-f]{6})*$/.test(trimmed)) return trimmed.split(',');
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
             const parsed = JSON.parse(trimmed);
@@ -208,23 +210,31 @@ export function normalizeHexMapTexture(
         cropped.push(row);
     }
 
-    // 4. Fill internal empty/background cells with nearest valid stone neighbor
+    // 4. Fill internal empty/background cells with the nearest stone cell (on a tie the first one in reading order).
+    // `left` and `right` hold the closest stone column on each side in the same row, so a cell looks at two candidates
+    // per row and stops at the first row that is already farther than its best.
     if (stoneCoords.length > 0) {
+        const left = new Int16Array(cropW * cropH).fill(-1), right = new Int16Array(cropW * cropH).fill(-1);
+        for (const s of stoneCoords) left[(s.r - minY) * cropW + s.c - minX] = right[(s.r - minY) * cropW + s.c - minX] = s.c - minX;
+        for (let r = 0; r < cropH; r++) {
+            for (let i = r * cropW + 1; i < (r + 1) * cropW; i++) if (left[i] < 0) left[i] = left[i - 1];
+            for (let i = (r + 1) * cropW - 2; i >= r * cropW; i--) if (right[i] < 0) right[i] = right[i + 1];
+        }
         for (let r = 0; r < cropH; r++) {
             for (let c = 0; c < cropW; c++) {
-                if (!cropped[r][c] || !isStoneCell(cropped[r][c])) {
-                    let bestDist = Infinity;
-                    let bestHex = stoneCoords[0].hex;
-                    for (let k = 0; k < stoneCoords.length; k++) {
-                        const sc = stoneCoords[k];
-                        const d = (sc.r - (minY + r)) * (sc.r - (minY + r)) + (sc.c - (minX + c)) * (sc.c - (minX + c));
-                        if (d < bestDist) {
-                            bestDist = d;
-                            bestHex = sc.hex;
+                if (cropped[r][c] && isStoneCell(cropped[r][c])) continue;
+                let best = Infinity, bestR = 0, bestC = 0;
+                for (let dr = 0; dr < cropH && dr * dr <= best; dr++) {
+                    for (const rr of dr ? [r - dr, r + dr] : [r]) {
+                        if (rr < 0 || rr >= cropH) continue;
+                        for (const cc of [left[rr * cropW + c], right[rr * cropW + c]]) {
+                            if (cc < 0) continue;
+                            const d = dr * dr + (cc - c) * (cc - c);
+                            if (d < best || (d === best && (rr < bestR || (rr === bestR && cc < bestC)))) { best = d; bestR = rr; bestC = cc; }
                         }
                     }
-                    cropped[r][c] = bestHex;
                 }
+                cropped[r][c] = cropped[bestR][bestC]; // a stone cell, never one filled here
             }
         }
     }
@@ -889,10 +899,13 @@ export async function generateAxonometricDataUrl(
         const canvas = document.createElement('canvas');
         canvas.width = canvasSize;
         canvas.height = canvasSize;
-        const canvasCtx = canvas.getContext('2d');
+        // a wrapped drawing is read back at once: on the GPU that wait was half of its cost
+        const canvasCtx = canvas.getContext('2d', { willReadFrequently: typeof boundingBoxOptions === 'object' && !!boundingBoxOptions.wrapContext });
         if (!canvasCtx) { resolve(''); return; }
         const wrapContext = typeof boundingBoxOptions === 'object' ? boundingBoxOptions.wrapContext : undefined;
         const ctx = wrapContext ? wrapContext(canvasCtx) : canvasCtx;
+        // whoever wraps the context keeps its own copy: encoding a PNG nobody reads cost more than the drawing
+        const finish = () => resolve(wrapContext ? '' : canvas.toDataURL(asJpeg ? 'image/jpeg' : 'image/png', 1.0));
         
         if (asJpeg) {
             ctx.fillStyle = '#FFFFFF';
@@ -942,6 +955,7 @@ export async function generateAxonometricDataUrl(
                 : (boundingBoxOptions ? { rawDimensions: { w: w_cm, h: h_cm, d: d_cm } } : undefined);
 
         let hexPattern: CanvasPattern | null = null;
+        let hexTexture: HTMLCanvasElement | null = null;
         let parsedHexList: string[] = [];
         let tCols = 120;
         let tRows = 120;
@@ -1007,6 +1021,7 @@ export async function generateAxonometricDataUrl(
                         }
                     }
                     hexPattern = ctx.createPattern(texCan, 'repeat');
+                    hexTexture = texCan;
                 }
             }
         } catch (e) {
@@ -1052,7 +1067,7 @@ export async function generateAxonometricDataUrl(
                     'front'
                 );
             }
-            resolve(canvas.toDataURL(asJpeg ? 'image/jpeg' : 'image/png', 1.0));
+            finish();
             return;
         }
 
@@ -1085,7 +1100,7 @@ export async function generateAxonometricDataUrl(
                     );
                 }
             }
-            resolve(canvas.toDataURL(asJpeg ? 'image/jpeg' : 'image/png', 1.0));
+            finish();
             return;
         }
 
@@ -1849,7 +1864,19 @@ export async function generateAxonometricDataUrl(
             function drawProjectedHexGrid(faceType: 'front' | 'top' | 'left', shadeOverlay?: string) {
                 if (!parsedHexList || parsedHexList.length === 0) return;
                 const topInset = geom === 'polyhedron' ? 0.3 : 0;
-                for (let r = 0; r < tRows; r++) {
+                // On screen a flat face is one picture laid on its plane. Print keeps the cell by cell path below.
+                const flat = !topInset && !asJpeg && hexTexture;
+                if (flat) {
+                    const o = project(0, H, 0);
+                    const across = faceType === 'left' ? project(0, H, D) : project(W, H, 0);
+                    const down = faceType === 'top' ? project(0, H, D) : project(0, 0, 0);
+                    const k = scale / canvasSize;
+                    ctx!.save();
+                    ctx!.transform((across.u - o.u) * k, (across.v - o.v) * k, (down.u - o.u) * k, (down.v - o.v) * k, o.u * scale + cx, o.v * scale + cy);
+                    ctx!.drawImage(flat, 0, 0);
+                    ctx!.restore();
+                }
+                for (let r = flat ? tRows : 0; r < tRows; r++) {
                     for (let c = 0; c < tCols; c++) {
                         const idx = r * tCols + c;
                         const color = parsedHexList[idx] || parsedHexList[0] || '#CCCCCC';
@@ -2045,6 +2072,6 @@ export async function generateAxonometricDataUrl(
             );
         }
 
-        resolve(canvas.toDataURL(asJpeg ? 'image/jpeg' : 'image/png', 1.0));
+        finish();
     });
 }

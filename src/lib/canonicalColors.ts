@@ -536,12 +536,27 @@ export function isHexMapBackground(r: number, g: number, b: number): boolean {
         || (r >= 244 && g >= 232 && b >= 165);
 }
 
+/** The colour of a hex map cell as 0xRRGGBB, -1 when it is not one. Maps have 14,400 cells: the usual #RRGGBB skips the regex. */
+export function hexValue(h: string): number {
+    if (h.length === 7 && h.charCodeAt(0) === 35) {
+        let v = 0;
+        for (let i = 1; i < 7; i++) {
+            const c = h.charCodeAt(i), lower = c | 32;
+            const digit = c >= 48 && c <= 57 ? c - 48 : lower >= 97 && lower <= 102 ? lower - 87 : -1;
+            if (digit < 0) return -1;
+            v = v * 16 + digit;
+        }
+        return v;
+    }
+    const m = /^#?([0-9a-f]{6})/i.exec(h.trim());
+    return m ? parseInt(m[1], 16) : -1;
+}
+
 export function hexMapShades(hexes: readonly string[], n = 6): string[] {
     const bins = new Map<number, { c: number; r: number; g: number; b: number }>();
     for (const h of hexes) {
-        const m = /^#?([0-9a-f]{6})/i.exec(h.trim());
-        if (!m) continue;
-        const v = parseInt(m[1], 16);
+        const v = hexValue(h);
+        if (v < 0) continue;
         const r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
         if (isHexMapBackground(r, g, b)) continue;
         const k = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
