@@ -108,6 +108,7 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
   const springTransition = isReduced ? { duration: 0 } : expanded ? SPRING_SLOW : SPRING;
 
   const currentId = current?.id ?? '';
+  const device = current?.source === 'device';   // robot readouts: second line and main action without expanding
   const visibleActions = (current?.actions ?? []).slice(0, 2);
   const peekText = current
     ? (current.title || current.message || (current.kind === 'loading' ? tr('Working') : ''))
@@ -146,7 +147,7 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
               className={`oti-pill oti-pill--${current.kind}${expanded ? ' oti-pill--expanded' : ''}`}
               data-paused={paused ? 'true' : 'false'}
               role={current.kind === 'error' ? 'alert' : 'status'}
-              aria-live={current.kind === 'error' ? 'assertive' : 'polite'}
+              aria-live={current.kind === 'error' ? 'assertive' : device && current.kind === 'loading' ? 'off' : 'polite'}
               onPointerEnter={() => {
                 setPaused(true);
                 pauseToastTimer();
@@ -170,11 +171,12 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
               {!expanded ? (
                 <div className="oti-compact">
                   <span className="oti-icon-orb">
-                    <KindIcon kind={current.kind} />
+                    {current.icon ?? <KindIcon kind={current.kind} />}
                   </span>
 
                   <div className="oti-text-col">
                     <span className="oti-message">{peekText}</span>
+                    {device && cardBody && <span className="oti-note">{cardBody}</span>}
                   </div>
 
                   {(current.count > 1 || queued > 0) && (
@@ -191,7 +193,7 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                     </div>
                   )}
 
-                  {visibleActions.length === 1 && (
+                  {(visibleActions.length === 1 || (device && visibleActions.length > 1)) && (
                     <button
                       type="button"
                       className="oti-action-btn oti-action-btn--primary"
@@ -222,7 +224,7 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                 <div className="oti-card">
                   <div className="oti-card-head">
                     <span className="oti-icon-orb">
-                      <KindIcon kind={current.kind} />
+                      {current.icon ?? <KindIcon kind={current.kind} />}
                     </span>
 
                     <div className="oti-card-title-col">

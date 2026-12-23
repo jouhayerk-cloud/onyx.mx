@@ -23,6 +23,8 @@ export interface NotifyInput {
   duration?: number | null;
   source?: NotifySource;
   silent?: boolean;
+  /** Replaces the icon of the kind (device toasts). */
+  icon?: React.ReactNode;
   /** Shown as a toast but never written to the history (the one-time welcome). */
   ephemeral?: boolean;
 }
@@ -35,6 +37,7 @@ export interface IslandNotification {
   render?: (ctx: RenderContext) => React.ReactNode;
   actions?: NotifyAction[];
   duration: number | null;
+  icon?: React.ReactNode;
   source: NotifySource;
   createdAt: number;
   updatedAt: number;

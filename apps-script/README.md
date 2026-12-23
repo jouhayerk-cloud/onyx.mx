@@ -5,6 +5,7 @@ Source of the web app at `SCRIPT_URL` (`src/lib/consts.tsx`), project **Onyx inv
 
 - `Code.gs`: actions `uploadMedia`, `getImageBase64FromDriveId`, `batchGetImageBase64FromDriveIds`, `syncWorkbookToSheet`.
 - `Gallery.gs`: action `galleryUpload` (Item Gallery, `docs/plans/item-gallery-drive-local-2026-12-20.md`). Setup below.
+- `Notes.gs`: actions `saveNote` and `readNotes` (Drive folder `Onyx Notes`, one Google Doc per day). Setup below.
 - `Auth.gs`: `requireRole_()` runs first in `doPost`. Every call needs a valid Supabase access token
   (`accessToken` in the body, sent by `scriptBody()` in `src/lib/utils.tsx`). Image reads are open to any
   active app user. Uploads and the Sheets sync need Developer, Admin, ClientBoss or ClientAccounting.
@@ -42,3 +43,15 @@ The new script rejects the old app, which sends no token.
 5. **Redeploy at the same URL** (Manage deployments > Edit > New version), as above.
 6. **Check:** publish one 826 item from the app; the folder `Onyx Gallery/826/<Type>/<Shape>/<tagid>/` must appear,
    shared "anyone with link". Publish it again: file ids must stay the same.
+
+## Notes.gs setup (Ramses, works without Supabase for the robot and the stick)
+
+1. Open **Onyx inventory appi**. Add a script file named `Notes` and paste in `apps-script/Notes.gs`.
+   Replace all of `Code.gs` with `apps-script/Code.gs`. Save. `Gallery.gs` must be there too (shared folder helper).
+2. Run `setupNotes`. Google asks for the Google Docs permission: allow it. The log shows the notes key.
+3. Run `selfTestNotes`. The log must end with `selfTestNotes passed`.
+4. **Redeploy at the same URL** (Manage deployments > Edit > New version), as above.
+5. In each device's setup page, paste the key in "Clave de notas" and save.
+
+**Lost device:** delete the script property `NOTES_KEY`, run `setupNotes` again and enter the new key in the devices you keep.
+No redeploy is needed.

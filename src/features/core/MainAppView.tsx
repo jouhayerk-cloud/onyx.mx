@@ -65,6 +65,8 @@ import { islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import { SyncStatusBadge } from '../../components/SyncStatusBadge';
 import { ViewSkeleton } from '../../components/ui/ViewSkeleton';
 import { useRemoteControl } from '../pico/useRemoteControl';
+import { useNoteTool } from '../../components/NoteDialog';
+import { useRobotLink } from '../pico/live/useRobotLink';
 import { useWebMcpTools } from '../webmcp/useWebMcpTools';
 import { tr } from '../../lib/i18n';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -145,6 +147,8 @@ export function MainAppView() {
 
     // OnyxChan Remote State Control — listens for Supabase Realtime broadcasts
     useRemoteControl();
+    useRobotLink();
+    useNoteTool();
     useWebMcpTools();
 
     // Deep Link Effect

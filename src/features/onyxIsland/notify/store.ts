@@ -78,6 +78,7 @@ function loadHistory() {
         ...item,
         render: undefined,
         actions: undefined,
+        icon: undefined,
       })) as IslandNotification[];
   } catch (e) {
     console.error('Failed to load notification history', e);
@@ -93,7 +94,7 @@ function schedulePersist() {
     persistTimer = null;
     lastPersistTime = Date.now();
     try {
-      const toSave = history.map(({ render, actions, ...rest }) => ({ ...rest, message: rest.message.slice(0, 500) }));
+      const toSave = history.map(({ render, actions, icon, ...rest }) => ({ ...rest, message: rest.message.slice(0, 500) }));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
     } catch (e) {}
   }, delay);
@@ -159,6 +160,23 @@ export function pushNotification(input: NotifyInput): string {
   const duration = input.duration !== undefined ? input.duration : DEFAULT_DURATIONS[kind];
   const source = input.source || 'app';
   const message = input.message || '';
+
+  if (input.id && input.ephemeral) {   // a live readout on screen updates in place; it is not in the history
+    const live = currentToast?.id === input.id ? currentToast : queuedToast?.id === input.id ? queuedToast : null;
+    if (live) {
+      const updated: IslandNotification = { ...live, kind, message, duration, title: input.title, icon: input.icon, actions: input.actions };
+      if (live === queuedToast) {
+        queuedToast = { ...updated, updatedAt: now };
+      } else if (queuedToast) {
+        currentToast = updated;   // others wait: keep the running timer
+      } else {
+        currentToast = { ...updated, updatedAt: now };
+        startToastTimer(currentToast);
+      }
+      updateSnapshot();
+      return live.id;
+    }
+  }
 
   if (input.id) {
     const existingIdx = history.findIndex((n) => n.id === input.id);
@@ -247,6 +265,7 @@ export function pushNotification(input: NotifyInput): string {
     message,
     render: input.render,
     actions: input.actions,
+    icon: input.icon,
     duration,
     source,
     createdAt: now,
@@ -329,6 +348,11 @@ export function dismissNotification(id?: string) {
     updateSnapshot();
     schedulePersist();
   }
+}
+
+/** True while the toast is on screen or next in line. */
+export function isNotificationLive(id: string): boolean {
+  return currentToast?.id === id || queuedToast?.id === id;
 }
 
 export function markAllRead() {

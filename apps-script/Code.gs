@@ -17,6 +17,7 @@ function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
     const action = data.action;
+    if (isNotesDeviceCall_(data)) return jsonResponse(handleNotes_(data, true)); // Notes.gs: robot and stick, notes only
     requireRole_(data); // Auth.gs: throws unless the Supabase token is valid and the role may call this action
     switch (action) {
       case 'uploadMedia':
@@ -29,6 +30,9 @@ function doPost(e) {
         return jsonResponse(handleBatchGetImageBase64(data.fileIds));
       case 'galleryUpload':
         return jsonResponse(handleGalleryUpload(data)); // Gallery.gs
+      case 'saveNote':
+      case 'readNotes':
+        return jsonResponse(handleNotes_(data, false)); // Notes.gs
       default:
         return jsonResponse({ status: 'error', message: 'Unknown action: ' + action });
     }

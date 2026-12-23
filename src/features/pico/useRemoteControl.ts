@@ -23,6 +23,8 @@ import {
   onyxRequestSendAtom,
 } from '../../lib/atoms';
 import type { Atom, WritableAtom } from 'jotai';
+import { tr, trf } from '../../lib/i18n';
+import { pushNotification } from '../onyxIsland/notify/store';
 
 // Whitelist of atoms that OnyxChan is allowed to control remotely.
 // This prevents arbitrary state manipulation from the broadcast channel.
@@ -36,6 +38,22 @@ const REMOTE_CONTROLLABLE_ATOMS: Record<string, WritableAtom<any, [any], void>> 
   financeSubTabAtom,
   paymentsArtifactConfigAtom,
 };
+
+/** What a robot tool changed on screen, in words. */
+export function describeRemoteChange(atomName: string, value: any): string {
+  const text = String(value ?? '').slice(0, 60);
+  switch (atomName) {
+    case 'activeViewAtom': return trf('Went to {view}', { view: tr(text.charAt(0).toUpperCase() + text.slice(1)) });
+    case 'inventorySearchTermAtom': return text ? trf('Searching for {term}', { term: text }) : tr('Search cleared');
+    case 'inventoryArtifactConfigAtom': return value?.isOpen ? trf('Showing {n} items', { n: value.itemIds?.length ?? 0 }) : tr('Item list closed');
+    case 'paymentsArtifactConfigAtom': return value?.isOpen ? tr('Showing payments') : tr('Payments closed');
+    case 'isUploadWizardOpenAtom': return value ? tr('Add item opened') : tr('Add item closed');
+    default: return tr('Filters or tab changed');
+  }
+}
+
+const notifyRemoteChange = (title: string) =>
+  pushNotification({ kind: 'agent', source: 'device', title, message: tr('Changed by the robot') });
 
 /**
  * Hook that listens to Supabase Realtime broadcasts from OnyxChan
@@ -68,6 +86,7 @@ export function useRemoteControl() {
         if (targetAtom) {
           store.set(targetAtom, value);
           console.log(`📡 OnyxChan updated: ${atomName}`, value);
+          notifyRemoteChange(describeRemoteChange(atomName, value));
         } else {
           console.warn(`⚠️ OnyxChan remote control blocked: "${atomName}" is not whitelisted.`);
         }
@@ -82,6 +101,7 @@ export function useRemoteControl() {
           // For now, we log it; the actual injection depends on OnyxChat's input atom.
           console.log(`🤖 OnyxChan AI Prompt received: "${prompt}"`);
           store.set(onyxRequestSendAtom, (prev: number) => prev + 1);
+          notifyRemoteChange(tr('Request sent to the assistant'));
         }
       })
 
@@ -89,13 +109,16 @@ export function useRemoteControl() {
       .on('broadcast', { event: 'BATCH_UPDATE' }, ({ payload }) => {
         const { updates } = payload;
         if (Array.isArray(updates)) {
+          const done: string[] = [];
           for (const { atomName, value } of updates) {
             const targetAtom = REMOTE_CONTROLLABLE_ATOMS[atomName];
             if (targetAtom) {
               store.set(targetAtom, value);
               console.log(`📡 OnyxChan batch updated: ${atomName}`, value);
+              done.push(describeRemoteChange(atomName, value));
             }
           }
+          if (done.length) notifyRemoteChange(done[done.length - 1]); // the last change is the specific one (view, then search)
         }
       })
 

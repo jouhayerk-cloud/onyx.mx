@@ -15,6 +15,7 @@ import { sentTruckIdAtom } from '../../lib/atoms';
 import { useSyncEngine } from '../../lib/syncEngine';
 import { setI18nLang, tr } from '../../lib/i18n';
 import { GeminiKeyDialog } from '../../components/GeminiKeyDialog';
+import { NoteDialog } from '../../components/NoteDialog';
 import { CheckCircle, AlertCircle, AlertTriangle, Info, Loader2 } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -366,6 +367,7 @@ export default function App() {
             </div>
           ) : user ? <MainAppView /> : <Login />}
           <GeminiKeyDialog />
+          <NoteDialog />
         </>
       )}
       </ErrorBoundary>
