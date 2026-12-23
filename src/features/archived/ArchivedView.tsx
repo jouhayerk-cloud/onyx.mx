@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
 import { userAtom, workbookDensityAtom } from '../../lib/atoms';
+import { NO_COLOUR_MAPS, useViewItemIds } from '../../lib/viewItems';
 import { tr } from '../../lib/i18n';
 import { vendors } from '../../lib/consts';
 import { ArchiveItemCard } from './ArchiveItemCard';
@@ -221,6 +222,7 @@ const InnerArchivedView: React.FC<{ isFinanceRole: boolean }> = ({ isFinanceRole
 
 /** Archived page: finance roles get the full view, everyone else the access gate. */
 export const ArchivedView: React.FC = () => {
+  useViewItemIds(NO_COLOUR_MAPS);
   const user = useAtomValue(userAtom);
   const isFinanceRole = user?.role === 'Developer' || user?.role === 'Admin';
 

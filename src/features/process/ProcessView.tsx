@@ -21,6 +21,7 @@ import {
     processActiveTabAtom,
     activeViewAtom
 } from '../../lib/atoms';
+import { useViewItemIds } from '../../lib/viewItems';
 import { supabase } from '../../lib/supabase';
 import {
     normalizeInventoryData,
@@ -230,6 +231,7 @@ export const ProcessView: React.FC = () => {
         }
         return items.filter(item => !s || item.itemId?.toLowerCase().includes(s) || item.shape?.toLowerCase().includes(s));
     }, [inventoryItems, searchTerm, vaultFilter]);
+    useViewItemIds(useMemo(() => filteredItems.map(i => i.row ?? i.id), [filteredItems]));
 
     /* --- Handlers --- */
 

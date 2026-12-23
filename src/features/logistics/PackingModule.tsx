@@ -9,6 +9,7 @@ import {
     packingSortKeyAtom, packingSortOrderAtom, packingSelectedIdsAtom,
     isCratePackingManagerOpenAtom, selectedInventoryIdsAtom
 } from '../../lib/atoms';
+import { useViewItemIds } from '../../lib/viewItems';
 import { exportToXLSX } from '../../lib/xlsxUtils';
 import ExcelJS from 'exceljs';
 import toast from '../onyxIsland/notify/toast';
@@ -512,6 +513,7 @@ export const PackingModule: React.FC = () => {
             return [];
         }
     }, [inventory, deferredSearch, exchangeRate, workbookPrefix, vendorFilter, sortKey, sortOrder]);
+    useViewItemIds(useMemo(() => processedItems.map(item => item.row), [processedItems]));
 
     const availableVendors = useMemo(() => {
         const vendorSet = new Set<string>();

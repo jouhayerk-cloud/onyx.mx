@@ -2008,13 +2008,14 @@ export const UnifiedInventoryView = () => {
 
     // Atomic update to derived stats atom: one render per data change
     useEffect(() => {
-        setFilteredStats({
+        // still loading is not a list without matches: the atom's own start value tells them apart
+        setFilteredStats(isLoading ? filteredInventoryStatsAtom.init : {
             count: displayItems.length,
             totalQty: totalCount,
             totalValue: totalValueMXN,
             ids: displayItems.map(i => i.row ?? i.data?.id ?? i.data?.itemId ?? '').filter(Boolean),
         });
-    }, [displayItems, totalCount, totalValueMXN, setFilteredStats]);
+    }, [isLoading, displayItems, totalCount, totalValueMXN, setFilteredStats]);
 
     // ── Scroll-container geometry shared by every virtualized mode ──────────────
     // The cards do not own their scrollbar: `.app-content` in MainAppView does, and

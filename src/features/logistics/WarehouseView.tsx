@@ -10,6 +10,7 @@ import {
     isPackingCrateWizardOpenAtom,
     truckMaxWeightAtom
 } from '../../lib/atoms';
+import { useViewItemIds } from '../../lib/viewItems';
 import { useDatabase } from '../../lib/hooks';
 import { CratesInventoryView } from './CratesInventoryView';
 import { CrateCutfileStencilView, BED_OPTIONS, MATERIAL_PRESETS } from './CrateCutfileStencilView';
@@ -377,6 +378,8 @@ export const WarehouseView: React.FC = () => {
         }
         return items;
     }, [availableItems, vendorFilter, searchQuery]);
+    // the crates tab publishes its own list
+    useViewItemIds(useMemo(() => (warehouseTab === 'available' ? filteredAvailableItems.map(i => i.id) : null), [warehouseTab, filteredAvailableItems]));
 
     // Unique vendors for filter pills
     const availableVendors = useMemo(() => {

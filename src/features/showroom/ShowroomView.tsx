@@ -16,6 +16,7 @@ import {
     selectedStoreIdsAtom,
     showroomTabAtom
 } from '../../lib/atoms';
+import { NO_COLOUR_MAPS, useViewItemIds } from '../../lib/viewItems';
 import { vendors, DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
 import { normalizeInventoryData, getCleanImageUrl, calculateCodesAndPrices, cmToImperial } from '../../lib/utils';
 import { 
@@ -102,6 +103,8 @@ export function ShowroomView() {
     const [exportType, setExportType] = useState<'regular' | 'catalog'>('regular');
     const [exportProgress, setExportProgress] = useState(0);
     const [exportStatus, setExportStatus] = useState('');
+
+    useViewItemIds(NO_COLOUR_MAPS);
 
     // Fetch items from dedicated showroom_items table
     const loadItems = useCallback(async () => {

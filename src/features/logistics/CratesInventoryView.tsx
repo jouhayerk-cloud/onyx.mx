@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase';
 import { unpackItems } from './packItems';
 import { useDatabase, useNotify } from '../../lib/hooks';
 import { cratesVersionAtom, logisticsSubTabAtom, isDummyModeAtom, inventoryAtom, exchangeRateAtom, TOP_BAR_SEARCH_ATOM, isCrateCreationModalOpenAtom, financeDataAtom, isWarehouseSelectionModeAtom, warehouseSelectedIdsAtom, showWarehouseExportWizardAtom, isCratePackingManagerOpenAtom, packingManagerTargetCrateIdAtom, CrateStatus} from '../../lib/atoms';
+import { useViewItemIds } from '../../lib/viewItems';
 import { computeCutTelemetry, generateProceduralCrateSvg, type PackedItemSpec } from '../../lib/logistics/boxesBridge';
 import { downloadLaserCutfileSvg, downloadLightBurnProject, generateLightBurnProjectXml } from '../../lib/logistics/boxesCliBridge';
 import { getCrateInternalVolume, getItemPaddedVolume, getCleanImageUrl, normalizeInventoryData, calculateCodesAndPrices, getCrateDisplayName } from '../../lib/utils';
@@ -2172,6 +2173,10 @@ export const CratesInventoryView: React.FC<{
         }
         return Object.values(groups);
     }, [filteredCrates, activeTab, containerTypeFilter, allInventory]);
+    useViewItemIds(useMemo(
+        () => filteredCrates.flatMap(c => (c.inventory_ids || '').split(',').filter(Boolean).map(entry => entry.split(':')[0])),
+        [filteredCrates],
+    ));
 
     const summary = useMemo(() => ({
         empty: crates.filter(c => c.status === 'Empty').length,

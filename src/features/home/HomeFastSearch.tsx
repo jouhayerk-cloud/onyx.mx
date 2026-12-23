@@ -8,6 +8,7 @@ import {
     userAtom,
     viewerSearchQueryAtom,
 } from '../../lib/atoms';
+import { useViewItemIds } from '../../lib/viewItems';
 import { vendors, DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
 import { NON_VENDOR_CODES } from '../entry/entryModel';
 import {
@@ -235,6 +236,8 @@ export const HomeFastSearch: React.FC<HomeFastSearchProps> = ({
         setShapeSel([]);
         setRemoteResults([]);
     };
+
+    useViewItemIds(useMemo(() => hybrid.results.map((entry) => entry.id), [hybrid.results]));
 
     const displayItems = useMemo(() => {
         if (hybrid.results.length > 0) {
