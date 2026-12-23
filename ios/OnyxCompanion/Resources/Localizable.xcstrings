@@ -697,6 +697,90 @@
           }
         }
       }
+    },
+    "Search Inventory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search Inventory" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Buscar inventario" } }
+      }
+    },
+    "Search: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Búsqueda: %@" } }
+      }
+    },
+    "Inventory results" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Inventory results" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Resultados de inventario" } }
+      }
+    },
+    "Total items" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Total items" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Artículos totales" } }
+      }
+    },
+    "No items matched %@. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No items matched %@. As of %@." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay artículos que coincidan con %@. Al %@." } }
+      }
+    },
+    "Found %lld items for %@: %@. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Found %lld items for %@: %@. As of %@." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se encontraron %lld artículos para %@: %@. Al %@." } }
+      }
+    },
+    "Found %lld items: %@. As of %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Found %lld items: %@. As of %@." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se encontraron %lld artículos: %@. Al %@." } }
+      }
+    },
+    "%lld items matched %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld items matched %@." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld artículos coinciden con %@." } }
+      }
+    },
+    "There are no indexed items yet. Open Onyx Companion to sync." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "There are no indexed items yet. Open Onyx Companion to sync." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay artículos indexados. Abre Onyx Companion para sincronizar." } }
+      }
+    },
+    "Opening item %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Opening item %@." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abriendo artículo %@." } }
+      }
+    },
+    "Opening crate %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Opening crate %@." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abriendo caja %@." } }
+      }
+    },
+    "Opening %@ in Onyx Companion." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Opening %@ in Onyx Companion." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abriendo %@ en Onyx Companion." } }
+      }
     }
   },
   "version" : "1.0"

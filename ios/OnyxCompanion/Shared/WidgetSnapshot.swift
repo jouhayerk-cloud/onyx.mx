@@ -17,9 +17,39 @@ enum WidgetSnapshot {
     static let appGroup = "group.com.onyx.companion"
     static let widgetKind = "OnyxLatestItems"
 
+    /// Candidate App Group identifiers: canonical ID first, then team-suffixed ID (for Sideloadly re-signs).
+    static var candidateAppGroups: [String] {
+        var groups = [appGroup]
+        if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
+            let baseBundleId = bundleId.hasSuffix(".widget")
+                ? String(bundleId.dropLast(".widget".count))
+                : bundleId
+            let derived = "group.\(baseBundleId)"
+            if derived != appGroup {
+                groups.append(derived)
+            }
+        }
+        return groups
+    }
+
+    /// First accessible App Group container URL from `candidateAppGroups`.
+    static var activeAppGroupContainer: URL? {
+        let fm = FileManager.default
+        for group in candidateAppGroups {
+            if let url = fm.containerURL(forSecurityApplicationGroupIdentifier: group) {
+                return url
+            }
+        }
+        return nil
+    }
+
+    static var hasAppGroup: Bool {
+        activeAppGroupContainer != nil
+    }
+
     /// The App Group container, or Application Support when a free-ID sideload stripped the group.
     static var folder: URL? {
-        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+        let base = activeAppGroupContainer
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         return base?.appendingPathComponent("LatestItems", isDirectory: true)
     }

@@ -16,6 +16,11 @@ export interface WidgetCard {
 const MAX_CARDS = 12;
 let lastSent = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
+let lastWidgetSync: { count: number; syncedAt: string | null } = { count: 0, syncedAt: null };
+
+export function getWidgetSyncStatus(): { count: number; syncedAt: string | null } {
+    return { ...lastWidgetSync };
+}
 
 /** The newest items as widget cards, in the inventory card's words (UnifiedInventoryCard). */
 export function toWidgetCards(records: any[]): WidgetCard[] {
@@ -51,6 +56,7 @@ export function pushLatestToWidget(records: any[]): void {
         const json = JSON.stringify(cards);
         if (json === lastSent) return;
         lastSent = json;
+        lastWidgetSync = { count: cards.length, syncedAt: new Date().toISOString() };
         handler.postMessage({ items: cards });
     }, 2000);
 }

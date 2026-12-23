@@ -318,9 +318,9 @@ struct OnyxLiquidGlassDock: View {
         return false
     }
 
-    /// The real App Group container, not WidgetSnapshot.folder (that falls back to Application Support).
+    /// True when any candidate App Group container is accessible (canonical or Sideloadly-suffixed).
     private var hasAppGroup: Bool {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroup) != nil
+        WidgetSnapshot.hasAppGroup
     }
 
     private var embeddingStatusText: String {

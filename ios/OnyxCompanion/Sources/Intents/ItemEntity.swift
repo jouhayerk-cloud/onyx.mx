@@ -52,6 +52,65 @@ enum ItemIndexStore {
         }
         return date.formatted(date: .abbreviated, time: .shortened)
     }
+
+    /// Searches indexed items with optional text query and structured filters.
+    static func search(
+        query: String? = nil,
+        status: String? = nil,
+        stone: String? = nil,
+        shape: String? = nil,
+        vendorCode: String? = nil,
+        limit: Int = 10
+    ) -> (matches: [ItemEntity], total: Int, syncedAt: String?) {
+        let snapshot = loadSnapshot()
+        let wantedStatus = (status ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let wantedStone = (stone ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let wantedShape = (shape ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let wantedVendor = (vendorCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmedQuery = (query ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let compactQuery = compact(trimmedQuery)
+
+        let filtered = snapshot.items.filter { item in
+            if !wantedStatus.isEmpty && item.status.lowercased() != wantedStatus { return false }
+            if !wantedVendor.isEmpty && item.vendorCode.lowercased() != wantedVendor { return false }
+            if !wantedStone.isEmpty && !item.stone.localizedCaseInsensitiveContains(wantedStone) { return false }
+            if !wantedShape.isEmpty && !item.shape.localizedCaseInsensitiveContains(wantedShape) { return false }
+            return true
+        }
+
+        let ranked: [ItemEntity]
+        if trimmedQuery.isEmpty {
+            ranked = filtered
+        } else {
+            var exactBarcode: [ItemEntity] = []
+            var subBarcode: [ItemEntity] = []
+            var textMatches: [ItemEntity] = []
+            for item in filtered {
+                let compactCode = compact(item.barcode)
+                if !compactQuery.isEmpty && compactCode == compactQuery {
+                    exactBarcode.append(item)
+                } else if !compactQuery.isEmpty && compactCode.contains(compactQuery) {
+                    subBarcode.append(item)
+                } else if item.shape.localizedCaseInsensitiveContains(trimmedQuery)
+                    || item.shortDescription.localizedCaseInsensitiveContains(trimmedQuery)
+                    || item.stone.localizedCaseInsensitiveContains(trimmedQuery)
+                    || item.crateId.localizedCaseInsensitiveContains(trimmedQuery)
+                    || item.book.localizedCaseInsensitiveContains(trimmedQuery)
+                    || item.id.localizedCaseInsensitiveContains(trimmedQuery) {
+                    textMatches.append(item)
+                }
+            }
+            ranked = exactBarcode + subBarcode + textMatches
+        }
+
+        return (Array(ranked.prefix(max(1, limit))), ranked.count, snapshot.syncedAt)
+    }
+
+    /// Finds the single best matching item for a spoken barcode, id, or short query.
+    static func findBestMatch(for rawQuery: String) -> (item: ItemEntity?, syncedAt: String?) {
+        let result = search(query: rawQuery, limit: 1)
+        return (result.matches.first, result.syncedAt)
+    }
 }
 
 /// Spotlight-indexed representation of an inventory item (no cost or financial fields).
@@ -70,6 +129,17 @@ struct ItemEntity: AppEntity, Codable, Identifiable, Hashable, Sendable {
     let size: String
     let vendorCode: String
     let book: String
+
+    /// Unprefixed row id for matching cached thumbnails (`WidgetSnapshot.imageFile(for:)`).
+    var rawRowId: String {
+        if id.hasPrefix("inventory:") {
+            return String(id.dropFirst("inventory:".count))
+        }
+        if id.hasPrefix("production:") {
+            return String(id.dropFirst("production:".count))
+        }
+        return id
+    }
 
     var displayRepresentation: DisplayRepresentation {
         let titleText = [barcode, shape, shortDescription]

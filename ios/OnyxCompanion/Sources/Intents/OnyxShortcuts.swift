@@ -66,5 +66,14 @@ struct OnyxShortcuts: AppShortcutsProvider {
                 shortTitle: "Latest Items",
                 systemImageName: "clock"
             )
+            AppShortcut(
+                intent: SearchInventoryIntent(),
+                phrases: [
+                    "Search inventory in \(.applicationName)",
+                    "Find items in \(.applicationName)"
+                ],
+                shortTitle: "Search Inventory",
+                systemImageName: "text.magnifyingglass"
+            )
     }
 }

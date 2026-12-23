@@ -43,6 +43,11 @@ const VALID_VIEW_SET = new Set<string>(VALID_VIEWS);
 
 let lastSent = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
+let lastSiriSync: { count: number; syncedAt: string | null } = { count: 0, syncedAt: null };
+
+export function getSiriSyncStatus(): { count: number; syncedAt: string | null } {
+    return { ...lastSiriSync };
+}
 
 function toSiriItems(records: any[]): SiriIndexItem[] {
     const out: SiriIndexItem[] = [];
@@ -79,7 +84,9 @@ export function pushSiriIndex(records: any[]): void {
         const json = JSON.stringify(items);
         if (json === lastSent) return;
         lastSent = json;
-        handler.postMessage({ op: 'index', items, syncedAt: new Date().toISOString() });
+        const syncedAt = new Date().toISOString();
+        lastSiriSync = { count: items.length, syncedAt };
+        handler.postMessage({ op: 'index', items, syncedAt });
     }, 2000);
 }
 
@@ -90,6 +97,7 @@ export function clearSiriIndex(): void {
     if (!handler) return;
     clearTimeout(timer);
     lastSent = '';
+    lastSiriSync = { count: 0, syncedAt: null };
     handler.postMessage({ op: 'clear' });
 }
 

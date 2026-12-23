@@ -13,9 +13,14 @@ import {
     ChevronRight,
     Globe,
     Terminal,
+    Smartphone,
+    LayoutGrid,
 } from 'lucide-react';
 import { buildSiriSetupPrompt, resolveSiriEndpoint } from './siriPrompt';
 import { siriTokenPendingAtom } from './siriState';
+import { isCompanionAvailable } from '../../lib/ai/providers/companion';
+import { getSiriSyncStatus } from '../../lib/companionSiri';
+import { getWidgetSyncStatus } from '../../lib/companionWidget';
 
 interface SiriTokenItem {
     id: string;
@@ -53,6 +58,9 @@ export const SiriAccessPanel: React.FC = () => {
     const [language] = useAtom(languageAtom);
     const isBusy = isLoading || isCreating || revokingId !== null;
     const siriEndpoint = resolveSiriEndpoint(import.meta.env.VITE_SUPABASE_URL);
+    const inCompanion = isCompanionAvailable();
+    const siriSync = inCompanion ? getSiriSyncStatus() : null;
+    const widgetSync = inCompanion ? getWidgetSyncStatus() : null;
 
     const copyText = async (text: string, onSuccess: () => void) => {
         try {
@@ -259,6 +267,113 @@ export const SiriAccessPanel: React.FC = () => {
 
     return (
         <>
+            {inCompanion && (
+                <div className="sk-group" style={{ marginBottom: 12 }}>
+                    <div className="sk-row">
+                        <div className="sk-row-icon">
+                            <Smartphone size={14} />
+                        </div>
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("On-Device Siri, Shortcuts & Widget")}</span>
+                            <span className="sk-row-sub">
+                                {tr("Local Spotlight index & App Intents (no cloud token required)")}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <span className="sk-badge" data-tone={siriSync && siriSync.count > 0 ? 'ok' : undefined}>
+                                {siriSync && siriSync.count > 0
+                                    ? `${siriSync.count} ${tr("items")}`
+                                    : tr("Syncing...")}
+                            </span>
+                        </div>
+                    </div>
+                    <div className="sk-row">
+                        <div className="sk-row-icon">
+                            <Mic size={14} />
+                        </div>
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Siri index")}</span>
+                            <span className="sk-row-sub">
+                                {siriSync?.syncedAt
+                                    ? `${tr("Last synced")}: ${formatDate(siriSync.syncedAt)}`
+                                    : tr("Waiting for inventory sync")}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <span className="sk-badge" data-tone={siriSync && siriSync.count > 0 ? 'ok' : undefined}>
+                                {siriSync && siriSync.count > 0 ? tr("Ready") : tr("Pending")}
+                            </span>
+                        </div>
+                    </div>
+                    <div className="sk-row">
+                        <div className="sk-row-icon">
+                            <LayoutGrid size={14} />
+                        </div>
+                        <div className="sk-row-label">
+                            <span className="sk-row-title">{tr("Home Screen Widget")}</span>
+                            <span className="sk-row-sub">
+                                {widgetSync?.syncedAt
+                                    ? `${tr("Onyx Latest")}: ${widgetSync.count} ${tr("cards synced")}`
+                                    : tr("Onyx Latest (Small, Medium, Large)")}
+                            </span>
+                        </div>
+                        <div className="sk-row-value">
+                            <span className="sk-badge" data-tone={widgetSync && widgetSync.count > 0 ? 'ok' : undefined}>
+                                {widgetSync && widgetSync.count > 0 ? `${widgetSync.count}` : tr("Pending")}
+                            </span>
+                        </div>
+                    </div>
+                    <details className="sk-disclosure">
+                        <summary className="sk-row">
+                            <ChevronRight size={14} className="sk-chevron" />
+                            <span className="sk-row-label">
+                                <span className="sk-row-title">{tr("Voice phrases (Siri & Shortcuts)")}</span>
+                                <span className="sk-row-sub">{tr("Ready-to-say EN / ES phrases")}</span>
+                            </span>
+                        </summary>
+                        <div className="sk-row">
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">{language === 'es' ? 'Buscar inventario' : 'Search Inventory'}</span>
+                                <span className="sk-row-sub sk-mono">
+                                    {language === 'es'
+                                        ? '"Busca en el inventario en Onyx Companion"'
+                                        : '"Search inventory in Onyx Companion"'}
+                                </span>
+                            </div>
+                        </div>
+                        <div className="sk-row">
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">{language === 'es' ? 'Contar artículos' : 'Count Items'}</span>
+                                <span className="sk-row-sub sk-mono">
+                                    {language === 'es'
+                                        ? '"Cuántos artículos hay en Onyx Companion"'
+                                        : '"Count items in Onyx Companion"'}
+                                </span>
+                            </div>
+                        </div>
+                        <div className="sk-row">
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">{language === 'es' ? 'Últimos artículos' : 'Latest Items'}</span>
+                                <span className="sk-row-sub sk-mono">
+                                    {language === 'es'
+                                        ? '"Qué hay de nuevo en Onyx Companion"'
+                                        : '"What is new in Onyx Companion"'}
+                                </span>
+                            </div>
+                        </div>
+                        <div className="sk-row">
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">{language === 'es' ? 'Estado y búsqueda' : 'Item Status & Lookup'}</span>
+                                <span className="sk-row-sub sk-mono">
+                                    {language === 'es'
+                                        ? '"Estado de [artículo] en Onyx Companion"'
+                                        : '"Status of [item] in Onyx Companion"'}
+                                </span>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            )}
             <div className="sk-group">
                 {errorMessage && (
                     <div className="sk-row" role="alert">
