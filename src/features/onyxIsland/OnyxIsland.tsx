@@ -7,11 +7,11 @@ import { useGaze } from '../onyxAgent/face/useGaze';
 import { onyxAgentPhaseAtom } from '../onyxAgent/agentState';
 import { useIslandNotifications, pushNotification } from './notify/store';
 import { tr } from '../../lib/i18n';
-import { islandModeAtom, islandPaneAtom, islandStackOpenAtom, islandItemAtom, islandChanDraftAtom, expressionForKind, islandDeployAtom, islandSizeAtom, type IslandReadout, type IslandPane, type IslandDeploy } from './islandState';
+import { islandModeAtom, islandPaneAtom, islandStackOpenAtom, islandChanDraftAtom, expressionForKind, islandDeployAtom, islandSizeAtom, type IslandReadout, type IslandPane, type IslandDeploy } from './islandState';
 import { SPRING, SPRING_BOUNCY, FACE_DEPLOY_DELAY_MS } from './motion/tokens';
 import { allToolsAtom, pinnedToolsAtom, isToolPinned, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import type { ToolDescriptor } from '../../lib/toolRegistry';
-import { userAtom, activeViewAtom, SelectedItemDataAtom } from '../../lib/atoms';
+import { userAtom, activeViewAtom } from '../../lib/atoms';
 import { IslandLaunchers } from './IslandLaunchers';
 import { IslandToolsGrid } from './IslandToolsGrid';
 import { IslandHeader, displayNameOf, greeting } from './IslandHeader';
@@ -141,9 +141,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   const commandsEnabled = useAtomValue(islandCommandsEnabledAtom);
   const user = useAtomValue(userAtom) as { name?: string; email?: string; role?: string } | null;
   const activeView = useAtomValue(activeViewAtom);
-  const listItem = useAtomValue(islandItemAtom);
-  const storedItem = useAtomValue(SelectedItemDataAtom);
-  const selectedItem = listItem ?? storedItem;
 
   const isReduced = useReducedMotion();
   const transition = isReduced ? { duration: 0 } : mode === 'rest' ? SPRING_BOUNCY : SPRING;
@@ -265,14 +262,8 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
     };
   }, [isInventoryRibbon, mode]);
   
-  const leftFit = fitTools(budget, leftLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
-  let rightFit = fitTools(budget, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
-  // tools with no launcher (not pinned, or past the cap) still need More, even when every launcher fits: make room for it
-  const moreForHidden = leftFit.overflow.length === 0 && rightFit.overflow.length === 0
-    && allTools.length > leftLaunchers.length + rightLaunchers.length + subRow.length;
-  if (moreForHidden && rightFit.width + islandIconWidth > budget) {
-    rightFit = fitTools(budget - islandIconWidth, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, 0);   // More is already taken off the budget
-  }
+  const leftFit = fitTools(budget, leftLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, 0);
+  const rightFit = fitTools(budget, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, 0);
 
   const currentLevel = isShelfVisible ? 3 : (storedDeploy === 'auto' ? Math.max(leftFit.level, rightFit.level) : storedDeploy);
   const minLevel = hasLaunchers ? 1 : 0;
@@ -399,8 +390,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
   const handleFaceClick = () => {
     if (mode !== 'rest') return;
-    if (activeView === 'inventory' && listItem) setPane('item');   // Chan and Inbox stay in the stack below it
-    else if (pane === 'item') setPane('chat');   // an item opened earlier does not follow to another view
+    setPane('chat');
     setMode('surface');
   };
 
@@ -570,7 +560,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                   setStoredDeploy('auto');
                   setTempShelfOpen(false);
                 }}
-                onMore={() => { setMode('surface'); setPane('tools'); }}
                 onAskChan={(t) => {
                   if (t) setChanDraft(t);
                   setPane('chat');
@@ -595,8 +584,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                       tools={leftFit.visible}
                       onRun={runTool}
                       showLabels={leftFit.showLabels}
-                      overflow={leftFit.overflow.length > 0}
-                      onMore={() => { setMode('surface'); setPane('tools'); }}
                       reverse
                     />
                     {leftLaunchers.length > 0 && <span className="isl-sep" aria-hidden="true" />}
@@ -623,8 +610,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                       tools={rightFit.visible}
                       onRun={runTool}
                       showLabels={rightFit.showLabels}
-                      overflow={rightFit.overflow.length > 0 || moreForHidden}
-                      onMore={() => { setMode('surface'); setPane('tools'); }}
                     />
                     {hasLaunchers && (
                       <button
@@ -684,7 +669,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                     <IslandStackPanel id="chat" title="Chan" icon={MessageCircle} open={stackOpen.chat} grow={3} onToggle={() => setStackOpen(p => ({ ...p, chat: !p.chat }))}>
                       <ChanPane view={activeView} onClose={() => setMode('rest')} />
                     </IslandStackPanel>
-                    <IslandStackPanel id="notifications" title={tr('Inbox')} icon={Bell} open={stackOpen.notifications} grow={2} badge={unread} onToggle={() => setStackOpen(p => ({ ...p, notifications: !p.notifications }))}>
+                    <IslandStackPanel id="notifications" title={tr('Inbox')} icon={Bell} open={stackOpen.notifications} grow={1} badge={unread} onToggle={() => setStackOpen(p => ({ ...p, notifications: !p.notifications }))}>
                       <InboxPane onClose={() => setMode('rest')} />
                     </IslandStackPanel>
                   </Suspense>

@@ -26,20 +26,6 @@ function getRelativeTime(timestamp: number, now: number): string {
     return new Date(timestamp).toLocaleDateString();
 }
 
-function getCalendarDayGroup(timestamp: number, now: number): 'today' | 'yesterday' | 'earlier' {
-    const itemDate = new Date(timestamp);
-    const nowDate = new Date(now);
-
-    const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
-    const startOfItem = new Date(itemDate.getFullYear(), itemDate.getMonth(), itemDate.getDate()).getTime();
-
-    const diffDays = Math.round((startOfToday - startOfItem) / 86400000);
-
-    if (diffDays <= 0) return 'today';
-    if (diffDays === 1) return 'yesterday';
-    return 'earlier';
-}
-
 interface NotificationRowProps {
     notification: IslandNotification;
     now: number;
@@ -233,18 +219,6 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
         return [...filteredHistory].sort((a, b) => b.createdAt - a.createdAt);
     }, [filteredHistory]);
 
-    const todayItems = useMemo(() => {
-        return sortedHistory.filter((i) => getCalendarDayGroup(i.createdAt, now) === 'today');
-    }, [sortedHistory, now]);
-
-    const yesterdayItems = useMemo(() => {
-        return sortedHistory.filter((i) => getCalendarDayGroup(i.createdAt, now) === 'yesterday');
-    }, [sortedHistory, now]);
-
-    const earlierItems = useMemo(() => {
-        return sortedHistory.filter((i) => getCalendarDayGroup(i.createdAt, now) === 'earlier');
-    }, [sortedHistory, now]);
-
     return (
         <div className="isl-pane isl-inbox-pane">
             <span className="sr-only" aria-live="polite">
@@ -276,121 +250,59 @@ export const InboxPane: React.FC<{ onClose: () => void }> = ({ onClose: _onClose
                     ))}
                 </div>
 
-                <div className="isl-inbox-actions">
-                    {confirmingClear ? (
-                        <div className="isl-inbox-confirm" role="alert">
-                            <span className="isl-caption isl-inbox-confirm-prompt">
-                                {tr('Clear all notifications?')}
-                            </span>
+                {rows.length > 0 && (
+                    <div className="isl-inbox-actions">
+                        {confirmingClear ? (
+                            <div className="isl-inbox-confirm" role="alert">
+                                <button
+                                    type="button"
+                                    className="isl-btn isl-btn--ghost"
+                                    onClick={() => setConfirmingClear(false)}
+                                >
+                                    {tr('Cancel')}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="isl-btn isl-btn--primary"
+                                    onClick={() => {
+                                        clearHistory();
+                                        setConfirmingClear(false);
+                                    }}
+                                >
+                                    {tr('Clear')}
+                                </button>
+                            </div>
+                        ) : (
                             <button
                                 type="button"
                                 className="isl-btn isl-btn--ghost"
-                                onClick={() => setConfirmingClear(false)}
-                            >
-                                {tr('Cancel')}
-                            </button>
-                            <button
-                                type="button"
-                                className="isl-btn isl-btn--primary"
-                                onClick={() => {
-                                    clearHistory();
-                                    setConfirmingClear(false);
-                                }}
-                            >
-                                {tr('Clear')}
-                            </button>
-                        </div>
-                    ) : (
-                        <>
-                            <button
-                                type="button"
-                                className="isl-btn isl-btn--ghost"
-                                disabled={unread === 0}
-                                onClick={markAllRead}
-                            >
-                                {tr('Mark all read')}
-                            </button>
-                            <button
-                                type="button"
-                                className="isl-btn isl-btn--ghost"
-                                disabled={history.length === 0}
                                 onClick={() => setConfirmingClear(true)}
                             >
                                 {tr('Clear')}
                             </button>
-                        </>
-                    )}
-                </div>
+                        )}
+                    </div>
+                )}
             </div>
 
             <div className="isl-inbox-scroll">
                 {rows.length === 0 ? (
                     <div className="isl-inbox-empty">
-                        <Bell size={32} className="isl-inbox-empty-icon" aria-hidden="true" />
-                        <div className="isl-title isl-inbox-empty-title">{tr('Nothing yet')}</div>
-                        <div className="isl-caption isl-inbox-empty-caption">
-                            {tr("Exports, syncs and Chan's messages will appear here.")}
-                        </div>
+                        <Bell size={14} className="isl-inbox-empty-icon" aria-hidden="true" />
+                        <span>{tr('Nothing yet')}</span>
                     </div>
                 ) : sortedHistory.length === 0 ? (
                     <div className="isl-inbox-empty">
-                        <div className="isl-caption isl-inbox-empty-caption">
-                            {tr('No notifications in this filter.')}
-                        </div>
+                        <span>{tr('No notifications in this filter.')}</span>
                     </div>
                 ) : (
-                    <>
-                        {todayItems.length > 0 && (
-                            <div className="isl-inbox-group">
-                                <div className="isl-caption isl-inbox-group-title">
-                                    {tr('Today')}
-                                </div>
-                                <div className="isl-inbox-group-rows">
-                                    {todayItems.map((item) => (
-                                        <NotificationRow
-                                            key={item.id}
-                                            notification={item}
-                                            now={now}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {yesterdayItems.length > 0 && (
-                            <div className="isl-inbox-group">
-                                <div className="isl-caption isl-inbox-group-title">
-                                    {tr('Yesterday')}
-                                </div>
-                                <div className="isl-inbox-group-rows">
-                                    {yesterdayItems.map((item) => (
-                                        <NotificationRow
-                                            key={item.id}
-                                            notification={item}
-                                            now={now}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {earlierItems.length > 0 && (
-                            <div className="isl-inbox-group">
-                                <div className="isl-caption isl-inbox-group-title">
-                                    {tr('Earlier')}
-                                </div>
-                                <div className="isl-inbox-group-rows">
-                                    {earlierItems.map((item) => (
-                                        <NotificationRow
-                                            key={item.id}
-                                            notification={item}
-                                            now={now}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </>
+                    sortedHistory.map((item) => (
+                        <NotificationRow
+                            key={item.id}
+                            notification={item}
+                            now={now}
+                        />
+                    ))
                 )}
             </div>
         </div>

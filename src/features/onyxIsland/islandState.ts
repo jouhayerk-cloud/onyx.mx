@@ -30,7 +30,7 @@ export const islandChanDraftAtom = atom('' as string);
  */
 export const islandPaneAtom = atom<IslandPane>('chat');
 /** Which of the two always present panels are expanded (the other one shows only its header). */
-export const islandStackOpenAtom = atom<{ chat: boolean; notifications: boolean }>({ chat: true, notifications: true });
+export const islandStackOpenAtom = atom<{ chat: boolean; notifications: boolean }>({ chat: true, notifications: false });
 
 export function expressionForKind(kind: NotifyKind): OnyxChanFace {
   switch (kind) {
