@@ -353,6 +353,14 @@ export const IslandSidebar: React.FC = () => {
         (isPhoneDrawerOpen ? panelRef : toggleRef).current?.focus();
     }, [isPhoneDrawerOpen]);
 
+    // the phone drawer is modal: the page behind it takes no focus and is not read out
+    useEffect(() => {
+        if (!isPhoneDrawerOpen) return;
+        const page = document.querySelector('.app-content');
+        page?.setAttribute('inert', '');
+        return () => page?.removeAttribute('inert');
+    }, [isPhoneDrawerOpen]);
+
     const handleMouseEnter = () => {
         if (isPhone || (!isCompact && !isRail)) return;
         if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);

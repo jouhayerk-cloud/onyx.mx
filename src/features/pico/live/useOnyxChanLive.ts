@@ -11,7 +11,7 @@
  * Protocol: onyxchan-firmware/docs/plans/2026-12-20-onyxchan-app-live-integration.md
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { tr } from '../../../lib/i18n';
+import { tr, trf } from '../../../lib/i18n';
 import { robotLinkClosed, robotMessage } from './robotToasts';
 
 export interface OnyxChanTelemetry {
@@ -94,6 +94,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
   const [scans, setScans] = useState<OnyxChanScan[]>([]);
   const [lastPhotoUrl, setLastPhotoUrl] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const quietRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
   const lastJoy = useRef(0);
@@ -101,6 +102,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
   const keyQuery = key.trim() ? `k=${encodeURIComponent(key.trim())}` : '';
 
   const disconnect = useCallback(() => {
+    clearTimeout(quietRef.current);
     const ws = wsRef.current;
     wsRef.current = null;
     if (ws) {
@@ -116,23 +118,33 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     if (!urls) return;
     if (blockedByMixedContent(address)) {
       setStatus('error');
-      setError('This page is https: the browser blocks ws:// to the robot. Use the Tailscale wss:// address or run the app locally.');
+      setError(tr('This page is https: the browser blocks ws:// to the robot. Use the Tailscale wss:// address or run the app locally.'));
       return;
     }
     setStatus('connecting');
     setError(null);
     const ws = new WebSocket(`${urls.ws}/ws${keyQuery ? `?${keyQuery}` : ''}`);
     wsRef.current = ws;
+    let opened = false;
+    // Old readings must not look current once the link is gone.
+    const lost = () => {
+      setTelemetry(null);
+      setHistory([]);
+      setError(tr('Connection to the robot was lost.'));
+    };
     ws.onopen = () => {
+      opened = true;
       setStatus('connected');
       ws.send(robotHello(email));
       ws.send('{"type":"weight"}'); // the current reading; later changes are pushed
     };
     ws.onerror = () => {
       setStatus('error');
-      setError(`Could not reach the robot at ${urls.ws}/ws`);
+      setError(trf('Could not reach the robot at {url}', { url: `${urls.ws}/ws` }));
     };
     ws.onclose = () => {
+      clearTimeout(quietRef.current);
+      if (opened) lost();
       robotLinkClosed();
       setLinkedByEmail(false);
       setStatus(s => (s === 'error' ? s : 'idle'));
@@ -150,6 +162,9 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
         setLinkedByEmail(!!msg.linked && !!msg.byEmail);
         if (!msg.linked) setError(tr('This robot is linked to another user email. Scans and weight are not sent here.'));
       } else if (msg.type === 'telemetry') {
+        // A robot that loses power never closes the socket: 45 s without its 5 Hz telemetry means it is gone.
+        clearTimeout(quietRef.current);
+        quietRef.current = setTimeout(() => { disconnect(); robotLinkClosed(); lost(); }, 45_000);
         setTelemetry(msg);
         setHistory(h => (h.length >= HISTORY ? [...h.slice(h.length - HISTORY + 1), msg] : [...h, msg]));
       } else if (msg.type === 'scan' && typeof msg.tagId === 'string') {
@@ -158,7 +173,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
         onScanRef.current?.(scan);
       } else if (msg.type === 'photo') {
         if (msg.ok && typeof msg.url === 'string') setLastPhotoUrl(`${urls.http}${msg.url}`);
-        else setError(msg.error || 'Photo failed');
+        else setError(msg.error || tr('Photo failed'));
       }
     };
   }, [address, keyQuery, disconnect, email]); // eslint-disable-line react-hooks/exhaustive-deps

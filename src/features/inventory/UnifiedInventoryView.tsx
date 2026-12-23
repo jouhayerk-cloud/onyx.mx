@@ -75,6 +75,7 @@ import { loadSessionVectorIndex } from '../../lib/embeddings/syncToSupabase';
 import { supabase } from '../../lib/supabase';
 import toast from '../onyxIsland/notify/toast';
 import { islandItemAtom } from '../onyxIsland/islandState';
+import { firstPull } from '../../lib/database';
 import { vendors } from '../../lib/consts';
 import { InventorySkeletonGrid, InventorySkeletonList } from './InventorySkeleton';
 import { OnyxMiniLogo } from '../../components/OnyxLogo';
@@ -2129,13 +2130,14 @@ export const UnifiedInventoryView = () => {
 
     // ── Failed first load and empty results ──
     const syncStatus = useAtomValue(syncStatusAtom);
-    // The first pull (lib/database) reports no status, so a long wait with nothing counts as a failed load too.
+    // The first pull (lib/database) reports no status: nothing after it has ended counts as a failed load too.
     const [loadTimedOut, setLoadTimedOut] = useState(false);
     useEffect(() => {
         setLoadTimedOut(false);
         if (!isLoading) return;
-        const timer = setTimeout(() => setLoadTimedOut(true), 30_000);
-        return () => clearTimeout(timer);
+        // Never while the pull runs: Retry reloads the page and would throw away what it has downloaded.
+        const timer = setInterval(() => { if (!firstPull.running) setLoadTimedOut(true); }, 30_000);
+        return () => clearInterval(timer);
     }, [isLoading]);
 
     const setSearchTerm = useSetAtom(inventorySearchTermAtom);
@@ -2144,7 +2146,10 @@ export const UnifiedInventoryView = () => {
     const setContentFilter = useSetAtom(inventoryContentFilterAtom);
     const setMaterialColorFilter = useSetAtom(inventoryMaterialColorFilterAtom);
     const setHexRange = useSetAtom(inventoryHexRangeAtom);
+    const setVisibleWorkbooks = useSetAtom(visibleWorkbooksAtom);
     const clearSearchAndFilters = () => {
+        // Only when every season is off: Finance reads the same choice.
+        if (!Object.values(visibleWorkbooks).some(Boolean)) setVisibleWorkbooks({ v825: true, v326: true, v826: true });
         setSearchTerm(''); setTopBarSearch('');
         setStatusFilter('All'); setVendorFilter(['All']); setCategoryFilter('All'); setMaterialFilter('All');
         setShapeFilter([]); setContentFilter([]); setMaterialColorFilter([]); setHexRange(null);
@@ -2206,6 +2211,8 @@ export const UnifiedInventoryView = () => {
         const row = (items as any[]).find(x => String(x.row) === added[added.length - 1]);
         if (row?.data) setIslandItem(row.data);
     }, [expandedCards, items, setIslandItem]);
+    // Leaving the view (logout included) must not leave this row, with its vendor and price, in the island.
+    useEffect(() => () => setIslandItem(null), [setIslandItem]);
 
     return (
         <div className="flex-1 flex flex-col relative m-0 gap-0">
@@ -2236,7 +2243,7 @@ export const UnifiedInventoryView = () => {
                 >
 
                     {isLoading ? (
-                        loadTimedOut || syncStatus === 'error' ? (
+                        loadTimedOut || (syncStatus === 'error' && !firstPull.running) ? (
                             <div role="alert" className="ui-root col-span-full flex flex-col items-center gap-3 px-3 py-16 text-center">
                                 <p>{tr('Inventory did not load.')}</p>
                                 {/* A reload, not a version bump: that poll does nothing until a full pull has succeeded once. */}

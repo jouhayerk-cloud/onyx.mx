@@ -8,6 +8,7 @@ import type { PastChatSession } from '../onyxAgent/agentHistory';
 import { useOnyxAgentWiring } from '../onyxAgent/useOnyxAgentWiring';
 import { useOnyxVoice } from '../onyxAgent/useOnyxVoice';
 import { RichAgentMessage } from '../onyxAgent/components/RichAgentMessage';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { OnyxContextModal } from '../onyx/OnyxContextModal';
 import { isColibriAvailable, isCompanionAvailable } from '../../lib/ai/providers';
 import { getRoute, setRoute } from '../../lib/ai/routing';
@@ -220,6 +221,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
             if (activeStage !== 'canvas') {
                 onSelectStage('canvas');
             }
+            voice.cancelListening();   // or the recogniser sends the same words again when it ends
             agent.send(text);
             onTextChange('');
             if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -842,7 +844,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                     className="mb-2 px-3 py-1.5 rounded-xl text-xs font-semibold"
                     style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--ui-bad, #f87171)', border: '1px solid rgba(239,68,68,0.28)' }}
                 >
-                    {agent.error || voice.voiceError}
+                    {[agent.error, voice.voiceError].filter(Boolean).join(' ')}
                 </div>
             )}
 
@@ -850,21 +852,23 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
             <div className="onyx-cmdbar-dock">
                 {/* voice-glow (Libraries.dev, MIT): moves with the voice, also under reduced motion, so not mounted then. */}
                 {voiceBeamUsed && !reducedMotion && (
-                    <Suspense fallback={null}>
-                        <VoiceBeam
-                            aria-hidden
-                            className="onyx-cmdbar-voice"
-                            active={voice.isListening}
-                            level={voice.getMicLevel}
-                            colorVariant="mono"
-                            theme={theme === 'aqua' ? 'light' : 'dark'}
-                            idle={0.08}
-                            distortion={0}
-                            borderRadius={19}
-                        >
-                            <div style={{ height: '100%' }} />
-                        </VoiceBeam>
-                    </Suspense>
+                    <ErrorBoundary fallback={null}>
+                        <Suspense fallback={null}>
+                            <VoiceBeam
+                                aria-hidden
+                                className="onyx-cmdbar-voice"
+                                active={voice.isListening}
+                                level={voice.getMicLevel}
+                                colorVariant="mono"
+                                theme={theme === 'aqua' ? 'light' : 'dark'}
+                                idle={0.08}
+                                distortion={0}
+                                borderRadius={19}
+                            >
+                                <div style={{ height: '100%' }} />
+                            </VoiceBeam>
+                        </Suspense>
+                    </ErrorBoundary>
                 )}
                 <div className="onyx-cmdbar-bar">
                     <div className="onyx-cmdbar-bar-group">
@@ -994,6 +998,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
                         ref={textareaRef}
                         value={text}
                         onChange={(e) => {
+                            voice.cancelListening();   // typing takes over, so the next result cannot overwrite it
                             onTextChange(e.target.value);
                             e.target.style.height = 'auto';
                             e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;

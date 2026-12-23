@@ -305,8 +305,8 @@ serve(async (req) => {
     return new Response(
       JSON.stringify(item ? { found: true, data: legacy, artifact } : { found: false, data: null, artifact: null }),
       {
-        status: item ? 200 : 404,
-        headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }
+        status: item ? 200 : lookupError ? 500 : 404,
+        headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': item || !lookupError ? 'public, max-age=60' : 'no-store' }
       }
     )
   }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtomValue } from 'jotai';
 import { AnimatePresence, LazyMotion, domMax, m, useReducedMotion } from 'framer-motion';
@@ -78,19 +78,30 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
 
   const isTop = isMobile || activeView === 'welcome';
 
-  useEffect(() => {
-    if (!current) {
-      setExpanded(false);
-      setPaused(false);
-      return;
+  // expanding swaps the toggle button for another one: a keyboard user keeps the focus on it
+  const refocus = useRef(false);
+  const toggleRef = useCallback((el: HTMLButtonElement | null) => {
+    if (el && refocus.current) {
+      refocus.current = false;
+      el.focus();
     }
-    setExpanded(Boolean(current.render && !current.message));
-  }, [current?.id, current?.render, current?.message]);
+  }, []);
+
+  const wantsCard = Boolean(current?.render && !current.message);
+  useEffect(() => {
+    setExpanded(wantsCard);
+    // a toast that replaces a held one gets no pointerleave or blur to release it
+    setPaused(false);
+    resumeToastTimer();
+  }, [current?.id, wantsCard]);
 
   useEffect(() => {
     if (!current) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Escape in a field or a sheet is not meant for the toast
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || focused.closest('.onyx-toast-island-layer')) {
         dismissNotification(current.id);
       }
     };
@@ -111,7 +122,7 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
   const device = current?.source === 'device';   // robot readouts: second line and main action without expanding
   const visibleActions = (current?.actions ?? []).slice(0, 2);
   const peekText = current
-    ? (current.title || current.message || (current.kind === 'loading' ? tr('Working') : ''))
+    ? (current.title || current.message || (current.kind === 'loading' ? tr('Working') : tr('New notification')))
     : '';
   const cardTitle = current
     ? (current.title || (current.kind === 'loading' ? tr('Working') : current.message))
@@ -146,8 +157,6 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
               }}
               className={`oti-pill oti-pill--${current.kind}${expanded ? ' oti-pill--expanded' : ''}`}
               data-paused={paused ? 'true' : 'false'}
-              role={current.kind === 'error' ? 'alert' : 'status'}
-              aria-live={current.kind === 'error' ? 'assertive' : device && current.kind === 'loading' ? 'off' : 'polite'}
               onPointerEnter={() => {
                 setPaused(true);
                 pauseToastTimer();
@@ -166,7 +175,17 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                   resumeToastTimer();
                 }
               }}
-              onClick={() => setExpanded((v) => !v)}
+              onClick={(e) => {
+                const next = !expanded;
+                // a mouse is still over the toast after closing it; a finger is not
+                const pointer = (e.nativeEvent as PointerEvent).pointerType;
+                const held = next || (pointer ? pointer === 'mouse' : window.matchMedia('(hover: hover)').matches);
+                refocus.current = e.detail === 0;
+                setExpanded(next);
+                setPaused(held);
+                if (held) pauseToastTimer();
+                else resumeToastTimer();
+              }}
             >
               {!expanded ? (
                 <div className="oti-compact">
@@ -174,10 +193,10 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                     {current.icon ?? <KindIcon kind={current.kind} />}
                   </span>
 
-                  <div className="oti-text-col">
+                  <button type="button" ref={toggleRef} className="oti-text-col oti-toggle" aria-expanded={expanded}>
                     <span className="oti-message">{peekText}</span>
                     {device && cardBody && <span className="oti-note">{cardBody}</span>}
-                  </div>
+                  </button>
 
                   {(current.count > 1 || queued > 0) && (
                     <div className="oti-meta-badges">
@@ -227,11 +246,11 @@ export const OnyxToastIsland: React.FC<OnyxToastIslandProps> = ({ rect, isMobile
                       {current.icon ?? <KindIcon kind={current.kind} />}
                     </span>
 
-                    <div className="oti-card-title-col">
+                    <button type="button" ref={toggleRef} className="oti-card-title-col oti-toggle" aria-expanded={expanded}>
                       <span className="oti-kind-eyebrow">{kindWord(current.kind)}</span>
-                      {cardTitle && <div className="oti-card-title">{cardTitle}</div>}
-                      {cardBody && <div className="oti-card-body">{cardBody}</div>}
-                    </div>
+                      {cardTitle && <span className="oti-card-title">{cardTitle}</span>}
+                      {cardBody && <span className="oti-card-body">{cardBody}</span>}
+                    </button>
 
                     {current.count > 1 && (
                       <span className="oti-count-pill">&times;{current.count}</span>

@@ -271,7 +271,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   const moreForHidden = leftFit.overflow.length === 0 && rightFit.overflow.length === 0
     && allTools.length > leftLaunchers.length + rightLaunchers.length + subRow.length;
   if (moreForHidden && rightFit.width + islandIconWidth > budget) {
-    rightFit = fitTools(budget - islandIconWidth, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, islandIconWidth);
+    rightFit = fitTools(budget - islandIconWidth, rightLaunchers, deployForFit, getLabelWidthFn, islandIconWidth, 2, 0, 0);   // More is already taken off the budget
   }
 
   const currentLevel = isShelfVisible ? 3 : (storedDeploy === 'auto' ? Math.max(leftFit.level, rightFit.level) : storedDeploy);
@@ -400,6 +400,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   const handleFaceClick = () => {
     if (mode !== 'rest') return;
     if (activeView === 'inventory' && listItem) setPane('item');   // Chan and Inbox stay in the stack below it
+    else if (pane === 'item') setPane('chat');   // an item opened earlier does not follow to another view
     setMode('surface');
   };
 

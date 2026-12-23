@@ -1,7 +1,7 @@
 
-import React, { Suspense, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import React, { Suspense, startTransition, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import './topbarOverlay.css';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react';
 import {
     activeViewAtom,
     createViewActiveTabAtom,
@@ -206,7 +206,7 @@ export function MainAppView() {
 
         if (updated) {
             const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
-            window.history.replaceState(null, '', newUrl);
+            window.history.replaceState(window.history.state, '', newUrl);
         }
     }, [setInventoryArtifactConfig, setPaymentsArtifactConfig, user]);
 
@@ -269,6 +269,35 @@ export function MainAppView() {
         }
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [setActiveView]);
+
+    // Browser Back / Forward (and the iPhone edge swipe) move between views instead of leaving the app.
+    // Keep this below the effects that redirect the view on mount.
+    const store = useStore();
+    const historyStarted = useRef(false);
+    useEffect(() => {
+        // read the store: on mount it may already be ahead of this render (stored view, redirects)
+        const view = store.get(activeViewAtom) as string;
+        const started = historyStarted.current;
+        historyStarted.current = true;
+        if (window.history.state?.view === view || !viewAllowed(user?.role, view)) return;
+        if (started) window.history.pushState({ view }, '');
+        else window.history.replaceState({ ...window.history.state, view }, '');
+    }, [activeView, user?.role, store]);
+
+    useEffect(() => {
+        const onPopState = (e: PopStateEvent) => {
+            const view = e.state?.view;
+            if (!view || !viewAllowed(user?.role, view)) return;
+            startTransition(() => {
+                setActiveView(view);
+                // the sidebar picks the sub tab on the way into these two
+                if (view === 'warehouse') setLogisticsSubTab('empty');
+                if (view === 'trucking') setLogisticsSubTab('shipping');
+            });
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, [user?.role, setActiveView, setLogisticsSubTab]);
 
     const pageContent = (() => {
         if (isEditingMask || workflowStep === 'fullscreenEdit' || workflowStep === 'fullscreenView') {
@@ -391,11 +420,12 @@ export function MainAppView() {
 
                     <main className="flex-1 flex flex-col min-h-0 p-0 m-0">
                         {/* Suspense catches lazy-loaded view chunks during navigation */}
-                        <ErrorBoundary fallbackTitle="View Error">
-                            <Suspense fallback={<ViewSkeleton />}>
+                        <Suspense fallback={<ViewSkeleton />}>
+                            {/* keyed: one view's crash does not stay on the next; inside Suspense so a switch keeps the old view while loading */}
+                            <ErrorBoundary key={activeView} fallbackTitle={tr('View Error')}>
                                 {pageContent}
-                            </Suspense>
-                        </ErrorBoundary>
+                            </ErrorBoundary>
+                        </Suspense>
                     </main>
 
                     {/* Modals/wizards — mounted only while open. Unmounting drops

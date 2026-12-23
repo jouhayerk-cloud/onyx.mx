@@ -6,7 +6,7 @@
  * One accent. Status colours only for status. Contrast figures are against the glass surface (dark #12141b, Aqua #eef1ee).
  */
 
-.onyx-island {
+.onyx-island, .onyx-toast-island-layer {   /* custom toasts use the .isl-* pieces outside the island */
   /* text and icons */
   --isl-ink: var(--lq-ink, #ffffff);                              /* 17.6:1 */
   --isl-ink-2: rgba(255, 255, 255, 0.74);          /* 10.3:1 */
@@ -37,7 +37,7 @@
   --isl-focus: 0 0 0 2px var(--isl-surface-solid), 0 0 0 4px var(--isl-accent);
 }
 
-html.theme-aqua .onyx-island {
+html.theme-aqua :is(.onyx-island, .onyx-toast-island-layer) {
   --isl-ink: var(--lq-ink, #0b2a33);                              /* 13.2:1 */
   --isl-ink-2: #415a60;                            /* 6.5:1 */
   --isl-ink-3: #586e73;                            /* 4.7:1 */
@@ -57,7 +57,7 @@ html.theme-aqua .onyx-island {
 }
 
 @media (pointer: coarse) {
-  .onyx-island { --isl-target: 44px; }
+  .onyx-island, .onyx-toast-island-layer { --isl-target: 44px; }
 }
 
 @media (prefers-contrast: more) {
@@ -111,9 +111,9 @@ button.isl-row:hover { --isl-bg: var(--lq-fill-control-hover, var(--isl-fill-2))
 .isl-btn:active { --isl-bg: var(--isl-fill-3); }
 .isl-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 .isl-btn--primary { --isl-bg: var(--isl-accent); --isl-bd: transparent; color: var(--isl-accent-ink); }
-html.theme-aqua .onyx-island .isl-btn--primary { --isl-bg: #00aeef; }
+html.theme-aqua :is(.onyx-island, .onyx-toast-island-layer) .isl-btn--primary { --isl-bg: #00aeef; }
 .isl-btn--primary:hover { --isl-bg: color-mix(in srgb, var(--isl-accent) 88%, #fff); }
-html.theme-aqua .onyx-island .isl-btn--primary:hover { --isl-bg: #29bdf3; }
+html.theme-aqua :is(.onyx-island, .onyx-toast-island-layer) .isl-btn--primary:hover { --isl-bg: #29bdf3; }
 .isl-chip {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
   border-radius: var(--isl-radius-chip); font-size: 11px; font-weight: 600;
@@ -124,7 +124,7 @@ html.theme-aqua .onyx-island .isl-btn--primary:hover { --isl-bg: #29bdf3; }
 html.theme-aqua .onyx-island .isl-dot { background: #0094c4; }
 
 /* focus ring for every island control */
-.onyx-island :is(.isl-btn, .isl-row, .isl-tab, .isl-icon-btn, .isl-launcher, .isl-tile):focus-visible { outline: none; box-shadow: var(--isl-focus); }
+:is(.onyx-island, .onyx-toast-island-layer) :is(.isl-btn, .isl-row, .isl-tab, .isl-icon-btn, .isl-launcher, .isl-tile):focus-visible { outline: none; box-shadow: var(--isl-focus); }
 
 /* The bypass: wins over html.style-slab .onyx-island x3 button (slab.css rules in island.css). */
 html.style-slab .onyx-island.onyx-island.onyx-island.onyx-island.onyx-island.onyx-island :is(.isl-btn, .isl-row, .isl-tab, .isl-icon-btn, .isl-launcher, .isl-tile) {
@@ -136,5 +136,18 @@ html.style-slab .onyx-island.onyx-island.onyx-island.onyx-island.onyx-island.ony
   filter: none;
 }
 html.style-slab .onyx-island.onyx-island.onyx-island.onyx-island.onyx-island.onyx-island :is(.isl-btn, .isl-row, .isl-tab, .isl-icon-btn, .isl-launcher, .isl-tile):focus-visible {
+  box-shadow: var(--isl-focus) !important;
+}
+
+/* Same bypass for .isl-btn inside a custom toast, which also keeps the pill shape. */
+html.style-slab .onyx-toast-island-layer.onyx-toast-island-layer.onyx-toast-island-layer .isl-btn.isl-btn.isl-btn {
+  border-radius: var(--isl-radius-chip);
+  background-color: var(--isl-bg, transparent) !important;
+  border-color: var(--isl-bd, transparent) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.style-slab .onyx-toast-island-layer.onyx-toast-island-layer.onyx-toast-island-layer .isl-btn.isl-btn.isl-btn:focus-visible {
   box-shadow: var(--isl-focus) !important;
 }

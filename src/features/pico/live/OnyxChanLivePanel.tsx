@@ -21,8 +21,8 @@ const FACES = ['neutral', 'happy', 'love', 'surprised', 'sleepy', 'dizzy', 'sad'
 const GESTURES = ['nod', 'shake', 'left', 'right', 'up', 'down', 'center'];
 const BLE_STATE = ['off', 'idle', 'searching', 'connecting', 'connected']; // firmware scanner_ble_state_t order
 
-const card = 'rounded-2xl border border-white/5 bg-neutral-900/60 p-4';
-const chip = 'px-2.5 py-1 rounded-lg border border-white/10 bg-white/5 text-[11px] font-semibold text-neutral-200 hover:bg-white/10 disabled:opacity-40';
+const card = 'liquid-panel p-4';
+const chip = 'liquid-control px-2.5 py-1 text-[11px] font-semibold disabled:opacity-40 pointer-coarse:min-h-11';
 
 const Spark: React.FC<{ label: string; unit: string; values: number[]; color: string; icon: React.ReactNode }> = ({ label, unit, values, color, icon }) => {
   const last = values.length ? values[values.length - 1] : undefined;
@@ -33,9 +33,9 @@ const Spark: React.FC<{ label: string; unit: string; values: number[]; color: st
   }
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-neutral-500">
+      <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-(--lq-ink)/60">
         <span className="flex items-center gap-1.5">{icon}{label}</span>
-        <span className="font-mono text-neutral-200 normal-case tracking-normal">{last === undefined ? '-' : `${last.toFixed(1)} ${unit}`}</span>
+        <span className="font-mono text-(--lq-ink) normal-case tracking-normal">{last === undefined ? '-' : `${last.toFixed(1)} ${unit}`}</span>
       </div>
       <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="w-full h-8">
         <path d={path} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
@@ -107,6 +107,7 @@ export const OnyxChanLivePanel: React.FC = () => {
   const [forwardScans, setForwardScans] = useState(() => localStorage.getItem('onyxchan.live.forward') !== '0');
   const [camLive, setCamLive] = useState(false);
   const [frame, setFrame] = useState<string | null>(null);
+  const [camError, setCamError] = useState(false);
   const [sayText, setSayText] = useState('');
   const setRealtimePayload = useSetAtom(picoRealtimePayloadAtom);
   const workflow = useAtomValue(picoWorkflowStateAtom);
@@ -140,13 +141,14 @@ export const OnyxChanLivePanel: React.FC = () => {
   // camera: fetch the next frame 100 ms after the last one loaded (the robot serves about 5-8 frames a second)
   useEffect(() => {
     if (!camLive) return;
-    let stop = false, timer: ReturnType<typeof setTimeout>;
+    let stop = false, fails = 0, timer: ReturnType<typeof setTimeout>;
+    setCamError(false);
     const next = () => {
       const url = live.cameraFrameUrl();
       if (!url || stop) return;
       const img = new Image();
-      img.onload = () => { if (!stop) { setFrame(url); timer = setTimeout(next, 100); } };
-      img.onerror = () => { if (!stop) timer = setTimeout(next, 1000); };
+      img.onload = () => { if (!stop) { fails = 0; setCamError(false); setFrame(url); timer = setTimeout(next, 100); } };
+      img.onerror = () => { if (!stop) { if (++fails > 1) setCamError(true); timer = setTimeout(next, 1000); } }; // one dropped frame is normal
       img.src = url;
     };
     next();
@@ -161,13 +163,13 @@ export const OnyxChanLivePanel: React.FC = () => {
       {/* connection */}
       <div className={`${card} flex flex-wrap items-center gap-3`}>
         <span className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-emerald-400' : live.status === 'connecting' ? 'bg-amber-400 animate-pulse' : live.status === 'error' ? 'bg-rose-500' : 'bg-neutral-600'}`} />
-        <span className="text-xs font-bold uppercase tracking-wider text-white">{tr('OnyxChan Live')}</span>
+        <span className="text-xs font-bold uppercase tracking-wider text-(--lq-ink)">{tr('OnyxChan Live')}</span>
         <button
-          className="flex-1 min-w-[220px] text-left bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-neutral-300 hover:border-white/20"
+          className="flex-1 min-w-[220px] text-left bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs font-mono text-(--lq-ink) hover:border-white/20"
           onClick={() => setShowAddresses(v => !v)}
           title={tr('Change addresses')}
         >
-          <span className="text-[10px] uppercase tracking-widest text-neutral-500 mr-2">{useTailnet ? tr('Tailscale') : tr('LAN')}</span>
+          <span className="text-[10px] uppercase tracking-widest text-(--lq-ink)/60 mr-2">{useTailnet ? tr('Tailscale') : tr('LAN')}</span>
           {address || tr('Set the robot address')}
         </button>
         <input
@@ -176,7 +178,7 @@ export const OnyxChanLivePanel: React.FC = () => {
           placeholder={tr('Camera key')}
           type="password"
           autoComplete="off"
-          className="w-32 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
+          className="w-32 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-(--lq-ink) font-mono"
         />
         {connected ? (
           <button className={chip} onClick={() => { setAuto(false); live.disconnect(); }}><Link2Off size={13} className="inline mr-1" />{tr('Disconnect')}</button>
@@ -184,32 +186,32 @@ export const OnyxChanLivePanel: React.FC = () => {
           <button className={chip} onClick={live.connect} disabled={!address.trim()}><Link2 size={13} className="inline mr-1" />{tr('Connect')}</button>
         )}
         {connected && live.linkedByEmail && (
-          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300"><UserCheck size={13} />{tr('Linked to your account')}</span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-(--ui-ok)"><UserCheck size={13} />{tr('Linked to your account')}</span>
         )}
         {showAddresses && (
           <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-widest text-neutral-500">
+            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-widest text-(--lq-ink)/60">
               {tr('LAN address (used when the app runs on http)')}
               <input
                 value={lanAddress}
                 onChange={e => setLanAddress(e.target.value)}
                 placeholder="192.168.1.137"
-                className="bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white font-mono normal-case tracking-normal"
+                className="bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-(--lq-ink) font-mono normal-case tracking-normal"
               />
             </label>
-            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-widest text-neutral-500">
+            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-widest text-(--lq-ink)/60">
               {tr('Tailscale address (used on https, or when no LAN address is set)')}
               <input
                 value={tailnetAddress}
                 onChange={e => setTailnetAddress(e.target.value)}
                 placeholder={ONYXCHAN_TAILNET_URL}
-                className="bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white font-mono normal-case tracking-normal"
+                className="bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-(--lq-ink) font-mono normal-case tracking-normal"
               />
             </label>
           </div>
         )}
         {(live.error || mixed) && (
-          <p className="w-full text-[11px] text-rose-300">
+          <p className="w-full text-[11px] text-(--ui-bad)">
             {mixed ? tr('This page is https: the browser blocks ws:// to the robot. Use the Tailscale wss:// address or run the app locally.') : live.error}
           </p>
         )}
@@ -221,21 +223,21 @@ export const OnyxChanLivePanel: React.FC = () => {
           <div className="h-[340px] rounded-xl overflow-hidden bg-gradient-to-b from-neutral-800/40 to-black/40">
             <OnyxChanTwin3D telemetry={t} />
           </div>
-          <div className="flex flex-wrap gap-2 text-[11px] font-mono text-neutral-300">
+          <div className="flex flex-wrap gap-2 text-[11px] font-mono text-(--lq-ink)">
             <span className="flex items-center gap-1">{t?.charging ? <BatteryCharging size={13} /> : <Battery size={13} />}{t ? `${t.bat}% ${t.vbat.toFixed(2)} V` : '-'}</span>
             <span className="flex items-center gap-1"><Thermometer size={13} />{t ? `${t.chip_temp_c.toFixed(1)} °C` : '-'}</span>
             <span className="flex items-center gap-1"><Wifi size={13} />{t ? `${t.rssi} dBm` : '-'}</span>
             <span className="flex items-center gap-1"><Bluetooth size={13} />{t ? tr(BLE_STATE[t.ble] ?? String(t.ble)) : '-'}</span>
             <span className="flex items-center gap-1"><Cpu size={13} />{t ? `${Math.round(t.heap / 1024)} KB (${tr('min')} ${Math.round(t.heap_min / 1024)})` : '-'}</span>
             <span>{t ? `${tr('Head')} ${t.head_pan_deg.toFixed(0)}° / ${t.head_tilt_deg.toFixed(0)}°` : ''}</span>
-            <span>{t ? `${tr('Face')}: ${t.expression}` : ''}</span>
-            {t?.handling && <span className="text-amber-300">{tr('Being handled')}</span>}
+            <span>{t ? `${tr('Face')}: ${tr(t.expression)}` : ''}</span>
+            {t?.handling && <span className="text-(--ui-warn)">{tr('Being handled')}</span>}
           </div>
         </div>
 
         {/* control */}
         <div className={`${card} xl:col-span-5 flex flex-col gap-4`}>
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-neutral-500"><Gamepad2 size={13} />{tr('Remote control')}</div>
+          <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-(--lq-ink)/60"><Gamepad2 size={13} />{tr('Remote control')}</div>
           <div className="flex justify-center"><Joystick onMove={live.joystick} disabled={!connected} /></div>
           <div className="flex flex-wrap gap-1.5">
             {FACES.map(f => <button key={f} className={chip} disabled={!connected} onClick={() => live.setFace(f)}>{tr(f)}</button>)}
@@ -244,7 +246,7 @@ export const OnyxChanLivePanel: React.FC = () => {
             {GESTURES.map(g => <button key={g} className={chip} disabled={!connected} onClick={() => live.gesture(g)}>{tr(g)}</button>)}
           </div>
           <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (sayText.trim()) { live.say(sayText.trim()); setSayText(''); } }}>
-            <input value={sayText} onChange={e => setSayText(e.target.value)} placeholder={tr('Show text in the chat bubble')} className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white" />
+            <input value={sayText} onChange={e => setSayText(e.target.value)} placeholder={tr('Show text in the chat bubble')} className="flex-1 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-(--lq-ink)" />
             <button className={chip} disabled={!connected}><MessageSquare size={13} /></button>
           </form>
         </div>
@@ -252,19 +254,20 @@ export const OnyxChanLivePanel: React.FC = () => {
         {/* camera */}
         <div className={`${card} xl:col-span-5 flex flex-col gap-3`}>
           <div className="flex items-center gap-2">
-            <span className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-neutral-500 mr-auto"><Camera size={13} />{tr('Camera')}</span>
+            <span className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-(--lq-ink)/60 mr-auto"><Camera size={13} />{tr('Camera')}</span>
             <button className={chip} disabled={!key.trim()} onClick={() => setCamLive(v => !v)}>
               {camLive ? <><CameraOff size={13} className="inline mr-1" />{tr('Stop')}</> : tr('Live view')}
             </button>
             <button className={chip} disabled={!connected || !key.trim()} onClick={live.takePhoto}>{tr('Take photo')}</button>
           </div>
           <div className="aspect-[4/3] rounded-xl bg-black/50 overflow-hidden flex items-center justify-center">
-            {camLive && frame ? <img src={frame} alt={tr('Robot camera')} className="w-full h-full object-contain" />
+            {camLive && camError ? <span role="alert" className="text-[11px] text-(--ui-bad) px-6 text-center">{tr('No camera image. Check the camera key.')}</span>
+              : camLive && frame ? <img src={frame} alt={tr('Robot camera')} className="w-full h-full object-contain" />
               : live.lastPhotoUrl ? <img src={live.lastPhotoUrl} alt={tr('Last photo')} className="w-full h-full object-contain" />
-              : <span className="text-[11px] text-neutral-500 px-6 text-center">{key.trim() ? tr('Camera off') : tr('Enter the camera key from the robot boot log')}</span>}
+              : <span className="text-[11px] text-(--lq-ink)/60 px-6 text-center">{key.trim() ? tr('Camera off') : tr('Enter the camera key from the robot boot log')}</span>}
           </div>
-          {live.lastPhotoUrl && <a href={live.lastPhotoUrl} target="_blank" rel="noreferrer" className="text-[11px] text-cyan-300 truncate">{tr('Open last photo')}</a>}
-          <p className="text-[10px] text-neutral-500">{tr('The robot pauses its Bluetooth scanner while the camera is in use.')}</p>
+          {live.lastPhotoUrl && <a href={live.lastPhotoUrl} target="_blank" rel="noreferrer" className="text-[11px] text-(--ui-accent-text) truncate">{tr('Open last photo')}</a>}
+          <p className="text-[10px] text-(--lq-ink)/60">{tr('The robot pauses its Bluetooth scanner while the camera is in use.')}</p>
         </div>
 
         {/* telemetry */}
@@ -278,17 +281,17 @@ export const OnyxChanLivePanel: React.FC = () => {
 
         {/* scans */}
         <div className={`${card} xl:col-span-3 flex flex-col gap-2`}>
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-neutral-500"><ScanLine size={13} />{tr('Scans')}</div>
-          <label className="flex items-center gap-2 text-[11px] text-neutral-300">
+          <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-(--lq-ink)/60"><ScanLine size={13} />{tr('Scans')}</div>
+          <label className="flex items-center gap-2 text-[11px] text-(--lq-ink)">
             <input type="checkbox" checked={forwardScans} onChange={e => setForwardScans(e.target.checked)} />
             {tr('Send scans to the bridge workflow')}
           </label>
           <ul className="flex flex-col gap-1 max-h-60 overflow-auto font-mono text-[11px]">
-            {live.scans.length === 0 && <li className="text-neutral-500">{tr('No scans yet')}</li>}
+            {live.scans.length === 0 && <li className="text-(--lq-ink)/60">{tr('No scans yet')}</li>}
             {live.scans.map(s => (
               <li key={s.at + s.tagId} className="flex justify-between gap-2">
-                <span className="text-white truncate" title={s.payload}>{s.tagId}</span>
-                <span className={s.onSd ? 'text-emerald-400' : 'text-neutral-500'}>{s.onSd ? tr('on SD') : new Date(s.at).toLocaleTimeString()}</span>
+                <span className="text-(--lq-ink) truncate" title={s.payload}>{s.tagId}</span>
+                <span className={s.onSd ? 'text-(--ui-ok)' : 'text-(--lq-ink)/60'}>{s.onSd ? tr('on SD') : new Date(s.at).toLocaleTimeString()}</span>
               </li>
             ))}
           </ul>

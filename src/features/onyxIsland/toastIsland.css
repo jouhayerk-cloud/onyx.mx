@@ -5,7 +5,7 @@
 
 .onyx-toast-island-layer {
   position: fixed;
-  z-index: 10060;
+  z-index: 100200;   /* above the Print Studio, the other full-screen sheets and PdfPreview (100100) */
   pointer-events: none;
   display: flex;
   justify-content: center;
@@ -135,6 +135,22 @@
   gap: 1px;
 }
 
+/* The text column is the expand button: no button chrome. The repeated class outranks the slab button rules. */
+.onyx-toast-island-layer button.oti-toggle.oti-toggle.oti-toggle.oti-toggle {
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 8px;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .oti-message {
   font-size: 13px;
   font-weight: 600;
@@ -234,12 +250,11 @@ html.theme-aqua .oti-note {
   gap: 2px;
 }
 
+/* the tint stays on the icon: as text it is unreadable on light glass */
 .oti-kind-eyebrow {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--oti-tint);
+  color: color-mix(in srgb, var(--lq-ink, #fff) 75%, transparent);
 }
 
 .oti-card-title {
@@ -305,6 +320,13 @@ html.theme-aqua .oti-note {
   font-size: 10.5px;
   font-weight: 600;
   color: color-mix(in srgb, var(--lq-ink, #fff) 48%, transparent);
+}
+
+@media (pointer: coarse) {
+  .oti-dismiss { width: 44px; height: 44px; }
+  .oti-action-btn { height: 44px; }
+  .oti-toggle { min-height: 44px; justify-content: center; }
+  .oti-custom button { min-height: 44px; }
 }
 
 /* Bottom countdown progress bar */

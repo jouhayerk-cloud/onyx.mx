@@ -148,7 +148,7 @@ export default function App() {
       if (hash.includes('type=signup')) setShowWelcome(true);
       // Clean up hash after a short delay to keep URL clean but allow processing
       setTimeout(() => {
-        window.history.replaceState(null, '', window.location.pathname);
+        window.history.replaceState(window.history.state, '', window.location.pathname);
       }, 500);
     }
   }, []);
@@ -319,7 +319,7 @@ export default function App() {
            <CrateLiveView crateId={crateLiveId} onClose={() => {
              const params = new URLSearchParams(window.location.search);
              params.delete('crateid');
-             window.history.replaceState(null, '', window.location.pathname + (params.toString() ? '?' + params.toString() : ''));
+             window.history.replaceState(window.history.state, '', window.location.pathname + (params.toString() ? '?' + params.toString() : ''));
              setCrateLiveId(null);
            }} />
          </Suspense>

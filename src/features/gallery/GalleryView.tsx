@@ -82,7 +82,8 @@ export function GalleryView() {
         publishingNow = false;
         setWorkHeld(PUBLISH_WORK, false);
         (failed.length ? toast.error : toast.success)(
-            trf('Gallery publish finished: {published} published, {failed} failed.', { published: ready.length - failedItems, failed: failedItems }));
+            trf('Gallery publish finished: {published} published, {failed} failed.', { published: ready.length - failedItems, failed: failedItems })
+            + (db.error ? ` ${tr('Database')}: ${db.error}` : ''));
     };
 
     const entry = queue[Math.min(current, queue.length - 1)];
@@ -91,7 +92,7 @@ export function GalleryView() {
     useEffect(() => { setImageIndex(0); }, [current]);
 
     useEffect(() => {
-        if (!entry || !entry.readiness.ready) { setPreview(null); return; }
+        if (!entry || !entry.readiness.ready) { setPreview(null); setError(null); setBusy(false); return; }
         let alive = true;
         let url = '';
         setBusy(true); setError(null);
@@ -161,7 +162,7 @@ export function GalleryView() {
             {entry && (
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <StatusPill state={entry.readiness.ready ? 'done' : 'failed'} label={entry.readiness.ready ? tr('Ready') : tr('Not ready')} />
-                    {entry.readiness.missing.length > 0 && <span>{tr('Missing')}: {entry.readiness.missing.join(', ')}</span>}
+                    {entry.readiness.missing.length > 0 && <span>{tr('Missing')}: {entry.readiness.missing.map(m => tr(m)).join(', ')}</span>}
                     <span className="opacity-70">826 / {entry.g.type} / {entry.g.shape} / {entry.g.tagid}</span>
                     {log[entry.g.tagid] && (
                         <a className="inline-flex items-center gap-1 underline" href={log[entry.g.tagid].folder_url} target="_blank" rel="noreferrer">

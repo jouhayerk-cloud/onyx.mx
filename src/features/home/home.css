@@ -644,6 +644,14 @@
 }
 
 @media (pointer: coarse) {
+  /* Wrap instead of scrolling: on a phone the mic was pushed out of view. */
+  .onyx-cmdbar-bar,
+  .onyx-cmdbar-bar-group {
+    flex-wrap: wrap;
+  }
+  .onyx-cmdbar-bar-group {
+    flex-shrink: 1;
+  }
   .onyx-cmdbar-pill {
     min-height: 44px;
     min-width: 44px;

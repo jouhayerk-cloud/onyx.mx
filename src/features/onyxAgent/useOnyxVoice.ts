@@ -22,6 +22,7 @@ function getBestVoice(lang: string): SpeechSynthesisVoice | null {
 export interface UseOnyxVoiceOptions {
     onTranscript?: (text: string) => void;
     onFinalTranscript?: (text: string) => void;
+    onStart?: () => void;
 }
 
 export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
@@ -75,6 +76,17 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
         cleanupAudio();
     }, [cleanupAudio]);
 
+    // abort(), not stop(): stop() still delivers a last result, which would bring back text already sent or retyped.
+    const cancelListening = useCallback(() => {
+        transcriptRef.current = '';
+        try {
+            recognitionRef.current?.abort();
+        } catch {
+            // already stopped
+        }
+        stopListening();
+    }, [stopListening]);
+
     const stopSpeaking = useCallback(() => {
         if (ttsSupported) {
             try {
@@ -124,6 +136,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
         stopSpeaking();
         setVoiceError(null);
         transcriptRef.current = '';
+        callbacksRef.current.onStart?.();
 
         try {
             const rec = new Recognition();
@@ -133,14 +146,13 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
             rec.lang = appLanguage === 'es' ? 'es-MX' : 'en-US';
 
             rec.onresult = (event: any) => {
-                let text = '';
-                for (let i = 0; i < event.results.length; ++i) {
-                    text += event.results[i][0].transcript;
-                }
-                const trimmed = text.trim();
-                if (trimmed) {
-                    transcriptRef.current = trimmed;
-                    callbacksRef.current.onTranscript?.(trimmed);
+                // Some engines (Android Chrome) repeat the earlier words in each new result, others omit the leading space.
+                const text = Array.from(event.results as ArrayLike<any>, (r) => String(r[0].transcript).trim())
+                    .filter(Boolean)
+                    .reduce((acc, p) => (!acc || `${p} `.toLowerCase().startsWith(`${acc} `.toLowerCase()) ? p : `${acc} ${p}`), '');
+                if (text) {
+                    transcriptRef.current = text;
+                    callbacksRef.current.onTranscript?.(text);
                 }
             };
 
@@ -225,6 +237,7 @@ export function useOnyxVoice(options: UseOnyxVoiceOptions = {}) {
         voiceError,
         startListening,
         stopListening,
+        cancelListening,
         toggleListening,
         speak,
         stopSpeaking,

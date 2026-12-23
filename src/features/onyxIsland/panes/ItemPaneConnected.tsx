@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
-import { SelectedItemDataAtom, isDetailsPanelOpenAtom, inventorySearchTermAtom, activeViewAtom } from '../../../lib/atoms';
+import { SelectedItemDataAtom, inventorySearchTermAtom, activeViewAtom, showFinancialsAtom, showInventoryMxnAtom } from '../../../lib/atoms';
 import { getCleanImageUrl } from '../../../lib/utils';
 import { describeAxoIcon, getAxoIcon } from '../../../lib/axoIconCache';
 import { sampledHexMap } from '../../../lib/aliveAxo';
@@ -18,7 +18,10 @@ export const ItemPaneConnected: React.FC = () => {
     const listItem = useAtomValue(islandItemAtom);
     const selected = useAtomValue(SelectedItemDataAtom);
     const item = listItem ?? selected;
-    const setDetailsOpen = useSetAtom(isDetailsPanelOpenAtom);
+    const showFinancials = useAtomValue(showFinancialsAtom);
+    const showMxn = useAtomValue(showInventoryMxnAtom);
+    // the price follows the same switches as the inventory rows
+    const shownItem = useMemo(() => item && !(showFinancials && showMxn) ? { ...item, price: '' } : item, [item, showFinancials, showMxn]);
     const setSearch = useSetAtom(inventorySearchTermAtom);
     const setView = useSetAtom(activeViewAtom);
     const setMode = useSetAtom(islandModeAtom);
@@ -49,11 +52,10 @@ export const ItemPaneConnected: React.FC = () => {
 
     return (
         <ItemPane
-            item={item}
+            item={shownItem}
             photoUrl={photoUrl}
             iconUrl={storedIcon || renderedIcon}
             hasStoneMap={hasStoneMap}
-            onOpenDetails={() => { setDetailsOpen(true); setMode('rest'); }}
             onCopyTag={() => {
                 if (!tag) return;
                 navigator.clipboard?.writeText(tag).then(

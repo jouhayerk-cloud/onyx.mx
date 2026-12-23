@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Image, MousePointerClick, ExternalLink, Copy, List } from 'lucide-react';
+import { Image, MousePointerClick, Copy, List } from 'lucide-react';
 import type { InventoryItemData } from '../../../lib/Types';
 import { vendors } from '../../../lib/consts';
 import { tr } from '../../../lib/i18n';
@@ -12,7 +12,6 @@ export interface ItemPaneProps {
     iconUrl?: string | null;
     /** The item has a sampled colour map: show the living icon, small over the photo, large without one. */
     hasStoneMap?: boolean;
-    onOpenDetails: () => void;
     onCopyTag: () => void;
     onShowInList: () => void;
 }
@@ -143,7 +142,6 @@ export const ItemPane: React.FC<ItemPaneProps> = ({
     photoUrl,
     iconUrl,
     hasStoneMap,
-    onOpenDetails,
     onCopyTag,
     onShowInList,
 }) => {
@@ -362,16 +360,8 @@ export const ItemPane: React.FC<ItemPaneProps> = ({
                 </div>
             ) : null}
 
-            {/* 6. Three buttons in a row that wraps */}
+            {/* 6. Buttons in a row that wraps */}
             <div className="isl-item-actions">
-                <button
-                    type="button"
-                    className="isl-btn isl-btn--primary"
-                    onClick={onOpenDetails}
-                >
-                    <ExternalLink size={14} aria-hidden="true" />
-                    <span>{tr('Open details')}</span>
-                </button>
                 <button
                     type="button"
                     className="isl-btn"

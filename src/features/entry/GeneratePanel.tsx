@@ -10,6 +10,7 @@ import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { AlertTriangle, KeyRound, Play, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { tr, trf } from '../../lib/i18n';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { getCleanImageUrl } from '../../lib/utils';
 import { validateCopy } from '../../lib/copyValidation';
 import { hasGeminiKey, setGeminiKey } from '../../lib/ai/keys';
@@ -444,17 +445,20 @@ export function GeneratePanel({
                                     )
                                 ) : busy ? (
                                     // img-fx (Libraries.dev, MIT): one mosaic on the image tile while it is generated.
-                                    <Suspense fallback={<div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />}>
-                                        <ImageGeneration
-                                            preset="pixels-organic"
-                                            paused={!!reducedMotion}
-                                            role="img"
-                                            aria-label={tr('Generating…')}
-                                            style={{ display: 'block', width: '100%', borderRadius: 'var(--ui-r-sm)' }}
-                                        >
-                                            <div className="gen-skeleton gen-skeleton--media" />
-                                        </ImageGeneration>
-                                    </Suspense>
+                                    // The boundary covers a failed chunk and a refused WebGL context: a decoration must not unmount the editor.
+                                    <ErrorBoundary fallback={<div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />}>
+                                        <Suspense fallback={<div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />}>
+                                            <ImageGeneration
+                                                preset="pixels-organic"
+                                                paused={!!reducedMotion}
+                                                role="img"
+                                                aria-label={tr('Generating…')}
+                                                style={{ display: 'block', width: '100%', borderRadius: 'var(--ui-r-sm)' }}
+                                            >
+                                                <div className="gen-skeleton gen-skeleton--media" />
+                                            </ImageGeneration>
+                                        </Suspense>
+                                    </ErrorBoundary>
                                 ) : (
                                     <div className="gen-skeleton gen-skeleton--media" aria-hidden="true" />
                                 )}

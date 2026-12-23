@@ -18,7 +18,6 @@ import { viewAllowed } from '../../lib/navAccess';
 import { tr } from '../../lib/i18n';
 import { onyxAgentActivityAtom } from '../onyxAgent/agentState';
 import {
-    archiveChatAtom,
     onyxAgentMessagesAtom,
     onyxPastChatsAtom,
     onyxPastChatsOwnerAtom,
@@ -105,8 +104,6 @@ export const HomeView: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId]);
 
-    const archiveChat = useSetAtom(archiveChatAtom);   // agent.reset() archives by itself
-
     // Separate prior-session chat into Past Chats on new browser session so live canvas loads clean
     const didBootSeparateRef = useRef(false);
     useEffect(() => {
@@ -125,12 +122,17 @@ export const HomeView: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Captured when the mic starts, not on render: isListening is already false when the final transcript arrives.
+    const typedRef = useRef('');
+    const withTyped = (spoken: string) => [typedRef.current, spoken].filter(Boolean).join(' ');
+
     const voice = useOnyxVoice({
-        onTranscript: (t) => setCommandText(t),
+        onStart: () => { typedRef.current = commandText.trim(); },
+        onTranscript: (t) => setCommandText(withTyped(t)),
         onFinalTranscript: (final) => {
             if (final && !agent.busy) {
                 setActiveStage('canvas');
-                agent.send(final);
+                agent.send(withTyped(final));
                 setCommandText('');
             }
         },
@@ -221,7 +223,7 @@ export const HomeView: React.FC = () => {
 
     const handleRestorePastChat = useCallback(
         (session: PastChatSession) => {
-            archiveChat(userId);
+            agent.reset();   // archives the current chat, stops its run and clears its error
             setAgentMessages(session.messages);
             saveHistory(userId, session.messages);
             setResetCanvasNonce((n) => n + 1);
@@ -229,7 +231,7 @@ export const HomeView: React.FC = () => {
             focusStage('canvas');
             setOpenPanel('none');
         },
-        [archiveChat, setAgentMessages, userId, setResetCanvasNonce, focusStage]
+        [agent, setAgentMessages, userId, setResetCanvasNonce, focusStage]
     );
 
     const handleDeletePastChat = useCallback(

@@ -3,7 +3,8 @@ import { NotifyInput, IslandNotification, NotifyKind } from './types';
 
 // Store state
 let currentToast: IslandNotification | null = null;
-let queuedToast: IslandNotification | null = null;
+let queue: IslandNotification[] = [];   // waiting toasts, next one first
+const MAX_WAITING = 4;
 let history: IslandNotification[] = [];
 
 let listeners: Set<() => void> = new Set();
@@ -53,7 +54,7 @@ function updateSnapshot() {
   const unreadCount = history.reduce((acc, n) => acc + (n.read ? 0 : 1), 0);
   currentSnapshot = {
     current: currentToast,
-    queued: queuedToast ? 1 : 0,
+    queued: queue.length,
     history: history,
     unread: unreadCount,
   };
@@ -107,15 +108,75 @@ function advanceQueue() {
     clearTimeout(timerId);
     timerId = null;
   }
-  if (queuedToast) {
-    currentToast = queuedToast;
-    queuedToast = null;
+  if (queue.length) {
+    // persistent ones wait until no timed toast is left
+    [currentToast] = queue.splice(Math.max(0, queue.findIndex((n) => n.duration !== null)), 1);
     startToastTimer(currentToast);
   } else {
     currentToast = null;
     paused = false;
   }
   updateSnapshot();
+}
+
+/** The current toast gives up the screen: a timed one is done, a persistent one goes to the end of the line. */
+function giveWay() {
+  const held = currentToast?.duration === null ? currentToast : null;
+  if (held && !queue.length) {   // nobody to give way to (a timer left over from before it became persistent)
+    timerId = null;
+    currentToastRemainingDuration = null;
+    return;
+  }
+  advanceQueue();
+  if (held) {
+    enqueue(held);
+    updateSnapshot();
+  }
+}
+
+/** A persistent toast never keeps a timed one waiting. */
+function yieldToWaiting() {
+  if (currentToast?.duration === null && queue.some((n) => n.duration !== null)) giveWay();
+}
+
+/** Errors go behind earlier errors and ahead of the rest. Over the limit the oldest timed non-error is dropped (it stays in the history). */
+function enqueue(toast: IslandNotification) {
+  const at = toast.kind === 'error' ? queue.findIndex((n) => n.kind !== 'error') : -1;
+  queue.splice(at === -1 ? queue.length : at, 0, toast);
+  while (queue.length > MAX_WAITING) {
+    const drop = queue.findIndex((n) => n.kind !== 'error' && n.kind !== 'loading' && n.duration !== null);
+    if (drop === -1) return;
+    queue.splice(drop, 1);
+  }
+}
+
+/** Swaps in the new version of a waiting toast; it only moves if it became an error. */
+function replaceWaiting(toast: IslandNotification) {
+  const i = queue.findIndex((n) => n.id === toast.id);
+  if (i === -1) return;
+  if (toast.kind === 'error' && queue[i].kind !== 'error') {
+    queue.splice(i, 1);
+    enqueue(toast);
+  } else {
+    queue[i] = toast;
+  }
+}
+
+/** Puts a toast on screen, or in line behind the one showing. */
+function present(toast: IslandNotification, now: number) {
+  const onScreen = currentToast?.id === toast.id ? null : currentToast;
+  queue = queue.filter((n) => n.id !== toast.id);
+  if (onScreen && onScreen.duration !== null) {
+    const timeVisible = currentToastStartedAt ? now - currentToastStartedAt : 0;
+    const preempts = toast.kind === 'error' && onScreen.kind !== 'error' && timeVisible >= 600;
+    if (!preempts) {
+      enqueue(toast);
+      return;
+    }
+  }
+  currentToast = toast;
+  startToastTimer(toast);
+  if (onScreen?.duration === null) enqueue(onScreen);
 }
 
 function startToastTimer(toast: IslandNotification) {
@@ -127,9 +188,7 @@ function startToastTimer(toast: IslandNotification) {
   currentToastRemainingDuration = toast.duration;
 
   if (toast.duration !== null && !paused) {
-    timerId = setTimeout(() => {
-      advanceQueue();
-    }, toast.duration);
+    timerId = setTimeout(giveWay, toast.duration);
   }
 }
 
@@ -148,27 +207,27 @@ export function resumeToastTimer() {
   paused = false;
   if (!timerId && currentToastRemainingDuration !== null && currentToast) {
     currentToastStartedAt = Date.now();
-    timerId = setTimeout(() => {
-      advanceQueue();
-    }, currentToastRemainingDuration);
+    timerId = setTimeout(giveWay, currentToastRemainingDuration);
   }
 }
 
 export function pushNotification(input: NotifyInput): string {
   const now = Date.now();
   const kind = input.kind || 'info';
-  const duration = input.duration !== undefined ? input.duration : DEFAULT_DURATIONS[kind];
+  const raw = input.duration !== undefined ? input.duration : DEFAULT_DURATIONS[kind];
+  const duration = raw !== null && Number.isFinite(raw) ? raw : null;   // setTimeout fires Infinity at once
   const source = input.source || 'app';
   const message = input.message || '';
 
   if (input.id && input.ephemeral) {   // a live readout on screen updates in place; it is not in the history
-    const live = currentToast?.id === input.id ? currentToast : queuedToast?.id === input.id ? queuedToast : null;
+    const live = currentToast?.id === input.id ? currentToast : queue.find((n) => n.id === input.id);
     if (live) {
       const updated: IslandNotification = { ...live, kind, message, duration, title: input.title, icon: input.icon, actions: input.actions };
-      if (live === queuedToast) {
-        queuedToast = { ...updated, updatedAt: now };
-      } else if (queuedToast) {
-        currentToast = updated;   // others wait: keep the running timer
+      if (live !== currentToast) {
+        replaceWaiting({ ...updated, updatedAt: now });
+        yieldToWaiting();
+      } else if (queue.some((n) => n.duration !== null) && currentToastRemainingDuration !== null) {
+        currentToast = updated;   // a timed toast waits: keep the running timer (a persistent one returns anyway)
       } else {
         currentToast = { ...updated, updatedAt: now };
         startToastTimer(currentToast);
@@ -192,7 +251,7 @@ export function pushNotification(input: NotifyInput): string {
         actions: input.actions !== undefined ? input.actions : existing.actions,
         source: input.source !== undefined ? input.source : existing.source,
         updatedAt: now,
-        read: false,
+        read: !(message || input.title || existing.title),
       };
 
       history = [...history];
@@ -201,24 +260,12 @@ export function pushNotification(input: NotifyInput): string {
       if (currentToast?.id === input.id) {
         currentToast = updated;
         startToastTimer(updated);
-      } else if (queuedToast?.id === input.id) {
-        queuedToast = updated;
+        yieldToWaiting();
+      } else if (queue.some((n) => n.id === input.id)) {
+        replaceWaiting(updated);
+        yieldToWaiting();
       } else if (!input.silent) {
-        // Enqueue to show since it was updated
-        if (!currentToast) {
-          currentToast = updated;
-          startToastTimer(updated);
-        } else {
-          const isError = updated.kind === 'error';
-          const isCurrentNonError = currentToast.kind !== 'error';
-          const timeVisible = currentToastStartedAt ? now - currentToastStartedAt : 0;
-          if (isError && isCurrentNonError && timeVisible >= 600) {
-            currentToast = updated;
-            startToastTimer(updated);
-          } else {
-            queuedToast = updated;
-          }
-        }
+        present(updated, now);   // show it again, since it was updated
       }
 
       schedulePersist();
@@ -247,8 +294,8 @@ export function pushNotification(input: NotifyInput): string {
       if (currentToast?.id === updated.id) {
         currentToast = updated;
         startToastTimer(updated);
-      } else if (queuedToast?.id === updated.id) {
-        queuedToast = updated;
+      } else {
+        replaceWaiting(updated);
       }
 
       schedulePersist();
@@ -270,7 +317,7 @@ export function pushNotification(input: NotifyInput): string {
     source,
     createdAt: now,
     updatedAt: now,
-    read: false,
+    read: !(message || input.title),   // a custom card has no Inbox row
     count: 1,
   };
 
@@ -284,64 +331,37 @@ export function pushNotification(input: NotifyInput): string {
     return id;
   }
 
-  if (!currentToast) {
-    currentToast = notification;
-    startToastTimer(notification);
-  } else {
-    const isError = notification.kind === 'error';
-    const isCurrentNonError = currentToast.kind !== 'error';
-    const timeVisible = currentToastStartedAt ? now - currentToastStartedAt : 0;
-
-    if (isError && isCurrentNonError && timeVisible >= 600) {
-      currentToast = notification;
-      startToastTimer(notification);
-    } else {
-      queuedToast = notification;
-    }
-  }
-
+  present(notification, now);
   updateSnapshot();
   return id;
 }
 
-function markAsReadInHistory(id: string): boolean {
+/** A dismissed toast is read; a dismissed loading one would sit unfinished in the Inbox, so it goes. */
+function closeInHistory(id: string): boolean {
   const idx = history.findIndex((n) => n.id === id);
-  if (idx !== -1 && !history[idx].read) {
-    history = [...history];
-    history[idx] = { ...history[idx], read: true };
+  if (idx === -1) return false;
+  if (history[idx].kind === 'loading') {
+    history = history.filter((_, i) => i !== idx);
     return true;
   }
-  return false;
+  if (history[idx].read) return false;
+  history = [...history];
+  history[idx] = { ...history[idx], read: true };
+  return true;
 }
 
 export function dismissNotification(id?: string) {
-  let changed = false;
+  const ids = id !== undefined ? [id] : [...queue, ...(currentToast ? [currentToast] : [])].map((n) => n.id);
+  const waiting = queue.length;
+  queue = queue.filter((n) => !ids.includes(n.id));
+  let changed = queue.length !== waiting;
 
-  if (id === undefined) {
-    if (queuedToast) {
-      markAsReadInHistory(queuedToast.id);
-      queuedToast = null;
-      changed = true;
-    }
-    if (currentToast) {
-      markAsReadInHistory(currentToast.id);
-      changed = true;
-      advanceQueue();
-    }
-  } else {
-    if (currentToast?.id === id) {
-      markAsReadInHistory(id);
-      changed = true;
-      advanceQueue();
-    } else if (queuedToast?.id === id) {
-      markAsReadInHistory(id);
-      queuedToast = null;
-      changed = true;
-    }
-
-    if (markAsReadInHistory(id)) {
-      changed = true;
-    }
+  for (const gone of ids) {
+    if (closeInHistory(gone)) changed = true;
+  }
+  if (currentToast && ids.includes(currentToast.id)) {
+    advanceQueue();
+    changed = true;
   }
 
   if (changed) {
@@ -350,9 +370,9 @@ export function dismissNotification(id?: string) {
   }
 }
 
-/** True while the toast is on screen or next in line. */
+/** True while the toast is on screen or waiting. */
 export function isNotificationLive(id: string): boolean {
-  return currentToast?.id === id || queuedToast?.id === id;
+  return currentToast?.id === id || queue.some((n) => n.id === id);
 }
 
 export function markAllRead() {

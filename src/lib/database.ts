@@ -585,7 +585,7 @@ const createDatabase = async () => {
                 // Sync all collections sequentially
                 const syncStartedAt = new Date().toISOString();
                 const results = [
-                    await syncCollection('inventory', db.inventory),
+                    await syncCollection('inventory', db.inventory).finally(() => { firstPull.running = false; }),
                     await syncCollection('finance', db.finance),
                     await syncCollection('logistics', db.logistics),
                     await syncCollection('production', db.production),
@@ -599,6 +599,7 @@ const createDatabase = async () => {
             }
         };
         console.log('✅ [DB] Collections Created. Initiating Sync...');
+        firstPull.running = true;
         pullReplication().catch(e => console.error('🔥 [DB] Background Sync Failure:', e));
 
         localStorage.removeItem('onyx_last_reload');
@@ -634,6 +635,9 @@ const createDatabase = async () => {
         throw err;
     }
 };
+
+/** True until the start-up pull has finished the inventory table: rows reach the local DB only when the whole table is down. */
+export const firstPull = { running: false };
 
 export const getDatabase = () => {
     if (!dbPromise) dbPromise = createDatabase();

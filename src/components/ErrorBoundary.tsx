@@ -5,6 +5,8 @@ import { tr } from '../lib/i18n';
 interface Props {
   children: ReactNode;
   fallbackTitle?: string;
+  /** Replaces the error card; null renders nothing. */
+  fallback?: ReactNode;
   onReset?: () => void;
 }
 
@@ -54,6 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       const title = this.props.fallbackTitle || tr('Something went wrong');
       const errorMessage = this.state.error?.message || tr('An unexpected error occurred.');
 
