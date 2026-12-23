@@ -692,10 +692,6 @@ export function ShowroomView() {
                 <ShoppingBagDrawer
                     isOpen={isBagOpen}
                     onClose={() => setIsBagOpen(false)}
-                    bag={bag}
-                    onRemove={(it) => toggleBag(it)}
-                    onClear={() => setBag([])}
-                    exchangeRate={liveRate || exchangeRate || DEFAULT_EXCHANGE_RATE}
                 />
 
                 {/* Selected Item Detail Inspector Drawer */}

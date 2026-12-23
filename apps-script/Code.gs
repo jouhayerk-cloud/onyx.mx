@@ -86,14 +86,19 @@ function handleUploadMedia(data) {
 /**
  * Image processing helpers for AI/Canvas
  */
+/** Any signed-in user can ask for a file id, so only pictures leave Drive: never the notes, sheets or other documents. */
+function driveImage_(fileId) {
+  const file = DriveApp.getFileById(fileId);
+  const type = file.getMimeType();
+  if (!/^image\//.test(type) && type !== 'application/octet-stream') throw new Error('Not an image: ' + type);
+  const blob = file.getBlob();
+  return { base64: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() };
+}
+
 function handleGetImageBase64(fileId) {
   for (let i = 0; i < 3; i++) {
     try {
-      const blob = DriveApp.getFileById(fileId).getBlob();
-      return {
-        status: 'success',
-        data: { base64: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() }
-      };
+      return { status: 'success', data: driveImage_(fileId) };
     } catch (e) {
       if (i === 2) throw e;
       Utilities.sleep(1000 * (i + 1));
@@ -105,8 +110,7 @@ function handleBatchGetImageBase64(fileIds) {
   const res = {};
   fileIds.forEach(id => {
     try {
-      const b = DriveApp.getFileById(id).getBlob();
-      res[id] = { base64: Utilities.base64Encode(b.getBytes()), mimeType: b.getContentType() };
+      res[id] = driveImage_(id);
     }
     catch(e) { res[id] = { error: e.toString() }; }
   });

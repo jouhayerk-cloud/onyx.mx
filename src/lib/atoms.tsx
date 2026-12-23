@@ -329,7 +329,7 @@ export const batchActionItemsDataAtom = atom<InventoryItem[]>([]);
 export const isMarketMultiSelectModeAtom = atom(false);
 export const marketMultiSelectItemsAtom = atom<InventoryItem[]>([]);
 
-export const activeViewAtom = atomWithStorage<'create' | 'inventory' | 'logistics' | 'warehouse' | 'trucking' | 'packing' | 'finance' | 'upload' | 'control' | 'dashboard' | 'overview' | 'workbook' | 'typeboard' | 'store' | 'process' | 'viewer' | 'welcome' | 'onyx' | 'pico-bridge' | 'onyx-reg' | 'devices' | 'threed' | 'image-canvas' | 'gallery'>('activeView', 'welcome', sessionJSONStorage);
+export const activeViewAtom = atomWithStorage<'create' | 'inventory' | 'logistics' | 'warehouse' | 'trucking' | 'packing' | 'finance' | 'upload' | 'control' | 'dashboard' | 'overview' | 'workbook' | 'typeboard' | 'store' | 'showroom' | 'process' | 'viewer' | 'welcome' | 'onyx' | 'pico-bridge' | 'onyx-reg' | 'devices' | 'threed' | 'image-canvas' | 'gallery'>('activeView', 'welcome', sessionJSONStorage);
 
 /** The inventory row, its 0-based still photo and tool that the ImageCanvas view opens on. */
 export interface ImageCanvasTarget {

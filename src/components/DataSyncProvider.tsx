@@ -23,6 +23,8 @@ import { pushLatestToWidget } from '../lib/companionWidget';
 import { clearSiriIndex, installCurrentItemSync, installNavigateHandler, pushSiriIndex } from '../lib/companionSiri';
 import { installHardwareBridge, releaseAllNativeMedia } from '../lib/companionHardware';
 
+const VENDOR_NAME_ROLES = new Set(['Developer', 'Admin', 'ClientBoss', 'ClientAccounting']);
+
 /** Every finance row, paged. null when the first page fails, so a bad fetch never blanks the list. */
 const fetchAllFinance = async (): Promise<any[] | null> => {
     const pageSize = 1000;
@@ -314,9 +316,15 @@ export const DataSyncProvider: React.FC = () => {
             releaseAllNativeMedia();
             clearVendorNames();
         }
-        if (signedIn) loadVendorNames().catch(err => console.warn('[DataSync] Vendor names not loaded:', err));
+        if (signedIn) {
+            if (userRole && VENDOR_NAME_ROLES.has(userRole)) {
+                loadVendorNames().catch(err => console.warn('[DataSync] Vendor names not loaded:', err));
+            } else {
+                clearVendorNames();
+            }
+        }
         wasSignedIn.current = signedIn;
-    }, [signedIn]);
+    }, [signedIn, userRole]);
 
     // Heartbeat lifecycle follows the login only (not every view change): no heartbeat for the logged-out screen,
     // so anonymous visitors never write presence rows. The public Realtime channel carries no identity (see
