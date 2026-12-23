@@ -4,9 +4,8 @@ import Foundation
 import WebKit
 import WidgetKit
 
-/// Receives inventory item summaries from the web app (`onyxSiri` handler), saves them to Application
-/// Support, and updates the Core Spotlight entity index when available.
-final class OnyxSiriBridge: NSObject, WKScriptMessageHandler {
+/// Receives inventory item summaries and cloud Siri auto-config commands from the web app (`onyxSiri` handler).
+final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var task: Task<Void, Never>?
 
     private struct IncomingItem: Decodable {
@@ -25,60 +24,116 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandler {
     /// Named Spotlight index for inventory entities (dropped on sign-out without touching other content).
     private static let spotlightIndex = CSSearchableIndex(name: "OnyxItems")
 
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @Sendable (Any?, String?) -> Void
+    ) {
         guard let body = message.body as? [String: Any],
-              let op = body["op"] as? String
-        else { return }
+              let op = body["op"] as? String else {
+            replyHandler(nil, "Invalid message format: expected JSON dictionary with 'op'")
+            return
+        }
 
-        if op == "current" {
+        switch op {
+        case "status":
+            let payload: [String: Any] = [
+                "ok": true,
+                "cloudConfigured": OnyxSiriCloudStore.isConfigured,
+                "endpoint": OnyxSiriCloudStore.endpoint,
+                "indexedCount": ItemIndexStore.load().count,
+                "widgetCount": WidgetSnapshot.load().count,
+                "hasAppGroup": WidgetSnapshot.hasAppGroup
+            ]
+            replyHandler(payload, nil)
+            return
+
+        case "configureCloud":
+            guard let token = body["token"] as? String else {
+                replyHandler(["ok": false, "cloudConfigured": OnyxSiriCloudStore.isConfigured], "Missing 'token'")
+                return
+            }
+            let endpoint = body["endpoint"] as? String
+            let lang = body["lang"] as? String
+            let saved = OnyxSiriCloudStore.save(token: token, endpoint: endpoint, language: lang)
+            #if compiler(>=6.0)
+            if saved, #available(iOS 18.0, *) {
+                OnyxShortcuts.updateAppShortcutParameters()
+            }
+            #endif
+            replyHandler(["ok": saved, "cloudConfigured": OnyxSiriCloudStore.isConfigured], nil)
+            return
+
+        case "clearCloud":
+            OnyxSiriCloudStore.clear()
+            replyHandler(["ok": true, "cloudConfigured": false], nil)
+            return
+
+        case "openShortcuts":
+            Task { @MainActor in
+                OnyxHardwareHub.shared.showShortcutsSheet = true
+            }
+            replyHandler(["ok": true], nil)
+            return
+
+        case "current":
             let raw = (body["itemId"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             Task { @MainActor in
                 OnyxScreenContext.shared.activeItemId = raw.isEmpty ? nil : raw
             }
+            replyHandler(["ok": true], nil)
             return
-        }
 
-        if op == "clear" {
+        case "clear":
+            OnyxSiriCloudStore.clear()
             task?.cancel()
             task = Task.detached(priority: .utility) {
                 await Self.wipe()
             }
+            replyHandler(["ok": true], nil)
             return
-        }
 
-        guard op == "index",
-              let rawItems = body["items"] as? [Any],
-              JSONSerialization.isValidJSONObject(rawItems),
-              let data = try? JSONSerialization.data(withJSONObject: rawItems),
-              let decoded = try? JSONDecoder().decode([IncomingItem].self, from: data)
-        else { return }
+        case "index":
+            guard let rawItems = body["items"] as? [Any],
+                  JSONSerialization.isValidJSONObject(rawItems),
+                  let data = try? JSONSerialization.data(withJSONObject: rawItems),
+                  let decoded = try? JSONDecoder().decode([IncomingItem].self, from: data) else {
+                replyHandler(["ok": false], "Invalid 'items' array")
+                return
+            }
 
-        var seenIds = Set<String>()
-        let entities: [ItemEntity] = decoded.compactMap { item in
-            let id = (item.id ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !id.isEmpty, seenIds.insert(id).inserted else { return nil }
-            return ItemEntity(
-                id: id,
-                barcode: (item.barcode ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                shape: (item.shape ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                shortDescription: (item.shortDescription ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                stone: (item.stone ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                status: (item.status ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                crateId: (item.crateId ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                size: (item.size ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                vendorCode: (item.vendorCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                book: (item.book ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            )
-        }
-        let syncedAt = body["syncedAt"] as? String
+            var seenIds = Set<String>()
+            let entities: [ItemEntity] = decoded.compactMap { item in
+                let id = (item.id ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !id.isEmpty, seenIds.insert(id).inserted else { return nil }
+                return ItemEntity(
+                    id: id,
+                    barcode: (item.barcode ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    shape: (item.shape ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    shortDescription: (item.shortDescription ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    stone: (item.stone ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    status: (item.status ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    crateId: (item.crateId ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    size: (item.size ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    vendorCode: (item.vendorCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                    book: (item.book ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            }
+            let syncedAt = body["syncedAt"] as? String
 
-        task?.cancel()
-        task = Task.detached(priority: .utility) {
-            await Self.persistAndIndex(entities, syncedAt: syncedAt)
+            task?.cancel()
+            task = Task.detached(priority: .utility) {
+                await Self.persistAndIndex(entities, syncedAt: syncedAt)
+            }
+            replyHandler(["ok": true, "queued": entities.count], nil)
+            return
+
+        default:
+            replyHandler(nil, "Unsupported onyxSiri op '\(op)'")
         }
     }
 
-    /// Sign-out: delete the index file, the Spotlight entities and the widget cache.
+    /// Sign-out: delete the index file, the Spotlight entities, the widget cache, and cloud Siri token.
     private static func wipe() async {
         let previousIds = ItemIndexStore.load().map(\.id)
         ItemIndexStore.clear()

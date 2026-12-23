@@ -182,3 +182,59 @@ export function installCurrentItemSync(): () => void {
     push();
     return store.sub(SelectedItemRowAtom, push);
 }
+
+export interface NativeSiriStatus {
+    cloudConfigured: boolean;
+    endpoint: string;
+    indexedCount: number;
+    widgetCount: number;
+    hasAppGroup: boolean;
+}
+
+async function callNativeSiri<T = any>(payload: Record<string, unknown>): Promise<T | null> {
+    if (typeof window === 'undefined') return null;
+    const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
+    if (!handler?.postMessage) return null;
+    try {
+        const res = await handler.postMessage(payload);
+        return (res ?? null) as T | null;
+    } catch {
+        return null;
+    }
+}
+
+export async function getNativeSiriStatus(): Promise<NativeSiriStatus | null> {
+    const res = await callNativeSiri<NativeSiriStatus & { ok?: boolean }>({ op: 'status' });
+    if (!res || res.ok === false) return null;
+    return {
+        cloudConfigured: Boolean(res.cloudConfigured),
+        endpoint: String(res.endpoint || ''),
+        indexedCount: Number(res.indexedCount || 0),
+        widgetCount: Number(res.widgetCount || 0),
+        hasAppGroup: Boolean(res.hasAppGroup),
+    };
+}
+
+export async function configureNativeSiriCloud(params: {
+    token: string;
+    endpoint: string;
+    lang: 'en' | 'es';
+}): Promise<boolean> {
+    const res = await callNativeSiri<{ ok?: boolean; cloudConfigured?: boolean }>({
+        op: 'configureCloud',
+        token: params.token,
+        endpoint: params.endpoint,
+        lang: params.lang,
+    });
+    return Boolean(res?.ok && res?.cloudConfigured);
+}
+
+export async function clearNativeSiriCloud(): Promise<boolean> {
+    const res = await callNativeSiri<{ ok?: boolean }>({ op: 'clearCloud' });
+    return Boolean(res?.ok);
+}
+
+export async function openNativeShortcutsSheet(): Promise<boolean> {
+    const res = await callNativeSiri<{ ok?: boolean }>({ op: 'openShortcuts' });
+    return Boolean(res?.ok);
+}

@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ask ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pregunta a ${applicationName}" } }
+      }
+    },
+    "Ask cloud inventory in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask cloud inventory in ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Consulta el inventario en la nube en ${applicationName}" } }
+      }
+    },
+    "Ask Onyx" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask Onyx" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Preguntar a Onyx" } }
+      }
+    },
     "Count items in ${applicationName}" : {
       "extractionState" : "manual",
       "localizations" : {

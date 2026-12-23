@@ -52,6 +52,7 @@ final class OnyxHardwareHub: ObservableObject {
 
     @Published var activeSheet: ActiveSheet?
     @Published var isDockVisible: Bool = true
+    @Published var showShortcutsSheet: Bool = false
 
     private weak var webView: WKWebView?
 

@@ -330,3 +330,47 @@ struct CountSummarySnippetView: View {
         )
     }
 }
+
+struct CloudAnswerSnippetView: View {
+    let title: String
+    let answerText: String
+    let isError: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: isError ? "exclamationmark.triangle.fill" : "waveform.and.magnifyingglass")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isError ? Color.orange : SnippetPalette.accent)
+                Text(title.isEmpty ? "Onyx Cloud" : title)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(SnippetPalette.text)
+                    .lineLimit(1)
+                Spacer()
+                SnippetPill(text: isError ? "SETUP" : "CLOUD", tint: isError ? Color.orange : SnippetPalette.accent)
+            }
+
+            Text(answerText)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(SnippetPalette.text.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack {
+                Text("Live answer")
+                    .font(.system(size: 10, weight: .medium))
+                Spacer()
+                Text("ONYX CLOUD")
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(SnippetPalette.accent.opacity(0.75))
+            }
+            .foregroundStyle(SnippetPalette.secondary)
+        }
+        .padding(14)
+        .background(SnippetPalette.ground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(SnippetPalette.edge, lineWidth: 1)
+        )
+    }
+}

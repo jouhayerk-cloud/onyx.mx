@@ -44,7 +44,7 @@ public struct WebContainer: UIViewRepresentable {
             name: "onyxWidget"
         )
 
-        configuration.userContentController.add(
+        configuration.userContentController.addScriptMessageHandler(
             context.coordinator.siriBridge,
             contentWorld: .page,
             name: "onyxSiri"

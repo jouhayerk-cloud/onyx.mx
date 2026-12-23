@@ -75,5 +75,14 @@ struct OnyxShortcuts: AppShortcutsProvider {
                 shortTitle: "Search Inventory",
                 systemImageName: "text.magnifyingglass"
             )
+            AppShortcut(
+                intent: AskOnyxCloudIntent(),
+                phrases: [
+                    "Ask \(.applicationName)",
+                    "Ask cloud inventory in \(.applicationName)"
+                ],
+                shortTitle: "Ask Onyx",
+                systemImageName: "waveform.and.magnifyingglass"
+            )
     }
 }

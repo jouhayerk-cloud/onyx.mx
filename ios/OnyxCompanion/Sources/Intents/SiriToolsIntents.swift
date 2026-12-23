@@ -265,4 +265,38 @@ struct OpenOnyxDestinationToolIntent: AppIntent {
         return .result(dialog: toolAnswer(String(localized: "Opening \(targetView.rawValue) in Onyx Companion.")))
     }
 }
+
+@available(iOS 27.3, *)
+@AppIntent(.tool)
+struct AskOnyxCloudToolIntent: AppIntent {
+    static var title: LocalizedStringResource { "Ask Onyx Cloud" }
+    static var description: IntentDescription {
+        IntentDescription("Queries live Onyx cloud inventory directly (search, count, or item) using your auto-configured connection.")
+    }
+
+    @Parameter(title: "Intent Kind", description: "One of: search, count, or item. Defaults to search.")
+    var intentKind: String?
+
+    @Parameter(title: "Query", description: "Search term, item code/barcode, or 'all' for counts.")
+    var query: String
+
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let rawKind = (intentKind ?? "search").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let allowed = Set(["search", "count", "item"])
+        let kind = allowed.contains(rawKind) ? rawKind : "search"
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedQuery = kind == "count" && trimmed.isEmpty
+            ? (OnyxSiriCloudStore.language == "es" ? "todos" : "all")
+            : trimmed
+
+        let reply = await OnyxSiriCloudStore.query(intent: kind, query: resolvedQuery)
+        return .result(dialog: toolAnswer(reply.spokenText)) {
+            CloudAnswerSnippetView(
+                title: trimmed.isEmpty ? "Onyx Cloud" : trimmed,
+                answerText: reply.spokenText,
+                isError: reply.isError
+            )
+        }
+    }
+}
 #endif

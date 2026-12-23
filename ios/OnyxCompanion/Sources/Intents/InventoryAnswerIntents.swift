@@ -172,3 +172,51 @@ struct LatestItemsIntent: AppIntent {
         }
     }
 }
+
+struct AskOnyxCloudIntent: AppIntent {
+    static var title: LocalizedStringResource { "Ask Onyx" }
+    static var description: IntentDescription {
+        IntentDescription("Queries live Onyx cloud inventory (search, count, or item details) using your auto-configured connection.")
+    }
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
+
+    @Parameter(title: "Question", requestValueDialog: "What would you like to ask Onyx?")
+    var query: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Ask Onyx \(\.$query)")
+    }
+
+    init() {}
+
+    init(query: String) {
+        self.query = query
+    }
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+
+        let countTriggers = ["count", "how many", "total", "cuántos", "cuantos", "conteo"]
+        let isCount = countTriggers.contains { lower.contains($0) }
+
+        let inferredIntent: String
+        let resolvedQuery: String
+        if isCount {
+            inferredIntent = "count"
+            resolvedQuery = OnyxSiriCloudStore.language == "es" ? "todos" : "all"
+        } else if trimmed.range(of: "^[A-Za-z]{1,4}-?\\d{2,}$", options: .regularExpression) != nil {
+            inferredIntent = "item"
+            resolvedQuery = trimmed
+        } else {
+            inferredIntent = "search"
+            resolvedQuery = trimmed.isEmpty ? "all" : trimmed
+        }
+
+        let reply = await OnyxSiriCloudStore.query(intent: inferredIntent, query: resolvedQuery)
+        return .result(value: reply.spokenText, dialog: answer(reply.spokenText)) {
+            CloudAnswerSnippetView(title: trimmed, answerText: reply.spokenText, isError: reply.isError)
+        }
+    }
+}

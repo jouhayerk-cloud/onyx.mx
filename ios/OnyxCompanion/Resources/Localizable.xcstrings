@@ -781,6 +781,27 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Opening %@ in Onyx Companion." } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Abriendo %@ en Onyx Companion." } }
       }
+    },
+    "Siri cloud is not configured yet. Open Onyx Companion, go to Settings, MCP & Siri, and tap Auto-configure Siri." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Siri cloud is not configured yet. Open Onyx Companion, go to Settings, MCP & Siri, and tap Auto-configure Siri." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Siri en la nube aún no está configurado. Abre Onyx Companion, ve a Configuración, MCP y Siri, y toca Auto-configurar Siri." } }
+      }
+    },
+    "Siri token expired. Open Onyx Companion Settings and tap Re-link Siri." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Siri token expired. Open Onyx Companion Settings and tap Re-link Siri." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El token de Siri venció. Abre Configuración en Onyx Companion y toca Re-vincular Siri." } }
+      }
+    },
+    "Ask Onyx" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask Onyx" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Preguntar a Onyx" } }
+      }
     }
   },
   "version" : "1.0"

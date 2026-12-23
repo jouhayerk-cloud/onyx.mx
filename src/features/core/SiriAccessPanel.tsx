@@ -15,11 +15,19 @@ import {
     Terminal,
     Smartphone,
     LayoutGrid,
+    Sparkles,
+    ArrowUpRight,
 } from 'lucide-react';
 import { buildSiriSetupPrompt, resolveSiriEndpoint } from './siriPrompt';
 import { siriTokenPendingAtom } from './siriState';
 import { isCompanionAvailable } from '../../lib/ai/providers/companion';
-import { getSiriSyncStatus } from '../../lib/companionSiri';
+import {
+    getSiriSyncStatus,
+    getNativeSiriStatus,
+    configureNativeSiriCloud,
+    openNativeShortcutsSheet,
+    type NativeSiriStatus,
+} from '../../lib/companionSiri';
 import { getWidgetSyncStatus } from '../../lib/companionWidget';
 
 interface SiriTokenItem {
@@ -45,6 +53,9 @@ export const SiriAccessPanel: React.FC = () => {
 
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [isCreating, setIsCreating] = useState<boolean>(false);
+    const [isAutoConfiguring, setIsAutoConfiguring] = useState<boolean>(false);
+    const [autoConfigMessage, setAutoConfigMessage] = useState<string | null>(null);
+    const [nativeStatus, setNativeStatus] = useState<NativeSiriStatus | null>(null);
     const [revokingId, setRevokingId] = useState<string | null>(null);
     const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -103,6 +114,67 @@ export const SiriAccessPanel: React.FC = () => {
     useEffect(() => {
         void fetchTokens();
     }, [fetchTokens]);
+
+    const refreshNativeStatus = useCallback(async () => {
+        if (!inCompanion) return;
+        const status = await getNativeSiriStatus();
+        if (status) setNativeStatus(status);
+    }, [inCompanion]);
+
+    useEffect(() => {
+        void refreshNativeStatus();
+    }, [refreshNativeStatus]);
+
+    const handleAutoConfigure = async () => {
+        if (isBusy || isAutoConfiguring) return;
+        setIsAutoConfiguring(true);
+        setErrorMessage(null);
+        setAutoConfigMessage(null);
+        try {
+            const { data, error } = await supabase.functions.invoke<{
+                ok: boolean;
+                token?: string;
+                error?: string;
+            }>('siri-token', {
+                body: { action: 'create', label: 'iOS Companion (Auto)' },
+            });
+
+            if (error) {
+                const anyErr = error as { status?: number; context?: { status?: number }; message?: string };
+                const is409 =
+                    anyErr.status === 409 ||
+                    anyErr.context?.status === 409 ||
+                    Boolean(anyErr.message && anyErr.message.includes('409'));
+                setErrorMessage(
+                    is409
+                        ? tr("Max 5 active tokens reached. Revoke one below first, then tap Auto-configure.")
+                        : error.message || tr("Failed to create Siri token.")
+                );
+                return;
+            }
+            if (!data?.ok || !data.token) {
+                setErrorMessage(data?.error || tr("Failed to create Siri token."));
+                return;
+            }
+
+            const ok = await configureNativeSiriCloud({
+                token: data.token,
+                endpoint: siriEndpoint,
+                lang: language === 'es' ? 'es' : 'en',
+            });
+            if (!ok) {
+                setErrorMessage(tr("Could not save token to iOS Keychain. Install the latest Companion IPA."));
+                return;
+            }
+
+            setAutoConfigMessage(tr("Siri shortcuts auto-configured. No copy-pasting needed."));
+            await Promise.all([fetchTokens(), refreshNativeStatus()]);
+        } catch (err: unknown) {
+            setErrorMessage(err instanceof Error ? err.message : tr("Auto-configuration failed."));
+        } finally {
+            setIsAutoConfiguring(false);
+        }
+    };
 
     useEffect(() => {
         if (!confirmRevokeId) return;
@@ -299,9 +371,65 @@ export const SiriAccessPanel: React.FC = () => {
                 <section className="sk-section">
                     <div className="sk-section-head">
                         <span className="sk-eyebrow">{tr("On-device (built-in)")}</span>
-                        <span className="sk-badge" data-tone="ok">{tr("No token needed")}</span>
+                        <span className="sk-badge" data-tone={nativeStatus?.cloudConfigured ? 'ok' : undefined}>
+                            {nativeStatus?.cloudConfigured ? tr("Auto-configured") : tr("9 shortcuts ready")}
+                        </span>
                     </div>
                     <div className="sk-group">
+                        {/* One-tap auto-configuration & Apple Shortcuts sheet */}
+                        <div className="sk-row" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+                            <div className="sk-row-icon">
+                                <Sparkles size={14} />
+                            </div>
+                            <div className="sk-row-label">
+                                <span className="sk-row-title">{tr("Zero-copy Siri setup")}</span>
+                                <span className="sk-row-sub">
+                                    {nativeStatus?.cloudConfigured
+                                        ? tr("Live cloud Ask Onyx & all shortcuts linked in Keychain")
+                                        : tr("Auto-link live Siri answers directly into iOS Keychain")}
+                                </span>
+                            </div>
+                            <div className="sk-row-value" style={{ flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    data-variant="primary"
+                                    onClick={() => void handleAutoConfigure()}
+                                    disabled={isBusy || isAutoConfiguring}
+                                >
+                                    {isAutoConfiguring ? (
+                                        <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                        <Sparkles size={12} />
+                                    )}
+                                    <span>
+                                        {nativeStatus?.cloudConfigured
+                                            ? tr("Re-link Siri")
+                                            : tr("Auto-configure Siri")}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="sk-btn"
+                                    onClick={() => void openNativeShortcutsSheet()}
+                                >
+                                    <span>{tr("Open in Shortcuts")}</span>
+                                    <ArrowUpRight size={12} />
+                                </button>
+                            </div>
+                        </div>
+
+                        {autoConfigMessage && (
+                            <div className="sk-row" role="status">
+                                <span className="sk-dot" data-state="ok" />
+                                <div className="sk-row-label">
+                                    <span className="sk-row-sub" style={{ color: 'var(--ss-ok)' }}>
+                                        {autoConfigMessage}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
                         <div className="sk-row">
                             <div className="sk-row-icon">
                                 <Smartphone size={14} />
@@ -309,13 +437,20 @@ export const SiriAccessPanel: React.FC = () => {
                             <div className="sk-row-label">
                                 <span className="sk-row-title">{tr("Siri & Spotlight index")}</span>
                                 <span className="sk-row-sub">
-                                    {siriSync && siriSync.count > 0
-                                        ? `${siriSync.count} ${tr("items")}${siriSync.syncedAt ? ` · ${formatDate(siriSync.syncedAt)}` : ''}`
-                                        : tr("Waiting for inventory sync")}
+                                    {(() => {
+                                        const count = nativeStatus?.indexedCount ?? siriSync?.count ?? 0;
+                                        if (count > 0) {
+                                            return `${count} ${tr("items")}${siriSync?.syncedAt ? ` · ${formatDate(siriSync.syncedAt)}` : ''}`;
+                                        }
+                                        return tr("Waiting for inventory sync");
+                                    })()}
                                 </span>
                             </div>
-                            <span className="sk-badge" data-tone={siriSync && siriSync.count > 0 ? 'ok' : undefined}>
-                                {siriSync && siriSync.count > 0 ? tr("Ready") : tr("Syncing")}
+                            <span
+                                className="sk-badge"
+                                data-tone={(nativeStatus?.indexedCount ?? siriSync?.count ?? 0) > 0 ? 'ok' : undefined}
+                            >
+                                {(nativeStatus?.indexedCount ?? siriSync?.count ?? 0) > 0 ? tr("Ready") : tr("Syncing")}
                             </span>
                         </div>
                         <div className="sk-row">
@@ -325,13 +460,21 @@ export const SiriAccessPanel: React.FC = () => {
                             <div className="sk-row-label">
                                 <span className="sk-row-title">{tr("Home Screen Widget")}</span>
                                 <span className="sk-row-sub">
-                                    {widgetSync?.syncedAt
-                                        ? `${tr("Onyx Latest")}: ${widgetSync.count} ${tr("cards")}`
-                                        : tr("Onyx Latest (Small, Medium, Large)")}
+                                    {(() => {
+                                        const count = nativeStatus?.widgetCount ?? widgetSync?.count ?? 0;
+                                        return count > 0
+                                            ? `${tr("Onyx Latest")}: ${count} ${tr("cards")}`
+                                            : tr("Onyx Latest (Small, Medium, Large)");
+                                    })()}
                                 </span>
                             </div>
-                            <span className="sk-badge" data-tone={widgetSync && widgetSync.count > 0 ? 'ok' : undefined}>
-                                {widgetSync && widgetSync.count > 0 ? `${widgetSync.count}` : tr("Pending")}
+                            <span
+                                className="sk-badge"
+                                data-tone={(nativeStatus?.widgetCount ?? widgetSync?.count ?? 0) > 0 ? 'ok' : undefined}
+                            >
+                                {(nativeStatus?.widgetCount ?? widgetSync?.count ?? 0) > 0
+                                    ? `${nativeStatus?.widgetCount ?? widgetSync?.count ?? 0}`
+                                    : tr("Pending")}
                             </span>
                         </div>
                         <details className="sk-disclosure">
@@ -341,6 +484,16 @@ export const SiriAccessPanel: React.FC = () => {
                                 </span>
                                 <ChevronRight size={14} className="sk-chevron" />
                             </summary>
+                            <div className="sk-row">
+                                <div className="sk-row-label">
+                                    <span className="sk-row-title">{language === 'es' ? 'Preguntar a Onyx' : 'Ask Onyx'}</span>
+                                    <span className="sk-row-sub sk-mono">
+                                        {language === 'es'
+                                            ? '"Pregunta a Onyx Companion"'
+                                            : '"Ask Onyx Companion"'}
+                                    </span>
+                                </div>
+                            </div>
                             <div className="sk-row">
                                 <div className="sk-row-label">
                                     <span className="sk-row-title">{language === 'es' ? 'Buscar inventario' : 'Search Inventory'}</span>
@@ -635,94 +788,155 @@ export const SiriAccessPanel: React.FC = () => {
                 </div>
             </section>
 
-            {/* 3. Quick setup with numbered steps */}
+            {/* 3. Quick setup with numbered steps — collapsed on iOS Companion where one-tap auto-config is primary */}
             <section className="sk-section">
-                <div className="sk-section-head">
-                    <span className="sk-eyebrow">{tr("Quick setup")}</span>
-                </div>
-                <div className="sk-group">
-                    <div className="sk-row">
-                        <div className="sk-row-icon">
-                            <Mic size={14} />
-                        </div>
-                        <div className="sk-row-label" style={{ minWidth: 0 }}>
-                            <span className="sk-row-title">{tr("Shortcuts setup prompt")}</span>
-                            <span className="sk-row-sub">
-                                {tr("Builds search, count, and item shortcuts")}
-                            </span>
-                        </div>
-                        <div className="sk-row-value">
-                            <button
-                                type="button"
-                                className="sk-btn"
-                                data-variant="primary"
-                                onClick={() => void handleCopyPrompt()}
-                            >
-                                {promptCopied ? <Check size={12} /> : <Copy size={12} />}
-                                <span>{promptCopied ? tr("Copied") : tr("Copy prompt")}</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="sk-step-list" style={{ borderTop: '1px solid var(--lq-rim-subtle, var(--ss-sep))' }}>
-                        <div className="sk-step-item">
-                            <span className="sk-step-num">1</span>
-                            <span>
-                                <strong>{tr("Create token")}</strong> — {tr("generate a Siri token above and copy it.")}
-                            </span>
-                        </div>
-                        <div className="sk-step-item">
-                            <span className="sk-step-num">2</span>
-                            <span>
-                                <strong>{tr("Copy prompt")}</strong> — {tr("tap Copy prompt above (never includes your token).")}
-                            </span>
-                        </div>
-                        <div className="sk-step-item">
-                            <span className="sk-step-num">3</span>
-                            <span>
-                                <strong>{tr("Build in Shortcuts")}</strong> — {tr("create the shortcut actions on your iPhone.")}
-                            </span>
-                        </div>
-                        <div className="sk-step-item">
-                            <span className="sk-step-num">4</span>
-                            <span>
-                                <strong>{tr("Paste token")}</strong> — {tr("replace the Bearer placeholder by hand on device.")}
-                            </span>
-                        </div>
-                    </div>
-
-                    {canCopyLogin && (
+                {inCompanion ? (
+                    <div className="sk-group">
                         <details className="sk-disclosure">
                             <summary className="sk-row">
                                 <span className="sk-row-label">
-                                    <span className="sk-row-sub">{tr("Developer tools")}</span>
+                                    <span className="sk-row-title">{tr("Manual setup (other devices)")}</span>
+                                    <span className="sk-row-sub">{tr("Copy-paste prompt for Shortcuts without the app")}</span>
                                 </span>
                                 <ChevronRight size={14} className="sk-chevron" />
                             </summary>
                             <div className="sk-row">
                                 <div className="sk-row-icon">
-                                    <Terminal size={14} />
+                                    <Mic size={14} />
                                 </div>
                                 <div className="sk-row-label" style={{ minWidth: 0 }}>
-                                    <span className="sk-row-title">{tr("Session JWT")}</span>
-                                    <span className="sk-row-sub">{tr("Copy Developer login token")}</span>
+                                    <span className="sk-row-title">{tr("Shortcuts setup prompt")}</span>
+                                    <span className="sk-row-sub">
+                                        {tr("Builds search, count, and item shortcuts")}
+                                    </span>
                                 </div>
                                 <div className="sk-row-value">
                                     <button
                                         type="button"
                                         className="sk-btn"
-                                        onClick={handleCopyLogin}
-                                        title={tr("Copy Developer Session JWT")}
-                                        aria-label={tr("Copy Developer Session JWT")}
+                                        data-variant="primary"
+                                        onClick={() => void handleCopyPrompt()}
                                     >
-                                        {loginCopied ? <Check size={12} /> : <Copy size={12} />}
-                                        <span>{loginCopied ? tr("Copied") : tr("Copy")}</span>
+                                        {promptCopied ? <Check size={12} /> : <Copy size={12} />}
+                                        <span>{promptCopied ? tr("Copied") : tr("Copy prompt")}</span>
                                     </button>
                                 </div>
                             </div>
+                            {canCopyLogin && (
+                                <div className="sk-row">
+                                    <div className="sk-row-icon">
+                                        <Terminal size={14} />
+                                    </div>
+                                    <div className="sk-row-label" style={{ minWidth: 0 }}>
+                                        <span className="sk-row-title">{tr("Session JWT")}</span>
+                                        <span className="sk-row-sub">{tr("Copy Developer login token")}</span>
+                                    </div>
+                                    <div className="sk-row-value">
+                                        <button
+                                            type="button"
+                                            className="sk-btn"
+                                            onClick={handleCopyLogin}
+                                            title={tr("Copy Developer Session JWT")}
+                                            aria-label={tr("Copy Developer Session JWT")}
+                                        >
+                                            {loginCopied ? <Check size={12} /> : <Copy size={12} />}
+                                            <span>{loginCopied ? tr("Copied") : tr("Copy")}</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                         </details>
-                    )}
-                </div>
+                    </div>
+                ) : (
+                    <>
+                        <div className="sk-section-head">
+                            <span className="sk-eyebrow">{tr("Quick setup")}</span>
+                        </div>
+                        <div className="sk-group">
+                            <div className="sk-row">
+                                <div className="sk-row-icon">
+                                    <Mic size={14} />
+                                </div>
+                                <div className="sk-row-label" style={{ minWidth: 0 }}>
+                                    <span className="sk-row-title">{tr("Shortcuts setup prompt")}</span>
+                                    <span className="sk-row-sub">
+                                        {tr("Builds search, count, and item shortcuts")}
+                                    </span>
+                                </div>
+                                <div className="sk-row-value">
+                                    <button
+                                        type="button"
+                                        className="sk-btn"
+                                        data-variant="primary"
+                                        onClick={() => void handleCopyPrompt()}
+                                    >
+                                        {promptCopied ? <Check size={12} /> : <Copy size={12} />}
+                                        <span>{promptCopied ? tr("Copied") : tr("Copy prompt")}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="sk-step-list" style={{ borderTop: '1px solid var(--lq-rim-subtle, var(--ss-sep))' }}>
+                                <div className="sk-step-item">
+                                    <span className="sk-step-num">1</span>
+                                    <span>
+                                        <strong>{tr("Create token")}</strong> — {tr("generate a Siri token above and copy it.")}
+                                    </span>
+                                </div>
+                                <div className="sk-step-item">
+                                    <span className="sk-step-num">2</span>
+                                    <span>
+                                        <strong>{tr("Copy prompt")}</strong> — {tr("tap Copy prompt above (never includes your token).")}
+                                    </span>
+                                </div>
+                                <div className="sk-step-item">
+                                    <span className="sk-step-num">3</span>
+                                    <span>
+                                        <strong>{tr("Build in Shortcuts")}</strong> — {tr("create the shortcut actions on your iPhone.")}
+                                    </span>
+                                </div>
+                                <div className="sk-step-item">
+                                    <span className="sk-step-num">4</span>
+                                    <span>
+                                        <strong>{tr("Paste token")}</strong> — {tr("replace the Bearer placeholder by hand on device.")}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {canCopyLogin && (
+                                <details className="sk-disclosure">
+                                    <summary className="sk-row">
+                                        <span className="sk-row-label">
+                                            <span className="sk-row-sub">{tr("Developer tools")}</span>
+                                        </span>
+                                        <ChevronRight size={14} className="sk-chevron" />
+                                    </summary>
+                                    <div className="sk-row">
+                                        <div className="sk-row-icon">
+                                            <Terminal size={14} />
+                                        </div>
+                                        <div className="sk-row-label" style={{ minWidth: 0 }}>
+                                            <span className="sk-row-title">{tr("Session JWT")}</span>
+                                            <span className="sk-row-sub">{tr("Copy Developer login token")}</span>
+                                        </div>
+                                        <div className="sk-row-value">
+                                            <button
+                                                type="button"
+                                                className="sk-btn"
+                                                onClick={handleCopyLogin}
+                                                title={tr("Copy Developer Session JWT")}
+                                                aria-label={tr("Copy Developer Session JWT")}
+                                            >
+                                                {loginCopied ? <Check size={12} /> : <Copy size={12} />}
+                                                <span>{loginCopied ? tr("Copied") : tr("Copy")}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </details>
+                            )}
+                        </div>
+                    </>
+                )}
             </section>
 
             {showFallback && (

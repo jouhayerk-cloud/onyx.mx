@@ -68,6 +68,9 @@ struct OnyxMainView: View {
                 }
             }
         }
+        .sheet(isPresented: $hardwareHub.showShortcutsSheet) {
+            OnyxShortcutsSheet()
+        }
         .userActivity("com.onyx.companion.view-item", element: screenContext.activeItemId) { itemId, activity in
             activity.title = "Viewing Onyx Item"
             activity.isEligibleForSearch = true
