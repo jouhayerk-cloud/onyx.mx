@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState, useMemo, useCallback, useLayoutEffect } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { m, LazyMotion, domMax, useReducedMotion } from 'framer-motion';
-import { ChevronDown, ChevronUp, MessageCircle, Bell, LayoutGrid, Package } from 'lucide-react';
+import { ChevronDown, ChevronUp, MessageCircle, Bell, Package } from 'lucide-react';
 import { OnyxFace } from '../onyxAgent/face/OnyxFace';
 import { useGaze } from '../onyxAgent/face/useGaze';
 import { onyxAgentPhaseAtom } from '../onyxAgent/agentState';
@@ -13,7 +13,6 @@ import { allToolsAtom, pinnedToolsAtom, isToolPinned, islandCommandsEnabledAtom 
 import type { ToolDescriptor } from '../../lib/toolRegistry';
 import { userAtom, activeViewAtom } from '../../lib/atoms';
 import { IslandLaunchers } from './IslandLaunchers';
-import { IslandToolsGrid } from './IslandToolsGrid';
 import { IslandHeader, displayNameOf, greeting } from './IslandHeader';
 import { IslandStackPanel } from './IslandStackPanel';
 import { IslandShelf } from './IslandShelf';
@@ -395,19 +394,6 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   };
 
   const runTool = (tool: ToolDescriptor) => {
-    if (tool.kind === 'widget') {
-      setMode('surface');
-      setPane('tools');
-      setTimeout(() => {
-        const tile = document.getElementById(`tile-${tool.id}`);
-        if (tile) {
-          tile.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          const focusable = tile.querySelector('button, input, select, textarea, [tabindex]') as HTMLElement;
-          if (focusable) focusable.focus();
-        }
-      }, 150);
-      return;
-    }
     try {
       tool.run?.();
       // a toggle opens a bar under the island: close the surface so the bar is visible (the surface would cover it)
@@ -650,17 +636,10 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
                 size={isSheet ? undefined : islandSize}
                 onSize={setIslandSize}
               />
-              {/* the deployed island is a stack of panels: Chan and Inbox always, All tools and Item on top only when asked for */}
+              {/* the deployed island is a stack of panels: Chan and Inbox always, Item on top only when asked for */}
               <div className="isl-body isl-stack" id="isl-panel" role="region" aria-label={tr('Island panels')}>
                 <ChunkBoundary>
                   <Suspense fallback={<div className="h-20" />}>
-                    {pane === 'tools' && (
-                      <IslandStackPanel id="tools" title={tr('All tools')} icon={LayoutGrid} open grow={2} onClose={() => setPane('chat')}>
-                        <div className="isl-scroll custom-scrollbar">
-                          <IslandToolsGrid tools={commandsEnabled ? allTools : []} filter="" onRun={runTool} />
-                        </div>
-                      </IslandStackPanel>
-                    )}
                     {pane === 'item' && (
                       <IslandStackPanel id="item" title={tr('Item')} icon={Package} open grow={2} onClose={() => setPane('chat')}>
                         <div className="isl-scroll custom-scrollbar"><ItemPaneConnected /></div>
