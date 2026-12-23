@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useAtom, useSetAtom } from 'jotai';
-import { languageAtom, userAtom } from '../../lib/atoms';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { languageAtom, userAtom, inventoryAtom, storeInventoryAtom } from '../../lib/atoms';
 import { supabase } from '../../lib/supabase';
 import { tr, trf } from '../../lib/i18n';
 import {
@@ -17,6 +17,7 @@ import {
     LayoutGrid,
     Sparkles,
     ArrowUpRight,
+    RefreshCw,
 } from 'lucide-react';
 import { buildSiriSetupPrompt, resolveSiriEndpoint } from './siriPrompt';
 import { siriTokenPendingAtom } from './siriState';
@@ -26,9 +27,10 @@ import {
     getNativeSiriStatus,
     configureNativeSiriCloud,
     openNativeShortcutsSheet,
+    syncSiriNow,
     type NativeSiriStatus,
 } from '../../lib/companionSiri';
-import { getWidgetSyncStatus } from '../../lib/companionWidget';
+import { getWidgetSyncStatus, syncWidgetNow } from '../../lib/companionWidget';
 
 interface SiriTokenItem {
     id: string;
@@ -54,8 +56,16 @@ export const SiriAccessPanel: React.FC = () => {
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [isCreating, setIsCreating] = useState<boolean>(false);
     const [isAutoConfiguring, setIsAutoConfiguring] = useState<boolean>(false);
+    const [isSyncingNative, setIsSyncingNative] = useState<boolean>(false);
     const [autoConfigMessage, setAutoConfigMessage] = useState<string | null>(null);
     const [nativeStatus, setNativeStatus] = useState<NativeSiriStatus | null>(null);
+    const autoSyncedRef = useRef<boolean>(false);
+    const inventory = useAtomValue(inventoryAtom);
+    const storeInventory = useAtomValue(storeInventoryAtom);
+    const allRecords = useMemo(
+        () => [...inventory, ...storeInventory],
+        [inventory, storeInventory]
+    );
     const [revokingId, setRevokingId] = useState<string | null>(null);
     const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -124,6 +134,37 @@ export const SiriAccessPanel: React.FC = () => {
     useEffect(() => {
         void refreshNativeStatus();
     }, [refreshNativeStatus]);
+
+    const handleSyncNow = useCallback(async () => {
+        if (!inCompanion || isSyncingNative) return;
+        setIsSyncingNative(true);
+        setErrorMessage(null);
+        setAutoConfigMessage(null);
+        try {
+            const widgetCount = syncWidgetNow(allRecords);
+            const siriRes = await syncSiriNow(allRecords);
+            if (!siriRes.ok) {
+                setErrorMessage(siriRes.error || tr("Failed to sync Siri index."));
+                return;
+            }
+            // Give the detached native indexing/thumbnail task a brief moment to persist.
+            await new Promise((resolve) => setTimeout(resolve, 650));
+            await refreshNativeStatus();
+            setAutoConfigMessage(
+                `${tr("Synced")} ${siriRes.count} ${tr("items")} · ${widgetCount} ${tr("widget cards")}`
+            );
+        } finally {
+            setIsSyncingNative(false);
+        }
+    }, [inCompanion, isSyncingNative, allRecords, refreshNativeStatus]);
+
+    useEffect(() => {
+        if (!inCompanion || autoSyncedRef.current || allRecords.length === 0 || !nativeStatus) return;
+        if (nativeStatus.indexedCount === 0 || nativeStatus.widgetCount === 0) {
+            autoSyncedRef.current = true;
+            void handleSyncNow();
+        }
+    }, [inCompanion, allRecords.length, nativeStatus, handleSyncNow]);
 
     const handleAutoConfigure = async () => {
         if (isBusy || isAutoConfiguring) return;
@@ -371,9 +412,21 @@ export const SiriAccessPanel: React.FC = () => {
                 <section className="sk-section">
                     <div className="sk-section-head">
                         <span className="sk-eyebrow">{tr("On-device (built-in)")}</span>
-                        <span className="sk-badge" data-tone={nativeStatus?.cloudConfigured ? 'ok' : undefined}>
-                            {nativeStatus?.cloudConfigured ? tr("Auto-configured") : tr("9 shortcuts ready")}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <button
+                                type="button"
+                                className="sk-btn"
+                                onClick={() => void handleSyncNow()}
+                                disabled={isSyncingNative || allRecords.length === 0}
+                                title={tr("Sync Siri index & widget now")}
+                            >
+                                <RefreshCw size={11} className={isSyncingNative ? 'animate-spin' : undefined} />
+                                <span>{tr("Sync now")}</span>
+                            </button>
+                            <span className="sk-badge" data-tone={nativeStatus?.cloudConfigured ? 'ok' : undefined}>
+                                {nativeStatus?.cloudConfigured ? tr("Auto-configured") : tr("9 shortcuts ready")}
+                            </span>
+                        </div>
                     </div>
                     <div className="sk-group">
                         {/* One-tap auto-configuration & Apple Shortcuts sheet */}
@@ -462,9 +515,15 @@ export const SiriAccessPanel: React.FC = () => {
                                 <span className="sk-row-sub">
                                     {(() => {
                                         const count = nativeStatus?.widgetCount ?? widgetSync?.count ?? 0;
-                                        return count > 0
+                                        const base = count > 0
                                             ? `${tr("Onyx Latest")}: ${count} ${tr("cards")}`
                                             : tr("Onyx Latest (Small, Medium, Large)");
+                                        if (!nativeStatus) return base;
+                                        return `${base} · ${
+                                            nativeStatus.hasAppGroup
+                                                ? tr("App Group OK")
+                                                : tr("No App Group — Free Apple ID")
+                                        }`;
                                     })()}
                                 </span>
                             </div>

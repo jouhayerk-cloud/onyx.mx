@@ -55,18 +55,19 @@ function toSiriItems(records: any[]): SiriIndexItem[] {
         const rawId = r?.row ?? r?.id;
         if (rawId === undefined || rawId === null || rawId === '') continue;
         const norm = r.data ?? {};
+        const computedBarcode = calculateCodesAndPrices(norm, DEFAULT_EXCHANGE_RATE, '326').bookBarcode;
         out.push({
-            id: `${r.source === 'production' ? 'production' : 'inventory'}:${rawId}`,
-            // A stored book_barcode wins: the calculation returns '-' for unpriced rows.
-            barcode: norm.book_barcode || calculateCodesAndPrices(norm, DEFAULT_EXCHANGE_RATE, '326').bookBarcode,
-            shape: String(norm.shape || ''),
-            shortDescription: String(norm.shortDescription || ''),
-            stone: [norm.color, norm.material].filter(Boolean).join(' '),
-            status: String(norm.status || ''),
-            crateId: String(norm.crateId || ''),
-            size: formatDimensionsMetricOnly(norm.widthCm, norm.heightCm, norm.lengthCm),
-            vendorCode: String(norm.itemId || '').split('-')[0],
-            book: String(norm.workbook || ''),
+            id: `${r.source === 'production' ? 'production' : 'inventory'}:${String(rawId)}`,
+            // Coerce every field to String so Swift JSONDecoder never rejects the full array on a numeric barcode/value.
+            barcode: String(norm.book_barcode || computedBarcode || ''),
+            shape: String(norm.shape ?? ''),
+            shortDescription: String(norm.shortDescription ?? ''),
+            stone: [norm.color, norm.material].filter(Boolean).map(String).join(' '),
+            status: String(norm.status ?? ''),
+            crateId: String(norm.crateId ?? ''),
+            size: String(formatDimensionsMetricOnly(norm.widthCm, norm.heightCm, norm.lengthCm) ?? ''),
+            vendorCode: String(norm.itemId ?? '').split('-')[0] || '',
+            book: String(norm.workbook ?? ''),
         });
     }
     return out;
@@ -75,19 +76,47 @@ function toSiriItems(records: any[]): SiriIndexItem[] {
 /** Sends all inventory items to the iOS companion's Spotlight / Siri index. No-op outside the companion app. */
 export function pushSiriIndex(records: any[]): void {
     if (typeof window === 'undefined') return;
+    if (!Array.isArray(records) || records.length === 0) return;
     const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
     if (!handler) return;
     clearTimeout(timer);
     // Debounced: the inventory and production subscriptions fire back to back on every sync.
     timer = setTimeout(() => {
         const items = toSiriItems(records);
+        if (items.length === 0) return;
         const json = JSON.stringify(items);
         if (json === lastSent) return;
         lastSent = json;
         const syncedAt = new Date().toISOString();
         lastSiriSync = { count: items.length, syncedAt };
-        handler.postMessage({ op: 'index', items, syncedAt });
+        Promise.resolve(handler.postMessage({ op: 'index', items, syncedAt })).catch(() => {
+            // allow next retry if bridge call failed
+            lastSent = '';
+        });
     }, 2000);
+}
+
+/** Immediately pushes all inventory items to native Siri/Spotlight, bypassing debounce and dedupe. */
+export async function syncSiriNow(
+    records: any[]
+): Promise<{ ok: boolean; count: number; error?: string }> {
+    if (typeof window === 'undefined') return { ok: false, count: 0, error: 'Unavailable' };
+    const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
+    if (!handler?.postMessage) return { ok: false, count: 0, error: 'Companion bridge unavailable' };
+    const items = toSiriItems(Array.isArray(records) ? records : []);
+    if (items.length === 0) return { ok: false, count: 0, error: 'No inventory items loaded yet' };
+    const syncedAt = new Date().toISOString();
+    try {
+        const res = await handler.postMessage({ op: 'index', items, syncedAt });
+        if (res && res.ok === false) {
+            return { ok: false, count: 0, error: String(res.error || 'Native index rejected payload') };
+        }
+        lastSent = JSON.stringify(items);
+        lastSiriSync = { count: items.length, syncedAt };
+        return { ok: true, count: items.length };
+    } catch (err: unknown) {
+        return { ok: false, count: 0, error: err instanceof Error ? err.message : 'Sync failed' };
+    }
 }
 
 /** Tells the iOS companion to delete the Siri / Spotlight index and the widget cache. Call when the user signs out. */
