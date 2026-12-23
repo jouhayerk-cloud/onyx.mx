@@ -3,12 +3,15 @@ import { Image, MousePointerClick, ExternalLink, Copy, List } from 'lucide-react
 import type { InventoryItemData } from '../../../lib/Types';
 import { vendors } from '../../../lib/consts';
 import { tr } from '../../../lib/i18n';
+import { AliveAxo } from '../../../components/AliveAxo';
 import './itemPane.css';
 
 export interface ItemPaneProps {
     item: InventoryItemData | null;
     photoUrl?: string | null;
     iconUrl?: string | null;
+    /** The item has a sampled colour map: show the living icon, small over the photo, large without one. */
+    hasStoneMap?: boolean;
     onOpenDetails: () => void;
     onCopyTag: () => void;
     onShowInList: () => void;
@@ -139,6 +142,7 @@ export const ItemPane: React.FC<ItemPaneProps> = ({
     item,
     photoUrl,
     iconUrl,
+    hasStoneMap,
     onOpenDetails,
     onCopyTag,
     onShowInList,
@@ -178,6 +182,7 @@ export const ItemPane: React.FC<ItemPaneProps> = ({
     const vendorColor = vendor.color;
     const vendorInk = inkOn(vendorColor);
 
+    const showPhoto = Boolean(!photoFailed && photoUrl);
     const activeSrc = (!photoFailed && photoUrl)
         ? photoUrl
         : (!iconFailed && iconUrl)
@@ -242,10 +247,12 @@ export const ItemPane: React.FC<ItemPaneProps> = ({
             {/* 2. 4:3 picture box */}
             <div
                 className={`isl-item-picture-box${
-                    !activeSrc ? ' isl-item-picture-placeholder' : ''
+                    !activeSrc && !hasStoneMap ? ' isl-item-picture-placeholder' : ''
                 }`}
             >
-                {activeSrc ? (
+                {hasStoneMap && !showPhoto ? (
+                    <AliveAxo item={item} size={168} label={tag} />
+                ) : activeSrc ? (
                     <img
                         src={activeSrc}
                         alt={tag}
@@ -268,6 +275,11 @@ export const ItemPane: React.FC<ItemPaneProps> = ({
                         <span className="isl-caption">{tr('No photo yet')}</span>
                     </>
                 )}
+                {hasStoneMap && showPhoto ? (
+                    <span className="isl-item-alive-axo" aria-hidden="true">
+                        <AliveAxo item={item} size={64} />
+                    </span>
+                ) : null}
             </div>
 
             {/* 3. Title line and secondary line */}

@@ -5,19 +5,17 @@
  * photo, IMU / heat / battery charts, and the barcode reads (optionally handed to the Pico bridge workflow).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
   Battery, BatteryCharging, Bluetooth, Camera, CameraOff, Cpu, Gamepad2, Link2, Link2Off, MessageSquare, ScanLine,
-  Thermometer, Wifi,
+  Thermometer, UserCheck, Wifi,
 } from 'lucide-react';
-import { picoRealtimePayloadAtom } from '../../../lib/picoAtoms';
+import { userAtom } from '../../../lib/atoms';
+import { picoRealtimePayloadAtom, picoWorkflowStateAtom } from '../../../lib/picoAtoms';
 import { tr } from '../../../lib/i18n';
 import { OnyxChanTwin3D } from './OnyxChanTwin3D';
-import { blockedByMixedContent, OnyxChanTelemetry, useOnyxChanLive } from './useOnyxChanLive';
-
-/** Robot published on the owner's tailnet by `tailscale serve` on g7 (tailnet devices only). */
-export const ONYXCHAN_TAILNET_URL = 'wss://g7.tail2a809e.ts.net:10443';
-const pageIsHttps = () => typeof window !== 'undefined' && window.location.protocol === 'https:';
+import { blockedByMixedContent, ONYXCHAN_TAILNET_URL, OnyxChanTelemetry, pickRobotAddress, useOnyxChanLive } from './useOnyxChanLive';
+import { robotAutoConnectAtom, robotPanelLinkAtom } from './useRobotLink';
 
 const FACES = ['neutral', 'happy', 'love', 'surprised', 'sleepy', 'dizzy', 'sad', 'angry'];
 const GESTURES = ['nod', 'shake', 'left', 'right', 'up', 'down', 'center'];
@@ -104,23 +102,35 @@ export const OnyxChanLivePanel: React.FC = () => {
   });
   const [tailnetAddress, setTailnetAddress] = useState(() => localStorage.getItem('onyxchan.live.tailnet') || ONYXCHAN_TAILNET_URL);
   const [showAddresses, setShowAddresses] = useState(false);
-  const useTailnet = pageIsHttps() || !lanAddress.trim();
-  const address = useTailnet ? tailnetAddress : lanAddress;
+  const { address, useTailnet } = pickRobotAddress(lanAddress, tailnetAddress);
   const [key, setKey] = useState(() => localStorage.getItem('onyxchan.live.key') || '');
   const [forwardScans, setForwardScans] = useState(() => localStorage.getItem('onyxchan.live.forward') !== '0');
   const [camLive, setCamLive] = useState(false);
   const [frame, setFrame] = useState<string | null>(null);
   const [sayText, setSayText] = useState('');
   const setRealtimePayload = useSetAtom(picoRealtimePayloadAtom);
-  const forwardRef = useRef(forwardScans);
-  forwardRef.current = forwardScans;
+  const workflow = useAtomValue(picoWorkflowStateAtom);
+  const [auto, setAuto] = useAtom(robotAutoConnectAtom);
+  const setPanelLink = useSetAtom(robotPanelLinkAtom);
+  const forwardRef = useRef(false);
+  forwardRef.current = forwardScans && workflow !== 'idle'; // idle: the island toast offers Open, a read never changes the view
 
+  const userEmail = useAtomValue(userAtom)?.email;
   const live = useOnyxChanLive(address, key, scan => {
-    // hand the read to the Pico bridge workflow (idle: opens the item in Inventory)
+    // hand the read to the active Pico bridge workflow
     if (forwardRef.current) setRealtimePayload({ deviceId: 'onyxchan-live', scanType: 'BARCODE', tagId: scan.tagId, timestamp: scan.at });
-  });
+  }, userEmail);
   const connected = live.status === 'connected';
   const t = live.telemetry;
+
+  // Connected once: this browser keeps the link (useRobotLink takes over when the panel closes) until Disconnect.
+  useEffect(() => { if (auto) live.connect(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (connected) setAuto(true); }, [connected, setAuto]);
+  const linkOpen = connected || live.status === 'connecting';
+  useEffect(() => {
+    setPanelLink(linkOpen);
+    return () => setPanelLink(false);
+  }, [linkOpen, setPanelLink]);
 
   useEffect(() => { localStorage.setItem('onyxchan.live.lan', lanAddress); }, [lanAddress]);
   useEffect(() => { localStorage.setItem('onyxchan.live.tailnet', tailnetAddress); }, [tailnetAddress]);
@@ -169,9 +179,12 @@ export const OnyxChanLivePanel: React.FC = () => {
           className="w-32 bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
         />
         {connected ? (
-          <button className={chip} onClick={live.disconnect}><Link2Off size={13} className="inline mr-1" />{tr('Disconnect')}</button>
+          <button className={chip} onClick={() => { setAuto(false); live.disconnect(); }}><Link2Off size={13} className="inline mr-1" />{tr('Disconnect')}</button>
         ) : (
           <button className={chip} onClick={live.connect} disabled={!address.trim()}><Link2 size={13} className="inline mr-1" />{tr('Connect')}</button>
+        )}
+        {connected && live.linkedByEmail && (
+          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300"><UserCheck size={13} />{tr('Linked to your account')}</span>
         )}
         {showAddresses && (
           <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-2">

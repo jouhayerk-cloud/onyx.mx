@@ -21,6 +21,8 @@ export interface AxoBoundingBoxOptions {
     unit?: string;
     rawDimensions?: { w?: number; h?: number; d?: number };
     noSaturationBoost?: boolean;
+    /** Lets a caller watch or redirect the drawing calls (AliveAxo reads the stone faces this way). */
+    wrapContext?: (ctx: CanvasRenderingContext2D) => CanvasRenderingContext2D;
 }
 
 export function parseHexMapString(hexMapString?: string): string[] {
@@ -887,8 +889,10 @@ export async function generateAxonometricDataUrl(
         const canvas = document.createElement('canvas');
         canvas.width = canvasSize;
         canvas.height = canvasSize;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) { resolve(''); return; }
+        const canvasCtx = canvas.getContext('2d');
+        if (!canvasCtx) { resolve(''); return; }
+        const wrapContext = typeof boundingBoxOptions === 'object' ? boundingBoxOptions.wrapContext : undefined;
+        const ctx = wrapContext ? wrapContext(canvasCtx) : canvasCtx;
         
         if (asJpeg) {
             ctx.fillStyle = '#FFFFFF';
@@ -1037,7 +1041,7 @@ export async function generateAxonometricDataUrl(
                 project, scale, cx, cy,
                 colorTop: COLOR_TOP, colorRight: COLOR_RIGHT, colorLeft: COLOR_LEFT, colorOutline: strokeGradient,
                 lineWidth: 1.8, isWireframe, hexPattern,
-                parsedHexList, tCols, tRows,
+                parsedHexList, tCols, tRows, noVeinLines: !!wrapContext,
             });
             if (shouldDrawBoundingBox) {
                 draw3DBoundingDimensionFrame(
@@ -1059,7 +1063,7 @@ export async function generateAxonometricDataUrl(
                 project, scale, cx, cy,
                 colorTop: COLOR_TOP, colorRight: COLOR_RIGHT, colorLeft: COLOR_LEFT, colorOutline: sconceWireOutline,
                 lineWidth: 1.8, holes: extractHolesCount(shapeStr, descStr), isWireframe, hexPattern,
-                parsedHexList, tCols, tRows,
+                parsedHexList, tCols, tRows, noVeinLines: !!wrapContext,
                 shapeText: `${shapeStr} ${descStr}`,
                 rawDimensions: { w: w_cm, h: h_cm, d: d_cm },
             });
@@ -1934,7 +1938,7 @@ export async function generateAxonometricDataUrl(
                 }
             }
 
-            if (parsedHexList && parsedHexList.length > 0) {
+            if (parsedHexList && parsedHexList.length > 0 && !wrapContext) {
                 ctx!.save();
                 if (isWireframe) {
                     ctx!.globalAlpha = 0.55;

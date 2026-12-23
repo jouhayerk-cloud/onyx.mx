@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { SelectedItemDataAtom, isDetailsPanelOpenAtom, inventorySearchTermAtom, activeViewAtom } from '../../../lib/atoms';
 import { getCleanImageUrl } from '../../../lib/utils';
 import { describeAxoIcon, getAxoIcon } from '../../../lib/axoIconCache';
+import { sampledHexMap } from '../../../lib/aliveAxo';
 import { tr, trf } from '../../../lib/i18n';
 import toast from '../notify/toast';
 import { islandModeAtom, islandItemAtom } from '../islandState';
@@ -10,7 +11,8 @@ import { ItemPane } from './ItemPane';
 
 /**
  * The Item tab: the inventory row the user selected (SelectedItemDataAtom), with its first photo or, when it has none,
- * its axonometric icon (the stored link, else rendered through the shared cache). Pure ItemPane underneath.
+ * its axonometric icon (the stored link, else rendered through the shared cache). An item with a colour map sampled
+ * from its photos gets the living icon. Pure ItemPane underneath.
  */
 export const ItemPaneConnected: React.FC = () => {
     const listItem = useAtomValue(islandItemAtom);
@@ -32,14 +34,16 @@ export const ItemPaneConnected: React.FC = () => {
         return link ? getCleanImageUrl(link) : null;
     }, [item]);
 
+    const hasStoneMap = useMemo(() => Boolean(item && sampledHexMap(describeAxoIcon(item).hexMapString)), [item]);
+
     const [renderedIcon, setRenderedIcon] = useState<string | null>(null);
     useEffect(() => {
         setRenderedIcon(null);
-        if (!item || photoUrl || storedIcon) return;   // only an item with nothing else to show needs a rendered icon
+        if (!item || photoUrl || storedIcon || hasStoneMap) return;   // only an item with nothing else to show needs a rendered icon
         let alive = true;
         getAxoIcon(describeAxoIcon(item)).then(url => { if (alive) setRenderedIcon(url); }).catch(() => { /* the pane shows its placeholder */ });
         return () => { alive = false; };
-    }, [item, photoUrl, storedIcon]);
+    }, [item, photoUrl, storedIcon, hasStoneMap]);
 
     const tag = String(item?.itemId || item?.itemNumber || '').trim();
 
@@ -48,6 +52,7 @@ export const ItemPaneConnected: React.FC = () => {
             item={item}
             photoUrl={photoUrl}
             iconUrl={storedIcon || renderedIcon}
+            hasStoneMap={hasStoneMap}
             onOpenDetails={() => { setDetailsOpen(true); setMode('rest'); }}
             onCopyTag={() => {
                 if (!tag) return;

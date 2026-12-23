@@ -150,7 +150,7 @@ function drawStrataLine(
     pts: Array<{ x: number; y: number }>,
     helpers: AxoDrawHelpers,
 ): void {
-    if (pts.length < 3) return;
+    if (pts.length < 3 || helpers.noVeinLines) return;
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);

@@ -11,6 +11,8 @@
  * Protocol: onyxchan-firmware/docs/plans/2026-12-20-onyxchan-app-live-integration.md
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { tr } from '../../../lib/i18n';
+import { robotLinkClosed, robotMessage } from './robotToasts';
 
 export interface OnyxChanTelemetry {
   t: number;
@@ -44,6 +46,20 @@ export type OnyxChanLiveStatus = 'idle' | 'connecting' | 'connected' | 'error';
 
 const HISTORY = 300; // 60 s at 5 Hz
 
+/** Robot published on the owner's tailnet by `tailscale serve` on g7 (tailnet devices only). */
+export const ONYXCHAN_TAILNET_URL = 'wss://g7.tail2a809e.ts.net:10443';
+
+/** The address to use on this page: https pages can only use the Tailscale one, http pages prefer the LAN one. */
+export function pickRobotAddress(lan: string, tailnet: string): { address: string; useTailnet: boolean } {
+  const useTailnet = (typeof window !== 'undefined' && window.location.protocol === 'https:') || !lan.trim();
+  return { address: useTailnet ? tailnet : lan, useTailnet };
+}
+
+export const savedRobotAddress = () => pickRobotAddress(
+  localStorage.getItem('onyxchan.live.lan') ?? '',
+  localStorage.getItem('onyxchan.live.tailnet') || ONYXCHAN_TAILNET_URL,
+).address;
+
 /** Base URLs for an address: "1.2.3.4:8080", "host:8443" or a full ws://, wss://, http:// or https:// URL. */
 export function onyxChanUrls(address: string): { ws: string; http: string } | null {
   const a = address.trim().replace(/\/+$/, '');
@@ -65,9 +81,14 @@ export function blockedByMixedContent(address: string): boolean {
   return !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(u.ws);
 }
 
-export function useOnyxChanLive(address: string, key: string, onScan?: (scan: OnyxChanScan) => void) {
+/** First message on every link: a robot with a user email sends scans and weight only to that person's app. */
+export const robotHello = (email: string | undefined) => JSON.stringify({ type: 'user', email: email ?? '' });
+
+export function useOnyxChanLive(address: string, key: string, onScan?: (scan: OnyxChanScan) => void, email?: string) {
   const [status, setStatus] = useState<OnyxChanLiveStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  /** The robot has a user email and it is this person's. */
+  const [linkedByEmail, setLinkedByEmail] = useState(false);
   const [telemetry, setTelemetry] = useState<OnyxChanTelemetry | null>(null);
   const [history, setHistory] = useState<OnyxChanTelemetry[]>([]);
   const [scans, setScans] = useState<OnyxChanScan[]>([]);
@@ -87,6 +108,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
       ws.close();
     }
     setStatus('idle');
+    setLinkedByEmail(false);
   }, []);
 
   const connect = useCallback(() => {
@@ -101,12 +123,20 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
     setError(null);
     const ws = new WebSocket(`${urls.ws}/ws${keyQuery ? `?${keyQuery}` : ''}`);
     wsRef.current = ws;
-    ws.onopen = () => setStatus('connected');
+    ws.onopen = () => {
+      setStatus('connected');
+      ws.send(robotHello(email));
+      ws.send('{"type":"weight"}'); // the current reading; later changes are pushed
+    };
     ws.onerror = () => {
       setStatus('error');
       setError(`Could not reach the robot at ${urls.ws}/ws`);
     };
-    ws.onclose = () => setStatus(s => (s === 'error' ? s : 'idle'));
+    ws.onclose = () => {
+      robotLinkClosed();
+      setLinkedByEmail(false);
+      setStatus(s => (s === 'error' ? s : 'idle'));
+    };
     ws.onmessage = ev => {
       if (typeof ev.data !== 'string') return;
       let msg: any;
@@ -115,7 +145,11 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
       } catch {
         return;
       }
-      if (msg.type === 'telemetry') {
+      robotMessage(msg); // island toasts
+      if (msg.type === 'user') {
+        setLinkedByEmail(!!msg.linked && !!msg.byEmail);
+        if (!msg.linked) setError(tr('This robot is linked to another user email. Scans and weight are not sent here.'));
+      } else if (msg.type === 'telemetry') {
         setTelemetry(msg);
         setHistory(h => (h.length >= HISTORY ? [...h.slice(h.length - HISTORY + 1), msg] : [...h, msg]));
       } else if (msg.type === 'scan' && typeof msg.tagId === 'string') {
@@ -127,7 +161,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
         else setError(msg.error || 'Photo failed');
       }
     };
-  }, [address, keyQuery, disconnect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [address, keyQuery, disconnect, email]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => disconnect, [disconnect]);
 
@@ -150,6 +184,7 @@ export function useOnyxChanLive(address: string, key: string, onScan?: (scan: On
   return {
     status,
     error,
+    linkedByEmail,
     telemetry,
     history,
     scans,

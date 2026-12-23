@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { BAYER, onStoneTick, pack, wrap } from '../lib/livingStone';
 
 /**
  * The Color Aqua cube with stone bands flowing through it, by 8-bit colour cycling: the picture is drawn once as
@@ -20,11 +21,9 @@ const X0 = 48, Y0 = 26, UNITS_W = 158, UNITS_H = 175; // the part of the favicon
 const W = 262, H = 290; // "fine" pixels
 const K = W / UNITS_W;
 const STEPS = 40, TAU = Math.PI * 2;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const wrap = (v: number, n: number) => ((v % n) + n) % n;
 const hash = (x: number, y: number) => {
     let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
     h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
@@ -92,7 +91,6 @@ export const LivingLogo: React.FC<{ className?: string }> = ({ className }) => {
         const cx = ref.current?.getContext('2d');
         if (!cx) return;
         const map = drawMap(), img = cx.createImageData(W, H), buf = new Uint32Array(img.data.buffer), pal = new Uint32Array(256);
-        const pack = (r: number, g: number, b: number) => (0xff000000 | (Math.min(255, b) << 16) | (Math.min(255, g) << 8) | Math.min(255, r)) >>> 0;
         const SHADE = [1, 0.94, 0.8], FROST = [240, 234, 228];
         SHADE.forEach((g, f) => { pal[252 + f] = pack(246 * g, 238 * g, 226 * g); });
         pal[250] = pack(214, 232, 232); pal[251] = pack(245, 252, 252);
@@ -115,16 +113,7 @@ export const LivingLogo: React.FC<{ className?: string }> = ({ className }) => {
             cx.putImageData(img, 0, 0);
         };
         paint(0);
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-        let last = performance.now(), raf = 0;
-        const loop = (t: number) => {
-            raf = requestAnimationFrame(loop);
-            if (t - last < 31) return; // 30 frames a second is plenty
-            paint(Math.min(0.1, (t - last) / 1000));
-            last = t;
-        };
-        raf = requestAnimationFrame(loop);
-        return () => cancelAnimationFrame(raf);
+        return onStoneTick(paint);
     }, []);
     return <canvas ref={ref} width={W} height={H} role="img" aria-label="Onyx-mx" className={className} />;
 };

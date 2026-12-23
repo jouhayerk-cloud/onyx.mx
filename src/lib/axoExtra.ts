@@ -92,6 +92,8 @@ export interface AxoDrawHelpers {
     showBoundingCube?: boolean;
     /** Original raw dimensions passed to rasteriser (used for multi-piece sets like sconce-set) */
     rawDimensions?: { w: number; h: number; d: number };
+    /** Leave out the painted strata and vein lines: the real stone shows instead (AliveAxo). */
+    noVeinLines?: boolean;
 }
 
 /**
@@ -544,7 +546,7 @@ function drawStoneTube(
     ctx.stroke();
 
     // 3. Three horizontal strata lines wrapping the visible mantle
-    if (!helpers.isWireframe) {
+    if (!helpers.isWireframe && !helpers.noVeinLines) {
         const strataHeights = [H * 0.28, H * 0.52, H * 0.76];
         const tone1 = 'rgba(255, 255, 255, 0.28)';
         const tone2 = 'rgba(0, 0, 0, 0.22)';
@@ -755,7 +757,7 @@ function drawStonePost(
     );
 
     // 3. Three horizontal strata lines wrapping the visible faces
-    if (!helpers.isWireframe) {
+    if (!helpers.isWireframe && !helpers.noVeinLines) {
         const strataHeights = [H * 0.28, H * 0.52, H * 0.76];
         const tone1 = 'rgba(255, 255, 255, 0.28)';
         const tone2 = 'rgba(0, 0, 0, 0.22)';
@@ -2330,7 +2332,7 @@ function drawBarLShaped(
     ctx.save();
     ctx.lineWidth = Math.max(1, (helpers.lineWidth ?? 1.8) * 0.6);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    for (let f = 0.2; f <= 0.8; f += 0.2) {
+    for (let f = 0.2; f <= 0.8 && !helpers.noVeinLines; f += 0.2) {
         // Left panel vein
         const vxL = leftWingEnd.x + (apex.x - leftWingEnd.x) * f;
         const vzL = leftWingEnd.z + (apex.z - leftWingEnd.z) * f;

@@ -137,6 +137,23 @@ function parseScannedTarget(rawPayload: string): { kind: 'crate' | 'item'; query
     return { kind: 'item', query: trimmed };
 }
 
+/** The loaded inventory record for a row id or a barcode (stored or computed), if any. */
+export function findItemByCode(code: string): any | undefined {
+    const store = getDefaultStore();
+    const query = code.trim();
+    const normalizedQuery = compactBarcode(query);
+    const records = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)];
+    return records.find((record: any) => {
+        const rowId = String(record?.row ?? record?.id ?? '').trim();
+        if (rowId === query) return true;
+        if (!normalizedQuery) return false;
+        return (
+            compactBarcode(rowId) === normalizedQuery ||
+            compactBarcode(getItemBarcode(record)) === normalizedQuery
+        );
+    });
+}
+
 function routeDockScan(payload: string): void {
     const parsed = parseScannedTarget(payload);
     if (!parsed.query) return;
@@ -150,18 +167,7 @@ function routeDockScan(payload: string): void {
     }
 
     const query = parsed.query;
-    const normalizedQuery = compactBarcode(query);
-    const records = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)];
-
-    const matched = records.find((record: any) => {
-        const rowId = String(record?.row ?? record?.id ?? '').trim();
-        if (rowId === query) return true;
-        if (!normalizedQuery) return false;
-        return (
-            compactBarcode(rowId) === normalizedQuery ||
-            compactBarcode(getItemBarcode(record)) === normalizedQuery
-        );
-    });
+    const matched = findItemByCode(query);
 
     store.set(activeViewAtom, 'inventory');
     if (matched) {

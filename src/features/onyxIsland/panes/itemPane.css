@@ -72,6 +72,7 @@
 
 /* 4:3 picture box */
 .isl-item-picture-box {
+    position: relative;
     width: 100%;
     aspect-ratio: 4 / 3;
     background: var(--lq-fill-panel, var(--isl-fill-1));
@@ -89,6 +90,18 @@
     height: 100%;
     object-fit: contain;
     display: block;
+}
+
+/* Living icon over the photo's corner: solid tile, so it reads on any photo */
+.isl-item-alive-axo {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    display: flex;
+    padding: 4px;
+    border-radius: 12px;
+    background: #14171c;
+    pointer-events: none;
 }
 
 .isl-item-picture-placeholder {
