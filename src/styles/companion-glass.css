@@ -54,6 +54,72 @@
     display: none !important;
   }
 
+  /* Every other glass panel, bar, card, menu and sheet. :not(#x#x) only adds weight, to beat the slab theme's !important fills.
+     Light or dark comes from the screen's own color-scheme. Performance mode keeps the plain look. */
+  html:not(.performance-mode-active) :is(
+    .isb-panel, .isb-toggle-circle, .isb-flyout, .smd-card, .ui-drawer--overlay, .ui-dialog__card, .onyx-island-surface, .oti-pill,
+    .liquid-surface:not(.packaging-studio-root), .liquid-panel, .glass-panel, .ui-panel, .ui-bar, .ui-runbar, .modal-content,
+    .app-topbar:not(.app-topbar--island), .universal-tools-bar, .info-notch, .selection-dock, .dashboard-tabs, .shipping-sidebar,
+    .ss-sheet, .ew-shell, .lgn-card, .a2ui-card, .hex-editor, .arch-glass:not(.arch-row), .arch-glass-strong,
+    .acc-glass-panel, .acc-segmented-control, .hl-gallery-panel, .hl-gallery-tabs, .dev-reads,
+    .entry-modal, .entry-bar, .entry-gen, .onyx-cmdbar-dock, .tv-bar, .cat-bar, .tv-switcher,
+    .inv-card, .inv-sheet, .inv-sheet-bar, .inv-head-wrap, .inv-dfoot, .wh-topbar, .wh-filter-row,
+    .lps-live-sheet, .lps-modal-sheet, .pc-surface, .pc-glass-card, .cat-modal, .cat-selbar,
+    .trk-bar-inner, .trk-hub, .proc-panel, .proc-hud, .proc-anglebar, .proc-segbar,
+    .threed-card, .threed-hud, .threed-dock, .threed-ar-dock, .threed-tabs,
+    [class*="backdrop-blur"]:not(.inset-0, .h-full, .inv-row *, .wh-crate-card *)
+  ):not(#x#x) {
+    background-image: none !important; /* the drawn sheen; a panel inside a glass panel stays a flat tint, never glass on glass */
+
+    &:not(& *) {
+      -apple-visual-effect: -apple-system-glass-material;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
+    /* selected and status-coloured panels keep their tint over the glass */
+    &:not(& *, .is-selected, .is-active, [aria-selected="true"], [aria-pressed="true"], [class*="-500/"], [class*="bg-(--main-color)"]) {
+      background-color: transparent !important;
+    }
+  }
+
+  html:not(.performance-mode-active) :is(.liquid-surface, .glass-panel, .lgn-card):not(#x#x)::before,
+  html:not(.performance-mode-active) .lgn-card:not(#x#x)::after {
+    display: none !important;
+  }
+
+  /* menus that open from inside a glass bar float above it, so they are glass too */
+  html:not(.performance-mode-active) :is(.isb-tooltip, .suggestion-list, .dev-pop, .onyx-cmdbar-popover):not(#x#x) {
+    -apple-visual-effect: -apple-system-glass-material;
+    background-color: transparent !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* long lists and whole pages: iOS thin material, one plain blur per row like today, so scrolling stays smooth. Own tint kept. */
+  html:not(.performance-mode-active) :is(
+    .inv-row, .inv-drawer, .wh-crate-card, .arch-row, .arch-th, .ui-thead, .entry--page, .ui-root.bc, .packaging-studio-root,
+    .h-full[class*="backdrop-blur"]:not(.inset-0)
+  ):not(#x#x) {
+    -apple-visual-effect: -apple-system-blur-material-thin;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* glass shows what is behind it: a dark or blurred scrim makes a sheet look like a flat dark panel. Scrims still close on tap. */
+  .isb-scrim:not(#x#x) {
+    background-color: transparent !important;
+  }
+  html:not(.performance-mode-active) :is(
+    .ui-drawer-scrim, .ui-dialog__scrim, .ss-scrim, .cs-overlay, .ew-overlay, .lps-scrim, .lps-tray-modal-scrim,
+    .cat-scrim, .inv-sheet-scrim, .pay-scrim, .inset-0[class*="bg-black/"][class*="backdrop-blur"]:empty
+  ):not(#x#x) {
+    background: rgba(0, 0, 0, 0.28) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
   /* WebKit rounds all four corners with the largest radius: push the phone sheet's bottom corners off screen */
   .isl-is-sheet .onyx-island-surface {
     height: calc(100% + 18px) !important;
