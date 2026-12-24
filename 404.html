@@ -73,7 +73,7 @@
        stale cache (an old index.html that points at JS or CSS chunks a newer
        deploy deleted), so the app can never mount. Only a REAL load failure of
        a same-origin script or stylesheet, or of a lazy chunk, may unregister the
-       service worker and wipe the caches, and only once per build (2.0.0-my0skdmt).
+       service worker and wipe the caches, and only once per build (2.0.0-my0te22n).
 
        What it must never do: act on a timer alone. On a slow phone or a weak
        signal the 2.4 MB main chunk can take longer than any fixed timeout, and
@@ -81,7 +81,7 @@
        timers below only change the splash text and offer a plain reload. It
        also never wipes while the device is offline: nothing could be refetched. */
     (function () {
-      var BUILD = '2.0.0-my0skdmt';
+      var BUILD = '2.0.0-my0te22n';
       var HEAL_KEY = 'onyx_healed_build';
       var recovered = false;
       var errorShown = false; // a failure message is on screen: the slow-start hints must not overwrite it
@@ -234,22 +234,22 @@
       filter: drop-shadow(0 10px 24px rgba(0,0,0,0.6));
     }
   </style>
-  <script type="module" crossorigin src="/onyx.mx/assets/main-B5o5zLV0.js"></script>
+  <script type="module" crossorigin src="/onyx.mx/assets/main-BcIWbwr5.js"></script>
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/index-By3z5UvE.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vite-runtime-3BNxX5Sv.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-react-BkX59V6x.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-supabase-CHLpTVyu.js">
-  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendorNames-CWyZ5AuQ.js">
-  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/ItemTag-BkiVXED2.js">
+  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendorNames-BigkqaWK.js">
+  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/ItemTag-CtBxz_aG.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-db-6kCuSNuD.js">
-  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/database-56JM7tKo.js">
+  <link rel="modulepreload" crossorigin href="/onyx.mx/assets/database-Dli5Vgg2.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-icons-CX65AmBl.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-framer-C27PDk3y.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/ShapeFigure-DZwSSn6-.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-gsap-DDlvirwQ.js">
   <link rel="stylesheet" crossorigin href="/onyx.mx/assets/ItemTag-B8PSYN21.css">
   <link rel="stylesheet" crossorigin href="/onyx.mx/assets/ShapeFigure-BpCP3BhV.css">
-  <link rel="stylesheet" crossorigin href="/onyx.mx/assets/main-CQ9u9mRF.css">
+  <link rel="stylesheet" crossorigin href="/onyx.mx/assets/main-BH31UI_C.css">
 <link rel="manifest" href="/onyx.mx/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/onyx.mx/registerSW.js"></script></head>
 
 <body>
