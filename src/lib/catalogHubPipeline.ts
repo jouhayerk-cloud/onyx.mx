@@ -1,5 +1,5 @@
 import { processVideoWithGemini } from './videoAI';
-import { replaceBackground, enhanceCleanup, uploadCleanedImage, bgCacheKey, isLightRoomKey, type BgQuality, type BgRoom } from './bgReplace';
+import { replaceBackground, enhanceCleanup, uploadCleanedImage, bgCacheKey, isRoomKey, type BgQuality, type BgRoom } from './bgReplace';
 import {
     getCleanImageUrl,
     resizeImage,
@@ -911,15 +911,15 @@ export const processSingleItem = async (op: BatchOp, ctx: PipelineContext) => {
         const hexWanted = explicit ? wants('hex_map') : true;
         if (!isVideo && (hexWanted || needColorHint)) {
             try {
-                // A light-room frame is never sampled: its backdrop is not
-                // under colorExtractor's black-cloth guard, so the room would
+                // A studio frame is never sampled: its grey backdrop is not
+                // under colorExtractor's black-cloth guard, so it would
                 // be measured as the stone. The cut-out (transparent
                 // backdrop), else the original photo, instead.
-                const lightFrame = isLightRoomKey(result.cleanedKey, imageUrl);
+                const roomFrame = isRoomKey(result.cleanedKey, imageUrl);
                 // A cut-out comes first, this run's or the one stored for this photo: its transparent backdrop means
-                // only stone is measured. The dark-room clean frame let the room's edges into the map.
+                // only stone is measured.
                 const storedCutout = storedAngleCutout(op.item, op.imageIndex || 0);
-                const colorSource = segWhite || getCleanImageUrl(result.cutoutUrl) || storedCutout || (!lightFrame && getCleanImageUrl(result.cleanedUrl)) || imageUrl;
+                const colorSource = segWhite || getCleanImageUrl(result.cutoutUrl) || storedCutout || (!roomFrame && getCleanImageUrl(result.cleanedUrl)) || imageUrl;
                 const bitmapRes = await generateBitmapAndHexMap(colorSource, 120, 120, 80, item.material, item.shape, item.vendorColor);
                 // generateBitmapAndHexMap never throws: on a load failure, a
                 // CORS refusal or its timeout it returns an all-#FFFFFF grid,

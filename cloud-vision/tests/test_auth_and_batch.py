@@ -96,8 +96,11 @@ class AuthTests(unittest.TestCase):
 class BatchBuilderTests(unittest.TestCase):
     def test_build_room_prompt_dark_light_mirror(self):
         dark = batch_server.build_room_prompt(shape="Mirror", material="Onyx", room="dark", is_mirror=True)
-        self.assertIn("empty dark studio room", dark)
-        self.assertIn("The mirror glass reflects only the new empty dark room", dark)
+        self.assertIn("a professional product-photography studio backdrop:", dark)
+        self.assertIn("with the seamless backdrop extended around it", dark)
+        self.assertIn("Show the mirror straight on", dark)
+        self.assertNotIn("Keep the camera angle", dark)
+        self.assertIn("The mirror glass reflects only the new empty backdrop", dark)
 
         light = batch_server.build_room_prompt(shape="Bowl", material="Travertine", room="light", is_mirror=False)
         self.assertIn("empty light grey studio room", light)

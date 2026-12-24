@@ -39,39 +39,26 @@ import {
 /**
  * Bumped whenever the prompt changes, so cached results are invalidated.
  *
- * v3 IS COUPLED TO colorExtractor.ts. That file drops background pixels with
- * `pr <= 45 && pg <= 45 && pb <= 45`, a constant tuned for the black studio
- * cloth in the original photographs. v1 and v2 asked for a "deep charcoal
- * room", which lands just above it: rgb(46,46,46) survives the guard, picks up
- * the sampler's +58.8 brightness offset, and matches "Gray" in COLOR_PALETTE.
- * The backdrop was being counted as stone, unconditionally poisoning
- * _pixel_map_hex and reaching generated_color whenever the text pass returned
- * no colours.
- *
- * So the backdrop is now specified as near-black with an explicit ceiling
- * BELOW that guard. If you ever make the background lighter or more
- * atmospheric, raise colorExtractor's threshold in the same commit -- but note
- * that raising it costs dark stone, which is why the prompt moved instead.
+ * NEITHER ROOM MAY BE SAMPLED FOR COLOUR. colorExtractor.ts drops background
+ * pixels at RGB <= 45, tuned for the black cloth in the original photographs.
+ * Up to dark-room-v8 the backdrop was held near-black to stay under that guard.
+ * The studio backdrop (Ramses, 24 Dec 2026) is mid grey to charcoal, above it,
+ * and would be counted as stone. catalogHubPipeline therefore never samples a
+ * room frame (isRoomKey): it reads the cut-out, else the original photo.
  */
-// v8 (26 Oct 2026): output is always a square 1:1 frame, the room extended around the piece.
-export const BG_PROMPT_VERSION = 'dark-room-v8';
+// studio-backdrop-v9 (24 Dec 2026): seamless charcoal-grey paper sweep in place of the near-black room.
+export const BG_PROMPT_VERSION = 'studio-backdrop-v9';
 
 /**
- * The light room is its own prompt line with its own version. bgCacheKey leaves
- * the dark key exactly as it was, so adding the light room invalidated no
- * stored dark result, and a dark result can never satisfy a light request (or
- * the reverse): the stored cleanedKey differs, so switching rooms re-cleans.
- *
- * It is NOT covered by the coupling to colorExtractor.ts described above: that
- * guard drops RGB <= 45 and would count a light grey backdrop as stone.
- * catalogHubPipeline therefore never samples a light-room frame for colour
- * (isLightRoomKey): it reads the cut-out, else the original photo.
+ * The light room is its own prompt line with its own version, so a dark result
+ * can never satisfy a light request (or the reverse): the stored cleanedKey
+ * differs, and switching rooms re-cleans.
  *
  * Wording was written in imgCleaner.html and is UNTESTED against stock:
  * check a few white and cream pieces first, where a light backdrop has the
  * least contrast with the stone edge.
  */
-export const BG_LIGHT_PROMPT_VERSION = 'light-room-v2'; // v2: square 1:1 frame, as dark-room-v8
+export const BG_LIGHT_PROMPT_VERSION = 'light-room-v2'; // v2: square 1:1 frame
 
 export type BgQuality = '1K' | '2K';
 
@@ -133,17 +120,31 @@ export interface BgSubject {
     description?: string;
 }
 
-/** The three phrases that change between rooms; everything else in the prompt is shared. */
-const ROOMS: Record<BgRoom, { roomName: string; envDesc: string; bgDesc: string }> = {
+/** What changes between rooms; everything else in the prompt is shared. Ported in cloud-vision/batch-orchestrator/server.py and the CLI: keep in step. */
+const ROOMS: Record<BgRoom, { roomName: string; standing: string; surroundings: string; scene: (lead: string, isMirror: boolean) => string; glass: string; floor: string; extend: string }> = {
     dark: {
-        roomName: 'dark room',
-        envDesc: 'empty dark studio room',
-        bgDesc: 'a large empty near-black room receding into deep shadow, thrown far out of focus as if photographed at a wide aperture: smooth and soft, the far wall and floor dissolving into darkness. Keep the piece itself sharp from front to back.',
+        roomName: 'backdrop',
+        standing: 'on a seamless charcoal-grey studio backdrop',
+        surroundings: 'a professional product-photography studio backdrop',
+        scene: (_lead, isMirror) => `- One seamless backdrop of matte charcoal-grey paper, a continuous sweep: the surface under the piece curves up into the background with no horizon line, corner, wall edge or seam.
+- Light the backdrop, not the piece: a wide, soft pool of light sits on the backdrop behind and around the piece, mid grey at its centre, falling off smoothly and evenly to deep charcoal at the edges of the frame. The backdrop stays clearly lighter than black, so dark stone edges stand out against it.
+- The backdrop has a very fine, even matte paper grain only: no blotches, stains, texture patterns, folds, wrinkles, vignetting bands, spotlight circles or visible lights and stands.
+- Its tone is neutral grey, with no colour cast on the backdrop or on the stone.
+${isMirror
+            ? '- The mirror stands upright on that same seamless paper, with the pool of light on the backdrop behind it.'
+            : '- When the camera looks straight down, the piece lies flat on that same seamless paper, and the pool of light spreads around it.'}`,
+        glass: 'a smooth gradient from charcoal to mid grey',
+        floor: '- The piece may be resting on cardboard, foam sheet or another slab. Those are not part of the piece: put the seamless backdrop in their place, at the height the piece already rests at.',
+        extend: 'the seamless backdrop',
     },
     light: {
         roomName: 'studio room',
-        envDesc: 'empty light grey studio room',
-        bgDesc: 'a large empty light grey room bathed in soft, diffused light, thrown far out of focus as if photographed at a wide aperture: smooth and soft, the far wall and floor fading into a gentle brightness. Keep the piece itself sharp from front to back.',
+        standing: 'in an empty light grey studio room',
+        surroundings: 'an empty light grey studio room',
+        scene: (lead) => `- ${lead}, a large empty light grey room bathed in soft, diffused light, thrown far out of focus as if photographed at a wide aperture: smooth and soft, the far wall and floor fading into a gentle brightness. Keep the piece itself sharp from front to back.`,
+        glass: 'a smooth gradient',
+        floor: '- The piece is usually standing on flattened cardboard boxes or packing sheets. Those are floor covering, not part of the piece: put the studio floor in their place at the height the piece already rests at, so it stands directly on the floor.',
+        extend: 'the empty room',
     },
 };
 
@@ -176,18 +177,9 @@ const ROOMS: Record<BgRoom, { roomName: string; envDesc: string; bgDesc: string 
  * rather than a switch -- expect it to get rarer, not to vanish, and re-run
  * the individual item when it appears.
  *
- * v5 makes the backdrop a shallow depth-of-field room rather than a flat
- * sweep, which is a scene change and so the safe kind: photographic language
- * ("thrown far out of focus at a wide aperture") is something a model draws
- * well. Two things kept it safe. It stays "near-black" for the reason below,
- * and it says the piece stays sharp -- a wide aperture on a piece this large
- * is otherwise an invitation to blur its own far edge.
- *
- * "near-black" is also a contract with colorExtractor.ts, which drops
- * background pixels at <= RGB 45. Charcoal sits just above that line, so the
- * backdrop was being measured as the stone's colour. If you make the
- * background lighter, raise that threshold in the same commit -- but it costs
- * dark stone, which is why the wording moved instead.
+ * v9 draws a lit paper sweep instead of the dark out-of-focus room (v5 to v8),
+ * so black onyx and dark edges stand out. The scene names what is there: paper,
+ * a pool of light, its fall-off. Tested on one canoe seen from above.
  */
 export function buildRoomPrompt(subject: BgSubject, room: BgRoom = 'dark', isMirror = false): string {
     const piece = [subject.material, subject.shape].filter(Boolean).join(' ').trim()
@@ -196,27 +188,27 @@ export function buildRoomPrompt(subject: BgSubject, room: BgRoom = 'dark', isMir
     const r = ROOMS[room];
     // "Add nothing new: no ... reflections" alone left the workshop reflected in
     // mirror glass; for mirrors the glass gets a reflection to DRAW instead.
-    const mirror = isMirror ? `\n${mirrorGlassLine(r.roomName)}` : '';
+    const mirror = isMirror ? `\n${mirrorGlassLine(r.roomName, r.glass)}` : '';
 
-    return `Replace ONLY the background of this photograph. The subject is a handmade ${piece}${detail} in natural Mexican stone.
+    return `Replace ONLY the background of this photograph${isMirror ? ', and show the mirror from straight on' : ''}. The subject is a handmade ${piece}${detail} in natural Mexican stone.
 
 Keep the subject exactly as photographed:
-- Reproduce it pixel-for-pixel. Do not restyle, retouch, straighten, recolour, relight or "improve" it.
+${keepLines(isMirror)}
 - Its natural veining, mineral banding and dark or near-black patches are STONE, not dirt or shadow. Preserve every one at its original tone.
 - The stone keeps its own colour all the way out to its outline. The ${r.roomName} and its shadows stay behind the piece and outside it, never spilling onto its surface -- especially around mirror glass, openings and cut-outs, where the stone edge stays clean and unbroken.
 - Its rough, unpolished, chipped or bark-like outer edges are part of the piece. Never smooth, trim or tidy them.
 - If any part is translucent or lit from within, preserve that glow and its exact colour.
 - Keep every component: bases, arms, fittings, hardware, mirror glass and each separate piece in a set.
 
-Replace the surroundings with an ${r.envDesc}:
-- Behind the subject, ${r.bgDesc}
-- The piece is usually standing on flattened cardboard boxes or packing sheets. Those are floor covering, not part of the piece: put the studio floor in their place at the height the piece already rests at, so it stands directly on the floor.
+Replace the surroundings with ${r.surroundings}:
+${r.scene('Behind the subject', isMirror)}
+${r.floor}
 - Add a soft contact shadow where the piece meets the floor, consistent with the existing lighting direction.
 - Remove all props, packing material, cardboard, pallets, tools, people, hands, text and watermarks.
 - Remove any power cord, plug, extension cord or power strip visible in the shot, including where a cord runs off the piece toward a wall outlet. A cord is not part of the stone even when the piece is a lamp photographed while lit.
 - Add nothing new: no furniture, plants, decor, reflections or text.${mirror}
 
-${SQUARE_FRAME}`;
+${squareFrame(r.extend, isMirror)}`;
 }
 
 /**
@@ -224,14 +216,25 @@ ${SQUARE_FRAME}`;
  * room, written as something to draw. The glass reflected the workshop in the
  * original photo, and an empty prompt slot left that reflection in place.
  */
-const mirrorGlassLine = (roomName: string) =>
-    `- The mirror glass reflects only the new empty ${roomName}: a soft, even studio reflection, a smooth gradient with one gentle diagonal highlight. Paint that soft reflection over the whole glass, in place of the workshop, people, the camera, windows, lights and other pieces it showed in the original photograph. The stone frame around the glass and its edge against the glass stay exactly as they are.`;
+const mirrorGlassLine = (roomName: string, glass: string) =>
+    `- The mirror glass reflects only the new empty ${roomName}: a soft, even studio reflection, ${glass} with one gentle diagonal highlight. Paint that soft reflection over the whole glass, in place of the workshop, people, the camera, windows, lights and other pieces it showed in the original photograph. The glass meets the stone edge cleanly all the way round, and the frame stays exactly as it is.`;
 
 /**
  * Every clean-room image is a square 1:1 frame. Phrased as a scene to draw
- * (the room extended around the piece), not as rules, for the reason above.
+ * (the backdrop extended around the piece), not as rules, for the reason above.
  */
-const SQUARE_FRAME = `Keep the camera angle, and keep the piece at its photographed size and proportions. Output a square 1:1 image: the whole piece in frame and centred, with the empty room extended around it to fill the square. The piece is never stretched, squashed or cropped.`;
+const squareFrame = (extend: string, isMirror: boolean) => isMirror
+    ? `Show the mirror straight on: a level frontal view, its sides vertical and parallel, at its own width-to-height proportions. Output a square 1:1 image: the whole mirror in frame and centred, about 80% of the square tall or wide, with ${extend} extended around it to fill the square. The piece is never stretched, squashed or cropped.`
+    : `Keep the camera angle, and keep the piece at its photographed size and proportions. Output a square 1:1 image: the whole piece in frame and centred, with ${extend} extended around it to fill the square. The piece is never stretched, squashed or cropped.`;
+
+/**
+ * Mirrors are photographed tilted, held by hand, with a size label on the frame, so "pixel-for-pixel" kept all
+ * three. They get a frontal view and a clean frame instead (from the 826 mirror batch, MIRRORS_826_V8).
+ */
+const keepLines = (isMirror: boolean) => isMirror
+    ? `- Reproduce the stone frame exactly: the same veining, banding, colours and tone, and the same irregular inner edge around the glass. Do not restyle, recolour, relight or "improve" it.
+- Where a small paper or tape label is stuck on the frame, or a hand holds it, continue the natural stone banding over that spot.`
+    : `- Reproduce it pixel-for-pixel. Do not restyle, retouch, straighten, recolour, relight or "improve" it.`;
 
 /**
  * Second pass, run on an already-cleaned frame: the clean pass leaves a
@@ -245,23 +248,23 @@ export function buildEnhancePrompt(subject: BgSubject, room: BgRoom = 'dark', is
         || 'natural stone artisan piece';
     const detail = subject.description ? ` (${subject.description})` : '';
     const r = ROOMS[room];
-    const mirror = isMirror ? `\n${mirrorGlassLine(r.roomName)}` : '';
+    const mirror = isMirror ? `\n${mirrorGlassLine(r.roomName, r.glass)}` : '';
 
-    return `This is a studio photograph of a handmade ${piece}${detail} in natural Mexican stone, already standing in an ${r.envDesc}. Finish the photograph so the piece stands alone in a clean room.
+    return `This is a studio photograph of a handmade ${piece}${detail} in natural Mexican stone, already standing ${r.standing}. Finish the photograph so the piece stands alone in a clean room.
 
 Keep the piece exactly as photographed:
-- Reproduce it pixel-for-pixel. Do not restyle, retouch, straighten, recolour, relight or "improve" it.
+${keepLines(isMirror)}
 - Its natural veining, mineral banding and dark or near-black patches are STONE, not dirt or shadow. Preserve every one at its original tone.
 - Its rough, unpolished, chipped or bark-like outer edges are part of the piece. Never smooth, trim or tidy them.
 - If any part is translucent or lit from within, preserve that glow and its exact colour.
 - Keep every component: bases, arms, fittings, hardware, mirror glass and each separate piece in a set.
 
 Finish the room:
-- Around the piece, ${r.bgDesc}
+${r.scene('Around the piece', isMirror)}
 - Wherever another object is still visible -- a second piece, part of a neighbouring item, a wall edge, cardboard, a cord, a tool or any clutter, especially along the edges of the frame -- continue the empty ${r.roomName} over it.
 - Keep the soft contact shadow where the piece meets the floor.${mirror}
 
-${SQUARE_FRAME}`;
+${squareFrame(r.extend, isMirror)}`;
 }
 
 const extractImagePart = (response: any): { data: string; mimeType: string } | null => {
@@ -330,8 +333,7 @@ async function generateImageOnce(
 }
 
 /**
- * Ask the model for the piece standing in an empty studio room, dark (the
- * default) or light.
+ * Ask the model for the piece on the studio backdrop: dark (the default) or light.
  *
  * Walks the AI_MODELS.bgReplace chain, and within each model retries once
  * without `imageConfig` -- older image models reject the field outright, and
@@ -494,9 +496,9 @@ export const hashString = (input: string): string => {
 export const bgCacheKey = (sourceUrl: string, quality: BgQuality, room: BgRoom = 'dark'): string =>
     hashString(`${room === 'light' ? BG_LIGHT_PROMPT_VERSION : BG_PROMPT_VERSION}|${quality}|${sourceUrl}`);
 
-/** True when a stored cleanedKey names a light-room render of `sourceUrl`, at either quality. */
-export const isLightRoomKey = (key: string | undefined | null, sourceUrl: string): boolean =>
-    !!key && (['1K', '2K'] as const).some(q => key === bgCacheKey(sourceUrl, q, 'light'));
+/** True when a stored cleanedKey names a current studio render of `sourceUrl`: its backdrop would be measured as stone. */
+export const isRoomKey = (key: string | undefined | null, sourceUrl: string): boolean =>
+    !!key && (['1K', '2K'] as const).some(q => (['dark', 'light'] as const).some(room => key === bgCacheKey(sourceUrl, q, room)));
 
 
 /**

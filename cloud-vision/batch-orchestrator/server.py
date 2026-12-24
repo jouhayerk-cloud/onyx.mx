@@ -310,39 +310,57 @@ def process_veins_cpu(body: Dict[str, Any]) -> Dict[str, Any]:
 # ── Gemini Batch API helpers (exact parity with src/lib/bgReplace.ts) ─────────
 ROOMS = {
     "dark": {
-        "roomName": "dark room",
-        "envDesc": "empty dark studio room",
-        "bgDesc": (
-            "a large empty near-black room receding into deep shadow, thrown far out of focus as if "
-            "photographed at a wide aperture: smooth and soft, the far wall and floor dissolving into "
-            "darkness. Keep the piece itself sharp from front to back."
+        "roomName": "backdrop",
+        "surroundings": "a professional product-photography studio backdrop",
+        "scene": (
+            "- One seamless backdrop of matte charcoal-grey paper, a continuous sweep: the surface under the piece curves up into the background with no horizon line, corner, wall edge or seam.\n"
+            "- Light the backdrop, not the piece: a wide, soft pool of light sits on the backdrop behind and around the piece, mid grey at its centre, falling off smoothly and evenly to deep charcoal at the edges of the frame. The backdrop stays clearly lighter than black, so dark stone edges stand out against it.\n"
+            "- The backdrop has a very fine, even matte paper grain only: no blotches, stains, texture patterns, folds, wrinkles, vignetting bands, spotlight circles or visible lights and stands.\n"
+            "- Its tone is neutral grey, with no colour cast on the backdrop or on the stone.\n"
+            "- When the camera looks straight down, the piece lies flat on that same seamless paper, and the pool of light spreads around it."
         ),
+        "floor": (
+            "- The piece may be resting on cardboard, foam sheet or another slab. Those are not part of the piece: put the seamless backdrop in their place, at the height the piece already rests at."
+        ),
+        "extend": "the seamless backdrop",
+        "glass": "a smooth gradient from charcoal to mid grey",
     },
     "light": {
         "roomName": "studio room",
-        "envDesc": "empty light grey studio room",
-        "bgDesc": (
-            "a large empty light grey room bathed in soft, diffused light, thrown far out of focus as if "
-            "photographed at a wide aperture: smooth and soft, the far wall and floor fading into a gentle "
-            "brightness. Keep the piece itself sharp from front to back."
+        "surroundings": "an empty light grey studio room",
+        "scene": (
+            "- Behind the subject, a large empty light grey room bathed in soft, diffused light, thrown far out of focus as if photographed at a wide aperture: smooth and soft, the far wall and floor fading into a gentle brightness. Keep the piece itself sharp from front to back."
         ),
+        "floor": (
+            "- The piece is usually standing on flattened cardboard boxes or packing sheets. Those are floor covering, not part of the piece: put the studio floor in their place at the height the piece already rests at, so it stands directly on the floor."
+        ),
+        "extend": "the empty room",
+        "glass": "a smooth gradient",
     },
 }
 
-SQUARE_FRAME = (
-    "Keep the camera angle, and keep the piece at its photographed size and proportions. "
-    "Output a square 1:1 image: the whole piece in frame and centred, with the empty room "
-    "extended around it to fill the square. The piece is never stretched, squashed or cropped."
+MIRROR_UPRIGHT = "- The mirror stands upright on that same seamless paper, with the pool of light on the backdrop behind it."
+FLAT_LAY = "- When the camera looks straight down, the piece lies flat on that same seamless paper, and the pool of light spreads around it."
+KEEP_LINES = "- Reproduce it pixel-for-pixel. Do not restyle, retouch, straighten, recolour, relight or \"improve\" it."
+MIRROR_KEEP_LINES = (
+    "- Reproduce the stone frame exactly: the same veining, banding, colours and tone, and the same irregular inner edge around the glass. Do not restyle, recolour, relight or \"improve\" it.\n"
+    "- Where a small paper or tape label is stuck on the frame, or a hand holds it, continue the natural stone banding over that spot."
+)
+SQUARE_FRAME = (  # .format(extend=...)
+    "Keep the camera angle, and keep the piece at its photographed size and proportions. Output a square 1:1 image: the whole piece in frame and centred, with {extend} extended around it to fill the square. The piece is never stretched, squashed or cropped."
+)
+MIRROR_SQUARE_FRAME = (
+    "Show the mirror straight on: a level frontal view, its sides vertical and parallel, at its own width-to-height proportions. Output a square 1:1 image: the whole mirror in frame and centred, about 80% of the square tall or wide, with {extend} extended around it to fill the square. The piece is never stretched, squashed or cropped."
 )
 
 
-def _mirror_glass_line(room_name: str) -> str:
+def _mirror_glass_line(room_name: str, glass: str) -> str:
     return (
         f"- The mirror glass reflects only the new empty {room_name}: a soft, even studio reflection, "
-        f"a smooth gradient with one gentle diagonal highlight. Paint that soft reflection over the whole "
+        f"{glass} with one gentle diagonal highlight. Paint that soft reflection over the whole "
         f"glass, in place of the workshop, people, the camera, windows, lights and other pieces it showed "
-        f"in the original photograph. The stone frame around the glass and its edge against the glass stay "
-        f"exactly as they are."
+        f"in the original photograph. The glass meets the stone edge cleanly all the way round, and the "
+        f"frame stays exactly as it is."
     )
 
 
@@ -357,25 +375,25 @@ def build_room_prompt(
     piece = " ".join(p for p in [material, shape] if p).strip() or "natural stone artisan piece"
     detail = f" ({description})" if description else ""
     r = ROOMS.get(room, ROOMS["dark"])
-    mirror = f"\n{_mirror_glass_line(r['roomName'])}" if is_mirror else ""
+    mirror = f"\n{_mirror_glass_line(r['roomName'], r['glass'])}" if is_mirror else ""
 
     return (
-        f"Replace ONLY the background of this photograph. The subject is a handmade {piece}{detail} in natural Mexican stone.\n\n"
+        f"Replace ONLY the background of this photograph{', and show the mirror from straight on' if is_mirror else ''}. The subject is a handmade {piece}{detail} in natural Mexican stone.\n\n"
         f"Keep the subject exactly as photographed:\n"
-        f'- Reproduce it pixel-for-pixel. Do not restyle, retouch, straighten, recolour, relight or "improve" it.\n'
+        f"{MIRROR_KEEP_LINES if is_mirror else KEEP_LINES}\n"
         f"- Its natural veining, mineral banding and dark or near-black patches are STONE, not dirt or shadow. Preserve every one at its original tone.\n"
         f"- The stone keeps its own colour all the way out to its outline. The {r['roomName']} and its shadows stay behind the piece and outside it, never spilling onto its surface -- especially around mirror glass, openings and cut-outs, where the stone edge stays clean and unbroken.\n"
         f"- Its rough, unpolished, chipped or bark-like outer edges are part of the piece. Never smooth, trim or tidy them.\n"
         f"- If any part is translucent or lit from within, preserve that glow and its exact colour.\n"
         f"- Keep every component: bases, arms, fittings, hardware, mirror glass and each separate piece in a set.\n\n"
-        f"Replace the surroundings with an {r['envDesc']}:\n"
-        f"- Behind the subject, {r['bgDesc']}\n"
-        f"- The piece is usually standing on flattened cardboard boxes or packing sheets. Those are floor covering, not part of the piece: put the studio floor in their place at the height the piece already rests at, so it stands directly on the floor.\n"
+        f"Replace the surroundings with {r['surroundings']}:\n"
+        f"{r['scene'].replace(FLAT_LAY, MIRROR_UPRIGHT) if is_mirror else r['scene']}\n"
+        f"{r['floor']}\n"
         f"- Add a soft contact shadow where the piece meets the floor, consistent with the existing lighting direction.\n"
         f"- Remove all props, packing material, cardboard, pallets, tools, people, hands, text and watermarks.\n"
         f"- Remove any power cord, plug, extension cord or power strip visible in the shot, including where a cord runs off the piece toward a wall outlet. A cord is not part of the stone even when the piece is a lamp photographed while lit.\n"
         f"- Add nothing new: no furniture, plants, decor, reflections or text.{mirror}\n\n"
-        f"{SQUARE_FRAME}"
+        f"{(MIRROR_SQUARE_FRAME if is_mirror else SQUARE_FRAME).format(extend=r['extend'])}"
     )
 
 

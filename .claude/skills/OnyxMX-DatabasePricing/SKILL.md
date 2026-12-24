@@ -193,7 +193,13 @@ User Action → RxDB.upsert (local) → Online?
 - Chunked upserts into RxDB
 - Priority-ordered table sync sequence
 
-### 4.5 Key State Atoms
+### 4.5 Hex Maps and Egress (Dec 2026)
+Large synced hex maps used up the Supabase egress quota. Rules for the app, CLI, scripts and agents:
+- Full map (120 cells on the long side, raw colours): `spatial_points`, one entry per photo. Never synced; read it by id only where full resolution matters.
+- `processed_media_urls._pixel_map_hex` + `dimensions`: a preview of at most 30x30 (`src/lib/hexMapPreview.ts`; CLI `hex_map_preview()`). Every device downloads it.
+- Never write `_pixel_map_hex_N` or `_bitmap_url`. Never `select('*')` from `inventory`; use `INVENTORY_SYNC_COLUMNS`.
+
+### 4.6 Key State Atoms
 - `LAST_SYNC_KEY`: `onyx_last_synced_at` — localStorage timestamp
 - `exchangeRateAtom`: Live exchange rate from settings table
 

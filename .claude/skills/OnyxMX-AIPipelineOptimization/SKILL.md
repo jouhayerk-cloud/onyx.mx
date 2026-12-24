@@ -27,6 +27,10 @@ Documented exceptions: background replacement (`src/lib/bgReplace.ts`), `SceneCo
 
 `img_clean`, `title_desc`, `marketing_desc`, `dominant_colors`, `hex_map`, `product_type`, `image_segmentation`, `video_proc`, `variation_donor`. An op can end `partial`.
 
+## Clean room backdrop (24 Dec 2026)
+
+`img_clean` puts the piece on a seamless charcoal-grey paper sweep (`BG_PROMPT_VERSION` `studio-backdrop-v9`), no longer in a near-black room. The same prompt text lives in three places, change them together: `src/lib/bgReplace.ts`, `cloud-vision/batch-orchestrator/server.py`, and the CLI (`build_clean_room_prompt` in `onyx_cli.py`). Never sample stone colours or hex maps from a clean room image: its grey counts as stone. Use the cutout.
+
 ## Canonical columns (owner decision)
 
 | AI output | Column |

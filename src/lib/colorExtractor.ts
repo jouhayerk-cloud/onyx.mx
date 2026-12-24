@@ -376,22 +376,12 @@ export async function generateBitmapAndHexMap(
                             let hex = '#FFFFFF';
                             // Drop the studio backdrop before it is measured as stone.
                             //
-                            // THE 45 IS A CONTRACT WITH bgReplace.ts, not a free
-                            // constant. It was tuned for the black cloth in the
-                            // original photographs, and the generated backdrop is
-                            // now specified as near-black (under RGB 30) to stay
-                            // inside it. Raising it is not free: dark veining and
-                            // black onyx are STONE and would start being discarded
-                            // here, which is the failure the whole background
-                            // replacement path exists to avoid. If a lighter
-                            // backdrop is ever wanted, change both files together.
-                            // The light-room option (bgReplace 'light') does neither:
-                            // catalogHubPipeline never samples a light-room frame.
-                            //
-                            // What happens when they disagree: at rgb(46,46,46) the
-                            // backdrop survives this guard and matches "Gray" in
-                            // COLOR_PALETTE -- so the room gets reported as the
-                            // item's colour.
+                            // The 45 is tuned for the black cloth in the original
+                            // photographs. Do not raise it: dark veining and black
+                            // onyx are STONE and would be discarded. The generated
+                            // studio backdrops are lighter than this and would be
+                            // counted as "Gray" stone, so catalogHubPipeline never
+                            // samples those frames (bgReplace isRoomKey).
                             const isBlackBg = pr <= 45 && pg <= 45 && pb <= 45 && (Math.max(pr, pg, pb) - Math.min(pr, pg, pb)) <= 15;
                             if (pa >= 50 && !isBlackBg) {
                                 hex = `#${toHex(pr)}${toHex(pg)}${toHex(pb)}`;
