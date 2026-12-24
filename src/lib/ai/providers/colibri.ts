@@ -7,6 +7,7 @@ import {
     type ChatRequest,
     type ChatResult,
     type ChatToolCall,
+    type ChatToolDef,
     type ProviderConfig,
     type ProviderInfo,
 } from './types';
@@ -568,34 +569,71 @@ export async function streamChat(
             try {
                 parsedArgs = acc.arguments ? JSON.parse(acc.arguments) : {};
             } catch {
-                parsedArgs = {};
+                accumulatedText += brokenCallMark(acc.name);
+                continue;
             }
             toolCalls.push({ id: acc.id, name: acc.name, args: parsedArgs });
         }
-        // The model sometimes writes its call as Qwen XML text instead of a tool_calls delta
+        // The model sometimes writes its call as text instead of a tool_calls delta
         if (toolCalls.length === 0 && accumulatedText.includes('<tool_call>')) {
-            const xml = parseXmlToolCalls(accumulatedText);
-            if (xml.calls.length) return { text: xml.text, toolCalls: xml.calls, model: resolvedModel };
+            const written = parseTextToolCalls(accumulatedText, req.tools);
+            if (written.calls.length) return { text: written.text, toolCalls: written.calls, model: resolvedModel };
         }
         return { text: accumulatedText, toolCalls, model: resolvedModel };
     });
 }
 
-/** `<tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>` blocks out of the text. */
-export function parseXmlToolCalls(text: string): { text: string; calls: ChatToolCall[] } {
-    const calls: ChatToolCall[] = [];
-    const rest = text.replace(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g, (_m, body: string) => {
-        const fn = /<function=([\w.-]+)>/.exec(body);
-        if (!fn) return '';
-        const args: Record<string, unknown> = {};
-        for (const p of body.matchAll(/<parameter=([\w.-]+)>([\s\S]*?)<\/parameter>/g)) {
-            const raw = p[2].trim();
-            try { args[p[1]] = JSON.parse(raw); } catch { args[p[1]] = raw; }
-        }
-        calls.push({ id: `call_xml_${calls.length}_${Date.now()}`, name: fn[1], args });
+/** Stands in for a call whose arguments were cut off: the chat loop asks once more, or says it could not run it. */
+export const brokenCallMark = (name: string) => `\n<tool_call>${name}</tool_call>`;
+
+type ParsedCall = { name: string; args: Record<string, unknown> };
+
+/** `{"name": ..., "arguments": {...}}`; null unless it is clear what the model wanted. */
+function parseJsonToolCall(body: string): ParsedCall | null {
+    try {
+        const { name, type, arguments: a, parameters: p, ...other } = JSON.parse(body);
+        const raw = a ?? p ?? {};
+        const args = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (typeof name !== 'string' || !name || (a && p) || typeof args !== 'object' || !args || Array.isArray(args)) return null;
+        // values beside an empty argument object, the tool's own schema echoed back, or a call inside a call
+        if (!Object.keys(args).length && (Object.keys(other).length || (type ?? 'function') !== 'function')) return null;
+        if (typeof args.properties === 'object' || ('name' in args && 'arguments' in args)) return null;
+        return { name, args };
+    } catch {
+        return null;
+    }
+}
+
+/** Qwen XML: `<function=NAME><parameter=KEY>VALUE</parameter></function>`; null when anything else is in there. */
+function parseXmlToolCall(body: string, tools?: readonly ChatToolDef[]): ParsedCall | null {
+    const fn = /^<function=([\w.-]+)>([\s\S]*)<\/function>$/.exec(body);
+    if (!fn) return null;
+    const args: Record<string, unknown> = {};
+    const types = (tools?.find((t) => t.name === fn[1])?.parameters as any)?.properties;
+    const unread = fn[2].replace(/<parameter=([\w.-]+)>([\s\S]*?)<\/parameter>/g, (match, key: string, value: string) => {
+        if (value.includes('<parameter=')) return match;
+        const raw = value.trim();
+        try { args[key] = JSON.parse(raw); } catch { args[key] = raw; }
+        // an all-digit tag id or search text must stay text
+        if (['number', 'boolean'].includes(typeof args[key]) && types?.[key]?.type === 'string') args[key] = raw;
         return '';
     });
-    return { text: rest.trim(), calls };
+    return unread.trim() ? null : { name: fn[1], args };
+}
+
+/**
+ * Takes `<tool_call>` blocks out of the text. Readable ones (JSON or Qwen XML) are returned as calls.
+ * Unclear or cut-off ones are dropped: running a tool with part of its arguments can do the wrong thing.
+ */
+export function parseTextToolCalls(text: string, tools?: readonly ChatToolDef[]): { text: string; calls: ChatToolCall[] } {
+    const calls: ChatToolCall[] = [];
+    const rest = text.replace(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g, (_m, block: string) => {
+        const body = block.trim().replace(/^```\w*|```$/g, '').trim();
+        const call = parseJsonToolCall(body) ?? parseXmlToolCall(body, tools);
+        if (call) calls.push({ id: `call_text_${calls.length}_${Date.now()}`, ...call });
+        return '';
+    });
+    return { text: rest.replace(/^\s*```\w*\s*$/gm, '').trim(), calls };
 }
 
 export interface ColibriProviderImpl extends AiProviderImpl {

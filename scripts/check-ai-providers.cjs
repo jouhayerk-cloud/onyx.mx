@@ -558,12 +558,13 @@ async function runTests() {
     assert.strictEqual(oaiNull.text, '', 'null content becomes an empty string');
     assert.deepStrictEqual(oaiNull.toolCalls, []);
 
-    // Unparseable arguments fall back to {}
+    // A call with unparseable arguments is not run; its name stays in the text so the chat loop can ask again
     responseHandler = () => makeCannedResponse(200, {
         choices: [{ message: { role: 'assistant', content: '', tool_calls: [{ id: 'call_bad', type: 'function', function: { name: 'ping', arguments: '{not json' } }] } }],
     });
     const oaiBadArgs = await openaiProvider.chat({ key: oaiKey, model: oaiModel }, { turns: [{ role: 'user', text: 'x' }], timeoutMs: 5000 });
-    assert.deepStrictEqual(oaiBadArgs.toolCalls, [{ id: 'call_bad', name: 'ping', args: {} }]);
+    assert.deepStrictEqual(oaiBadArgs.toolCalls, []);
+    assert.match(oaiBadArgs.text, /<tool_call>ping<\/tool_call>/);
 
     // 6. Errors: mapped like generateText, key never leaks
     await expectChatError(openaiProvider, { key: oaiKey, model: oaiModel }, () => makeCannedResponse(401, { error: { message: `Unauthorized key ${oaiKey}` } }), 'auth', oaiKey);

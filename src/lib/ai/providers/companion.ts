@@ -10,7 +10,7 @@ import {
     type ProviderConfig,
     type ProviderInfo,
 } from './types';
-import { parseXmlToolCalls } from './colibri';
+import { parseTextToolCalls } from './colibri';
 import { tr } from '../../i18n';
 
 export const COMPANION_INFO: ProviderInfo = {
@@ -85,10 +85,9 @@ function extractBridgeError(err: unknown, fallback: string): string {
         : msg;
 }
 
-/** The app parses valid tool calls; any `<tool_call>` text it leaves is malformed and must never be shown. */
+/** Valid tool calls are parsed before this; any `<tool_call>` text left is malformed and must never be shown. */
 export function stripBrokenToolCalls(text: string): string {
-    if (!text.includes('<tool_call>')) return text;
-    return parseXmlToolCalls(text).text.replace(/^\s*```\w*\s*$/gm, '').trim();
+    return text.includes('<tool_call>') ? parseTextToolCalls(text).text : text;
 }
 
 function postToNative(op: string, payload: Record<string, unknown> = {}): Promise<any> {

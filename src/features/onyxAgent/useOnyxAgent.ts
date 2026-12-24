@@ -39,6 +39,7 @@ import { getRoute, type Route } from '../../lib/ai/routing';
 import { getProviderConfig, hasProviderKey } from '../../lib/ai/providerKeys';
 import { getProvider, isColibriAvailable } from '../../lib/ai/providers';
 import { stripBrokenToolCalls } from '../../lib/ai/providers/companion';
+import { brokenCallMark } from '../../lib/ai/providers/colibri';
 import type { AiProviderImpl, ChatResult, ChatToolCall, ChatToolDef, ChatTurn, ProviderConfig } from '../../lib/ai/providers/types';
 import { aiErrorMessage, classifyGeminiChatError } from '../../lib/ai/errors';
 import { GEMINI_CHAT_FALLBACK_CHAIN } from '../../lib/ai/models';
@@ -691,7 +692,7 @@ STRICT RULES:
 
                 if (calls.length === 0 && modelText && !textOnly) {
                     const unexecutedTool = allDefinitions.find((d: any) =>
-                        d?.name && !executedTools.has(d.name) && new RegExp(`\\b${d.name}\\b`).test(modelText!)
+                        d?.name && (!executedTools.has(d.name) || modelText!.includes(brokenCallMark(d.name).trim())) && new RegExp(`\\b${d.name}\\b`).test(modelText!)
                     );
 
                     if (unexecutedTool) {
@@ -725,9 +726,15 @@ STRICT RULES:
                     }
                 }
 
-                if (viaCompanion && calls.length === 0) {
-                    modelText = stripBrokenToolCalls(modelText ?? '')
-                        || grounding?.answer
+                const brokenCall = !effectiveViaGemini && ['companion', 'colibri', 'compat', 'openai'].includes(route.provider)
+                    && !!modelText?.includes('<tool_call>');
+                if (brokenCall) {
+                    modelText = stripBrokenToolCalls(modelText!);
+                    // "Opening them now." alone would claim something that never ran
+                    if (modelText && calls.length === 0 && !textOnly && executedTools.size === 0) modelText += `\n\n${tr('I could not run that.')}`;
+                }
+                if (!modelText && calls.length === 0 && (viaCompanion || brokenCall)) {
+                    modelText = grounding?.answer
                         || (executedTools.size > 0 ? tr('The tool ran, but the model gave no answer.') : tr('I could not run that.'));
                 }
 

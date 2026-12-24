@@ -10,6 +10,7 @@ import {
     type ProviderConfig,
     type ProviderInfo,
 } from './types';
+import { brokenCallMark, parseTextToolCalls } from './colibri';
 
 export const OPENAI_INFO: ProviderInfo = {
     id: 'openai',
@@ -177,14 +178,14 @@ function buildChatTools(req: ChatRequest) {
     }));
 }
 
-/** OpenAI sends arguments as a JSON string, Ollama often as an object; anything unreadable becomes {}. */
-function parseToolArguments(raw: unknown): Record<string, unknown> {
-    if (typeof raw === 'string') {
+/** OpenAI sends arguments as a JSON string, Ollama often as an object; null when a string is unreadable (cut off). */
+function parseToolArguments(raw: unknown): Record<string, unknown> | null {
+    if (typeof raw === 'string' && raw.trim()) {
         try {
             const parsed = JSON.parse(raw);
             return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
         } catch {
-            return {};
+            return null;
         }
     }
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
@@ -205,10 +206,15 @@ function parseChatMessage(message: any): { text: string; toolCalls: ChatToolCall
     rawCalls.forEach((call, index) => {
         const name = call?.function?.name;
         if (typeof name !== 'string' || !name) return;
+        const args = parseToolArguments(call.function.arguments);
+        if (!args) {
+            text += brokenCallMark(name);
+            return;
+        }
         toolCalls.push({
             id: typeof call.id === 'string' && call.id ? call.id : nextCallId(),
             name,
-            args: parseToolArguments(call.function.arguments),
+            args,
         });
     });
 
@@ -415,6 +421,11 @@ export function createOpenAiProvider(info: ProviderInfo): AiProviderImpl {
 
                 const data = await res.json();
                 const { text, toolCalls } = parseChatMessage(data.choices?.[0]?.message);
+                // Small models on a custom server can write the call as text instead of tool_calls
+                if (info.needsBaseUrl && tools.length > 0 && toolCalls.length === 0 && text.includes('<tool_call>')) {
+                    const written = parseTextToolCalls(text, req.tools);
+                    if (written.calls.length) return { text: written.text, toolCalls: written.calls, model: cfg.model };
+                }
                 return { text, toolCalls, model: cfg.model };
             } catch (err) {
                 handleFetchFailure(err, timedOut);
