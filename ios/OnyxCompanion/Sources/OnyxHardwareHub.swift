@@ -11,6 +11,8 @@ final class OnyxHardwareHub: ObservableObject {
     enum CameraMode: String {
         case photo
         case video
+        /// Dock camera: photo or video, saved to the iPhone's Photos.
+        case photosApp
     }
 
     enum CameraSource: String {
@@ -22,8 +24,8 @@ final class OnyxHardwareHub: ObservableObject {
         let id = UUID()
         let batch: Bool
         let symbologies: [String]
-        /// Reader mode: also reads text and stays open until Capture / Open item / close.
-        let readsText: Bool
+        /// Reader mode: shows the code with Capture, Copy and Open item instead of closing on the first read.
+        let isReader: Bool
         let onScan: (String, String) -> Void
         let onFinish: ([[String: String]], Bool) -> Void
     }
@@ -92,7 +94,7 @@ final class OnyxHardwareHub: ObservableObject {
         let request = ScannerRequest(
             batch: false,
             symbologies: [],
-            readsText: true,
+            isReader: true,
             onScan: { [weak self] payload, symbology in
                 guard once.claim() else { return }
                 self?.emitEvent([
@@ -121,17 +123,12 @@ final class OnyxHardwareHub: ObservableObject {
     func openQuickCamera() {
         guard activeSheet == nil else { return }
         let request = CameraRequest(
-            mode: .photo,
+            mode: .photosApp,
             source: .camera,
-            maxDimension: 2048,
+            maxDimension: nil,
             quality: 0.85,
             maxDurationSec: nil,
-            onFinish: { [weak self] result in
-                self?.emitEvent([
-                    "type": "dockCapture",
-                    "result": result,
-                ])
-            }
+            onFinish: { _ in }
         )
         activeSheet = .camera(request)
     }

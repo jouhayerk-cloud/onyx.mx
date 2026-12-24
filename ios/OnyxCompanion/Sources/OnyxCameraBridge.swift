@@ -1,4 +1,5 @@
 import AVFoundation
+import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -143,12 +144,41 @@ struct OnyxCameraSheet: View {
     var body: some View {
         Group {
             if request.source == .camera {
-                CameraPickerRepresentable(request: request, session: session, onDismiss: onDismiss)
+                CameraPickerRepresentable(
+                    request: request,
+                    session: session,
+                    onSave: { media in Task { await save(media) } },
+                    onDismiss: onDismiss
+                )
                     .ignoresSafeArea()
             } else {
                 LibraryPickerRepresentable(request: request, session: session, onDismiss: onDismiss)
                     .ignoresSafeArea()
             }
+        }
+        .task {
+            // Ask before recording: a refusal found out afterwards would lose the video.
+            guard request.mode == .photosApp else { return }
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            session.isPhotosDenied = status != .authorized
+        }
+        .alert("Allow Onyx Companion to add to Photos in Settings", isPresented: $session.isPhotosDenied) {
+            Button("Close", role: .cancel) { onDismiss() }
+        }
+        .alert(
+            "Could not save to Photos",
+            isPresented: Binding(
+                get: { session.unsaved != nil },
+                set: { if !$0 { session.unsaved = nil } }
+            ),
+            presenting: session.unsaved
+        ) { unsaved in
+            Button("Try again") {
+                Task { await save(unsaved.media) }
+            }
+            Button("Close", role: .cancel) { onDismiss() }
+        } message: { unsaved in
+            Text(verbatim: unsaved.reason)
         }
         .onDisappear {
             if !session.didFinish {
@@ -157,10 +187,43 @@ struct OnyxCameraSheet: View {
             }
         }
     }
+
+    @MainActor
+    private func save(_ media: CapturedMedia) async {
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                switch media {
+                case .photo(let image):
+                    _ = PHAssetChangeRequest.creationRequestForAsset(from: image)
+                case .video(let url):
+                    _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                }
+            }
+            if case .video(let url) = media {
+                try? FileManager.default.removeItem(at: url)
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            onDismiss()
+        } catch {
+            session.unsaved = UnsavedMedia(media: media, reason: error.localizedDescription)
+        }
+    }
+}
+
+private enum CapturedMedia {
+    case photo(UIImage)
+    case video(URL)
+}
+
+private struct UnsavedMedia {
+    let media: CapturedMedia
+    let reason: String
 }
 
 @MainActor
 private final class CameraSessionState: ObservableObject {
+    @Published var isPhotosDenied = false
+    @Published var unsaved: UnsavedMedia?
     var didFinish = false
 }
 
@@ -169,16 +232,26 @@ private final class CameraSessionState: ObservableObject {
 private struct CameraPickerRepresentable: UIViewControllerRepresentable {
     let request: OnyxHardwareHub.CameraRequest
     let session: CameraSessionState
+    let onSave: @MainActor (CapturedMedia) -> Void
     let onDismiss: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(request: request, session: session, onDismiss: onDismiss)
+        Coordinator(request: request, session: session, onSave: onSave, onDismiss: onDismiss)
     }
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
-        picker.mediaTypes = request.mode == .video ? [UTType.movie.identifier] : [UTType.image.identifier]
+        switch request.mode {
+        case .photo:
+            picker.mediaTypes = [UTType.image.identifier]
+        case .video:
+            picker.mediaTypes = [UTType.movie.identifier]
+        case .photosApp:
+            // Both types: the system camera shows its own Photo / Video switch.
+            picker.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+            picker.videoQuality = .typeHigh
+        }
         if request.mode == .video, let maxDuration = request.maxDurationSec, maxDuration > 0 {
             picker.videoMaximumDuration = maxDuration
         }
@@ -191,16 +264,19 @@ private struct CameraPickerRepresentable: UIViewControllerRepresentable {
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         private let request: OnyxHardwareHub.CameraRequest
         private let session: CameraSessionState
+        private let onSave: @MainActor (CapturedMedia) -> Void
         private let onDismiss: () -> Void
         private var didFinish = false
 
         init(
             request: OnyxHardwareHub.CameraRequest,
             session: CameraSessionState,
+            onSave: @escaping @MainActor (CapturedMedia) -> Void,
             onDismiss: @escaping () -> Void
         ) {
             self.request = request
             self.session = session
+            self.onSave = onSave
             self.onDismiss = onDismiss
             super.init()
         }
@@ -220,7 +296,17 @@ private struct CameraPickerRepresentable: UIViewControllerRepresentable {
             guard !didFinish else { return }
             didFinish = true
 
-            if request.mode == .photo {
+            if request.mode == .photosApp {
+                let video = (info[.mediaURL] as? URL).map(CapturedMedia.video)
+                let photo = (info[.originalImage] as? UIImage).map(CapturedMedia.photo)
+                Task { @MainActor in
+                    if let media = video ?? photo {
+                        onSave(media)
+                    } else {
+                        finishWith(["cancelled": true])
+                    }
+                }
+            } else if request.mode == .photo {
                 let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
                 let maxDimension = request.maxDimension
                 let quality = request.quality

@@ -1,8 +1,6 @@
 import AVFoundation
 import SwiftUI
 import UIKit
-import Vision
-import VisionKit
 import WebKit
 
 /// Ensures a `WKScriptMessageHandlerWithReply` callback is invoked at most once.
@@ -24,9 +22,15 @@ private final class ScannerReplyOnce: @unchecked Sendable {
 }
 
 /// Bridges JavaScript `window.webkit.messageHandlers.onyxScan.postMessage(...)`
-/// to VisionKit's `DataScannerViewController` via `OnyxHardwareHub`.
+/// to `OnyxScannerSheet` via `OnyxHardwareHub`.
 final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let handlerName = "onyxScan"
+
+    /// True before the first permission prompt too: the sheet asks for access.
+    @MainActor private static var isScannerAvailable: Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        return CodeScannerViewController.camera != nil && status != .denied && status != .restricted
+    }
 
     override init() {
         super.init()
@@ -51,12 +55,12 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
             switch op {
             case "isAvailable":
                 reply.send([
-                    "supported": DataScannerViewController.isSupported,
-                    "available": DataScannerViewController.isAvailable,
+                    "supported": CodeScannerViewController.camera != nil,
+                    "available": Self.isScannerAvailable,
                 ])
 
             case "scanOnce":
-                guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
+                guard Self.isScannerAvailable else {
                     reply.send(["error": "Barcode scanner is not available on this device"])
                     return
                 }
@@ -68,7 +72,7 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let request = OnyxHardwareHub.ScannerRequest(
                     batch: false,
                     symbologies: symbologies,
-                    readsText: false,
+                    isReader: false,
                     onScan: { _, _ in },
                     onFinish: { items, cancelled in
                         if !cancelled,
@@ -88,7 +92,7 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
                 OnyxHardwareHub.shared.activeSheet = .scanner(request)
 
             case "startBatch":
-                guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
+                guard Self.isScannerAvailable else {
                     reply.send(["error": "Barcode scanner is not available on this device"])
                     return
                 }
@@ -100,7 +104,7 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let request = OnyxHardwareHub.ScannerRequest(
                     batch: true,
                     symbologies: symbologies,
-                    readsText: false,
+                    isReader: false,
                     onScan: { payload, symbology in
                         Task { @MainActor in
                             OnyxHardwareHub.shared.emitEvent([
@@ -127,14 +131,13 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
-/// Full-screen barcode/QR scanner sheet backed by VisionKit `DataScannerViewController`.
+/// Full-screen barcode/QR scanner sheet.
 struct OnyxScannerSheet: View {
     let request: OnyxHardwareHub.ScannerRequest
     let onDismiss: () -> Void
 
     @StateObject private var session = ScannerSessionState()
     @State private var isTorchOn = false
-    @State private var hasTorch = AVCaptureDevice.default(for: .video)?.hasTorch ?? false
     @State private var copied = false
 
     init(request: OnyxHardwareHub.ScannerRequest, onDismiss: @escaping () -> Void) {
@@ -146,7 +149,7 @@ struct OnyxScannerSheet: View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
 
-            DataScannerRepresentable(
+            CodeScannerRepresentable(
                 request: request,
                 session: session,
                 onComplete: { items, cancelled in
@@ -155,19 +158,20 @@ struct OnyxScannerSheet: View {
             )
             .ignoresSafeArea()
 
-            if let still = session.still {
-                Color.black
-                    .overlay(Image(uiImage: still).resizable().scaledToFill())
-                    .clipped()
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
+            if session.isCameraDenied {
+                Text("Allow camera access in Settings to scan")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             topHUD
                 .padding(.top, 14)
                 .padding(.horizontal, 16)
 
-            if request.readsText {
+            if request.isReader && !session.isCameraDenied {
                 readerOverlay
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
@@ -175,16 +179,15 @@ struct OnyxScannerSheet: View {
             }
         }
         .onDisappear {
-            setTorch(enabled: false)
             completeScan(items: session.items, cancelled: true, shouldDismiss: false)
         }
     }
 
     private var topHUD: some View {
         HStack(spacing: 12) {
-            if hasTorch {
+            if CodeScannerViewController.camera?.hasTorch == true && !session.isFrozen {
                 Button {
-                    toggleTorch()
+                    isTorchOn = session.scanner?.setTorch(!isTorchOn) ?? false
                 } label: {
                     Image(systemName: isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
                         .font(.system(size: 16, weight: .semibold))
@@ -233,70 +236,50 @@ struct OnyxScannerSheet: View {
 
     private var readerOverlay: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        let captured = session.captured
-        var shown = captured ?? session.live
-        if captured == nil {
-            shown.lines = Array(shown.lines.prefix(4))
-        }
-        let text = shown.text
 
         return VStack(spacing: 14) {
             VStack(spacing: 12) {
-                if text.isEmpty {
-                    Text("Point at a label or text")
-                        .font(.system(size: 15))
-                        .opacity(0.75)
-                } else if captured != nil {
-                    ScrollView {
-                        Text(verbatim: text)
-                            .font(.system(size: 16, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 220)
-                } else {
-                    Text(verbatim: text)
-                        .font(.system(size: 15, design: .monospaced))
+                if let code = session.code {
+                    Text(verbatim: code.payload)
+                        .font(.system(size: 16, design: .monospaced))
+                        .textSelection(.enabled)
                         .lineLimit(5)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                }
 
-                HStack(spacing: 10) {
-                    Button {
-                        copy(text)
-                    } label: {
-                        Group {
-                            if copied {
-                                Label("Copied", systemImage: "checkmark")
-                            } else {
-                                Label("Copy", systemImage: "doc.on.doc")
+                    HStack(spacing: 10) {
+                        Button {
+                            copy(code.payload)
+                        } label: {
+                            Group {
+                                if copied {
+                                    Label("Copied", systemImage: "checkmark")
+                                } else {
+                                    Label("Copy", systemImage: "doc.on.doc")
+                                }
+                            }
+                            .readerButtonShape()
+                        }
+
+                        if session.isFrozen {
+                            Button {
+                                retake()
+                            } label: {
+                                Label("Retake", systemImage: "arrow.counterclockwise")
+                                    .readerButtonShape()
                             }
                         }
-                        .readerButtonShape()
-                    }
-                    .disabled(text.isEmpty)
 
-                    if captured != nil {
                         Button {
-                            retake()
-                        } label: {
-                            Label("Retake", systemImage: "arrow.counterclockwise")
-                                .readerButtonShape()
-                        }
-                    }
-
-                    if let payload = captured?.barcode {
-                        Button {
-                            completeScan(
-                                items: [["payload": payload, "symbology": captured?.symbology ?? ""]],
-                                cancelled: false,
-                                shouldDismiss: true
-                            )
+                            completeScan(items: [code.entry], cancelled: false, shouldDismiss: true)
                         } label: {
                             Label("Open item", systemImage: "arrow.up.forward.app")
                                 .readerButtonShape()
                         }
                     }
+                } else {
+                    Text("Point at a barcode or QR code")
+                        .font(.system(size: 15))
+                        .opacity(0.75)
                 }
             }
             .padding(14)
@@ -305,9 +288,9 @@ struct OnyxScannerSheet: View {
             .background(.black.opacity(0.35), in: shape)
             .scannerHudChrome(in: shape)
 
-            if captured == nil {
+            if !session.isFrozen {
                 Button {
-                    capture()
+                    freeze()
                 } label: {
                     ZStack {
                         Circle()
@@ -316,14 +299,11 @@ struct OnyxScannerSheet: View {
                         Circle()
                             .fill(.white)
                             .frame(width: 58, height: 58)
-                        if session.isCapturing {
-                            ProgressView()
-                                .tint(.black)
-                        }
                     }
                     .contentShape(Circle())
                 }
-                .disabled(session.isCapturing)
+                .disabled(session.code == nil)
+                .opacity(session.code == nil ? 0.5 : 1)
                 .accessibilityLabel(Text("Capture"))
             }
         }
@@ -341,81 +321,29 @@ struct OnyxScannerSheet: View {
         }
     }
 
+    /// Capture: holds the picture and the code still. Stopping the session also switches the torch off.
     @MainActor
-    private func capture() {
-        guard let scanner = session.activeScanner, !session.isCapturing, !session.didFinish else { return }
-        session.isCapturing = true
-        let symbologies = DataScannerRepresentable.mapSymbologies(request.symbologies)
-
-        Task { @MainActor in
-            defer { session.isCapturing = false }
-            // A failed photo still freezes the live reading, just without a picture.
-            let photo = try? await scanner.capturePhoto()
-            guard !session.didFinish else { return }
-            var reading = session.live
-            scanner.stopScanning()
-            setTorch(enabled: false)
-            session.still = photo
-
-            if let photo, let image = photo.cgImage {
-                let orientation = CGImagePropertyOrientation(photo.imageOrientation)
-                let result = await Task.detached(priority: .userInitiated) {
-                    readStill(image, orientation: orientation, symbologies: symbologies)
-                }.value
-                if !result.lines.isEmpty {
-                    reading.lines = result.lines
-                }
-                if let barcode = result.barcode, let symbology = result.symbology {
-                    reading.barcode = barcode
-                    reading.symbology = DataScannerRepresentable.symbologyName(for: symbology)
-                }
-            }
-            session.captured = reading
-        }
+    private func freeze() {
+        guard session.code != nil, !session.didFinish else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        session.isFrozen = true
+        isTorchOn = false
+        session.scanner?.stop()
     }
 
     @MainActor
     private func retake() {
-        session.captured = nil
-        session.still = nil
-        session.live = ScanReading()
+        session.code = nil
+        session.isFrozen = false
         copied = false
-        try? session.activeScanner?.startScanning()
-    }
-
-    @MainActor
-    private func toggleTorch() {
-        let nextState = !isTorchOn
-        setTorch(enabled: nextState)
-    }
-
-    @MainActor
-    private func setTorch(enabled: Bool) {
-        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch else {
-            isTorchOn = false
-            return
-        }
-        do {
-            try device.lockForConfiguration()
-            defer { device.unlockForConfiguration() }
-            if enabled && device.isTorchAvailable {
-                try device.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
-                isTorchOn = true
-            } else {
-                device.torchMode = .off
-                isTorchOn = false
-            }
-        } catch {
-            isTorchOn = false
-        }
+        session.scanner?.start()
     }
 
     @MainActor
     private func completeScan(items: [[String: String]], cancelled: Bool, shouldDismiss: Bool) {
         guard !session.didFinish else { return }
         session.didFinish = true
-        session.activeScanner?.stopScanning()
-        setTorch(enabled: false)
+        session.scanner?.stop()
         request.onFinish(items, cancelled)
         if shouldDismiss {
             onDismiss()
@@ -423,289 +351,261 @@ struct OnyxScannerSheet: View {
     }
 }
 
-private struct ScanReading: Equatable {
-    var barcode: String?
-    var symbology: String?
-    var lines: [String] = []
+private struct ScannedCode: Equatable {
+    let payload: String
+    let symbology: String
 
-    var text: String {
-        ((barcode.map { [$0] } ?? []) + lines).joined(separator: "\n")
-    }
-}
-
-/// Accurate second read of the captured photo. Blocking: call off the main thread.
-private func readStill(
-    _ image: CGImage,
-    orientation: CGImagePropertyOrientation,
-    symbologies: [VNBarcodeSymbology]
-) -> (lines: [String], barcode: String?, symbology: VNBarcodeSymbology?) {
-    let textRequest = VNRecognizeTextRequest()
-    textRequest.recognitionLevel = .accurate
-    // Tag codes must not be "corrected" into words.
-    textRequest.usesLanguageCorrection = false
-    textRequest.recognitionLanguages = ["en-US", "es-ES"]
-    let barcodeRequest = VNDetectBarcodesRequest()
-    barcodeRequest.symbologies = symbologies
-
-    let handler = VNImageRequestHandler(cgImage: image, orientation: orientation, options: [:])
-    try? handler.perform([textRequest])
-    try? handler.perform([barcodeRequest])
-
-    // Vision's origin is bottom-left, so the top line has the largest maxY.
-    let lines = (textRequest.results ?? [])
-        .sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }
-        .compactMap { $0.topCandidates(1).first?.string }
-    let code = (barcodeRequest.results ?? []).first { !($0.payloadStringValue ?? "").isEmpty }
-    return (
-        lines,
-        code?.payloadStringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-        code?.symbology
-    )
-}
-
-private extension CGImagePropertyOrientation {
-    init(_ orientation: UIImage.Orientation) {
-        switch orientation {
-        case .up: self = .up
-        case .down: self = .down
-        case .left: self = .left
-        case .right: self = .right
-        case .upMirrored: self = .upMirrored
-        case .downMirrored: self = .downMirrored
-        case .leftMirrored: self = .leftMirrored
-        case .rightMirrored: self = .rightMirrored
-        @unknown default: self = .up
-        }
+    var entry: [String: String] {
+        ["payload": payload, "symbology": symbology]
     }
 }
 
 @MainActor
 private final class ScannerSessionState: ObservableObject {
     @Published var items: [[String: String]] = []
-    @Published var live = ScanReading()
-    @Published var captured: ScanReading?
-    @Published var still: UIImage?
-    @Published var isCapturing = false
+    /// Reader mode: the last code read. It stays on screen when the code leaves the frame.
+    @Published var code: ScannedCode?
+    @Published var isFrozen = false
+    @Published var isCameraDenied = false
     var didFinish = false
-    weak var activeScanner: DataScannerViewController?
+    weak var scanner: CodeScannerViewController?
 }
 
-private struct DataScannerRepresentable: UIViewControllerRepresentable {
+private struct CodeScannerRepresentable: UIViewControllerRepresentable {
     let request: OnyxHardwareHub.ScannerRequest
     let session: ScannerSessionState
     let onComplete: ([[String: String]], Bool) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(request: request, session: session, onComplete: onComplete)
-    }
-
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let mapped = Self.mapSymbologies(request.symbologies)
-        let scanner = DataScannerViewController(
-            recognizedDataTypes: request.readsText
-                ? [.barcode(symbologies: mapped), .text()]
-                : [.barcode(symbologies: mapped)],
-            qualityLevel: .balanced,
-            recognizesMultipleItems: request.batch || request.readsText,
-            isHighFrameRateTrackingEnabled: false,
-            isPinchToZoomEnabled: true,
-            isGuidanceEnabled: true,
-            isHighlightingEnabled: true
-        )
-        scanner.delegate = context.coordinator
-        session.activeScanner = scanner
-
-        Task { @MainActor [weak scanner] in
-            guard let scanner, !session.didFinish, !scanner.isScanning else { return }
-            try? scanner.startScanning()
-        }
+    func makeUIViewController(context: Context) -> CodeScannerViewController {
+        let scanner = CodeScannerViewController(request: request, session: session, onComplete: onComplete)
+        session.scanner = scanner
         return scanner
     }
 
-    func updateUIViewController(_ uiViewController: DataScannerViewController, context: Context) {
+    func updateUIViewController(_ uiViewController: CodeScannerViewController, context: Context) {
         // Configuration is fixed for the lifetime of the presented sheet.
     }
 
-    static func dismantleUIViewController(_ uiViewController: DataScannerViewController, coordinator: Coordinator) {
-        uiViewController.stopScanning()
-        if let device = AVCaptureDevice.default(for: .video), device.hasTorch, device.torchMode != .off {
-            try? device.lockForConfiguration()
-            device.torchMode = .off
-            device.unlockForConfiguration()
-        }
+    static func dismantleUIViewController(_ uiViewController: CodeScannerViewController, coordinator: ()) {
+        uiViewController.stop()
+    }
+}
+
+/// Own capture session instead of VisionKit's `DataScannerViewController`: that one hides its camera, and
+/// switching the torch on from outside freezes its picture.
+private final class CodeScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    /// The plain wide camera: a virtual device can switch lenses, which also freezes with the torch on.
+    static let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+
+    private static let types: [(name: String, type: AVMetadataObject.ObjectType)] = [
+        ("qr", .qr), ("code128", .code128), ("code39", .code39), ("ean13", .ean13),
+        ("ean8", .ean8), ("upce", .upce), ("dataMatrix", .dataMatrix),
+    ]
+
+    private let request: OnyxHardwareHub.ScannerRequest
+    private let session: ScannerSessionState
+    private let onComplete: ([[String: String]], Bool) -> Void
+
+    private let capture = AVCaptureSession()
+    private let captureQueue = DispatchQueue(label: "com.onyx.companion.scanner")
+    private let preview = AVCaptureVideoPreviewLayer()
+    private let highlight = CAShapeLayer()
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var rotationObserver: NSKeyValueObservation?
+    private var pinchStartZoom: CGFloat = 1
+    private var lastScanDates: [String: Date] = [:]
+
+    init(
+        request: OnyxHardwareHub.ScannerRequest,
+        session: ScannerSessionState,
+        onComplete: @escaping ([[String: String]], Bool) -> Void
+    ) {
+        self.request = request
+        self.session = session
+        self.onComplete = onComplete
+        super.init(nibName: nil, bundle: nil)
     }
 
-    static func mapSymbologies(_ names: [String]) -> [VNBarcodeSymbology] {
-        let allDefaults: [VNBarcodeSymbology] = [
-            .qr, .code128, .code39, .ean13, .ean8, .upce, .dataMatrix,
-        ]
-        guard !names.isEmpty else { return allDefaults }
-
-        var mapped: [VNBarcodeSymbology] = []
-        for raw in names {
-            switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "qr":
-                mapped.append(.qr)
-            case "code128":
-                mapped.append(.code128)
-            case "code39":
-                mapped.append(.code39)
-            case "ean13":
-                mapped.append(.ean13)
-            case "ean8":
-                mapped.append(.ean8)
-            case "upce":
-                mapped.append(.upce)
-            case "datamatrix", "data_matrix":
-                mapped.append(.dataMatrix)
-            default:
-                break
-            }
-        }
-        return mapped.isEmpty ? allDefaults : mapped
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
     }
 
-    static func symbologyName(for symbology: VNBarcodeSymbology) -> String {
-        switch symbology {
-        case .qr: return "qr"
-        case .code128: return "code128"
-        case .code39: return "code39"
-        case .ean13: return "ean13"
-        case .ean8: return "ean8"
-        case .upce: return "upce"
-        case .dataMatrix: return "dataMatrix"
-        default: return symbology.rawValue
-        }
-    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        preview.session = capture
+        preview.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(preview)
+        highlight.fillColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        highlight.strokeColor = UIColor.white.cgColor
+        highlight.lineWidth = 3
+        highlight.lineJoin = .round
+        view.layer.addSublayer(highlight)
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:))))
 
-    @MainActor
-    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        private let request: OnyxHardwareHub.ScannerRequest
-        private let session: ScannerSessionState
-        private let onComplete: ([[String: String]], Bool) -> Void
-        private var lastScanDates: [String: Date] = [:]
-
-        init(
-            request: OnyxHardwareHub.ScannerRequest,
-            session: ScannerSessionState,
-            onComplete: @escaping ([[String: String]], Bool) -> Void
-        ) {
-            self.request = request
-            self.session = session
-            self.onComplete = onComplete
-            super.init()
-        }
-
-        func dataScanner(
-            _ dataScanner: DataScannerViewController,
-            didAdd addedItems: [RecognizedItem],
-            allItems: [RecognizedItem]
-        ) {
-            if request.readsText {
-                updateLive(allItems)
-            } else {
-                process(items: addedItems)
-            }
-        }
-
-        func dataScanner(
-            _ dataScanner: DataScannerViewController,
-            didUpdate updatedItems: [RecognizedItem],
-            allItems: [RecognizedItem]
-        ) {
-            if request.readsText {
-                updateLive(allItems)
-            }
-        }
-
-        func dataScanner(
-            _ dataScanner: DataScannerViewController,
-            didRemove removedItems: [RecognizedItem],
-            allItems: [RecognizedItem]
-        ) {
-            if request.readsText {
-                updateLive(allItems)
-            }
-        }
-
-        func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem) {
-            guard request.readsText else {
-                process(items: [item])
+        Task { @MainActor [weak self] in
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            guard let self, !self.session.didFinish else { return }
+            guard granted, self.configure() else {
+                self.session.isCameraDenied = true
                 return
             }
-            guard !session.didFinish, !session.isCapturing, session.captured == nil else { return }
-            let picked = reading(from: [item])
-            guard !picked.text.isEmpty else { return }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            session.captured = picked
-            dataScanner.stopScanning()
+            self.start()
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        preview.frame = view.bounds
+        highlight.frame = view.bounds
+        CATransaction.commit()
+    }
+
+    func start() {
+        captureQueue.async { [capture] in
+            if !capture.isRunning { capture.startRunning() }
+        }
+    }
+
+    /// Keeps the last frame on screen and switches the torch off.
+    func stop() {
+        setTorch(false)
+        captureQueue.async { [capture] in
+            if capture.isRunning { capture.stopRunning() }
+        }
+    }
+
+    /// Returns whether the torch is on afterwards.
+    @discardableResult
+    func setTorch(_ on: Bool) -> Bool {
+        guard let camera = Self.camera, camera.hasTorch, (try? camera.lockForConfiguration()) != nil else {
+            return false
+        }
+        defer { camera.unlockForConfiguration() }
+        if on, camera.isTorchAvailable {
+            return (try? camera.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)) != nil
+        }
+        if camera.torchMode != .off { camera.torchMode = .off }
+        return false
+    }
+
+    private func configure() -> Bool {
+        guard let camera = Self.camera, let input = try? AVCaptureDeviceInput(device: camera) else { return false }
+        let output = AVCaptureMetadataOutput()
+
+        capture.beginConfiguration()
+        guard capture.canAddInput(input), capture.canAddOutput(output) else {
+            capture.commitConfiguration()
+            return false
+        }
+        capture.addInput(input)
+        capture.addOutput(output)
+        output.setMetadataObjectsDelegate(self, queue: .main)
+        // Setting a type the device lacks throws an Objective-C exception.
+        output.metadataObjectTypes = requestedTypes().filter(output.availableMetadataObjectTypes.contains)
+        capture.commitConfiguration()
+
+        if (try? camera.lockForConfiguration()) != nil {
+            if camera.isAutoFocusRangeRestrictionSupported { camera.autoFocusRangeRestriction = .near }
+            if camera.isFocusModeSupported(.continuousAutoFocus) { camera.focusMode = .continuousAutoFocus }
+            // The wide lens cannot focus up close: 2x lets a small tag fill the frame from further away.
+            camera.videoZoomFactor = min(2, camera.maxAvailableVideoZoomFactor)
+            camera.unlockForConfiguration()
         }
 
-        private func updateLive(_ items: [RecognizedItem]) {
-            guard !session.didFinish, session.captured == nil, session.still == nil else { return }
-            let next = reading(from: items)
-            // Publish only on a real change so SwiftUI does not re-render every frame.
-            if next != session.live {
-                session.live = next
+        let rotation = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: preview)
+        self.rotation = rotation
+        rotationObserver = rotation.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.applyRotation() }
+        }
+        return true
+    }
+
+    private func requestedTypes() -> [AVMetadataObject.ObjectType] {
+        let names = Set(request.symbologies.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "_", with: "")
+        })
+        let picked = Self.types.filter { names.contains($0.name.lowercased()) }
+        return (picked.isEmpty ? Self.types : picked).map(\.type)
+    }
+
+    private func applyRotation() {
+        guard let angle = rotation?.videoRotationAngleForHorizonLevelPreview,
+              let connection = preview.connection,
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
+    }
+
+    @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        guard let camera = Self.camera else { return }
+        if gesture.state == .began { pinchStartZoom = camera.videoZoomFactor }
+        guard (try? camera.lockForConfiguration()) != nil else { return }
+        camera.videoZoomFactor = min(max(pinchStartZoom * gesture.scale, 1), min(8, camera.maxAvailableVideoZoomFactor))
+        camera.unlockForConfiguration()
+    }
+
+    // The delegate queue is the main queue.
+    nonisolated func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
+        MainActor.assumeIsolated { handle(metadataObjects) }
+    }
+
+    private func handle(_ objects: [AVMetadataObject]) {
+        guard !session.didFinish, !session.isFrozen else { return }
+
+        let center = CGPoint(x: preview.bounds.midX, y: preview.bounds.midY)
+        let found = objects.compactMap { object -> (code: ScannedCode, corners: [CGPoint], distance: CGFloat)? in
+            guard let shown = preview.transformedMetadataObject(for: object) as? AVMetadataMachineReadableCodeObject,
+                  let payload = shown.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !payload.isEmpty else { return nil }
+            let name = Self.types.first { $0.type == shown.type }?.name ?? shown.type.rawValue
+            let distance = hypot(shown.bounds.midX - center.x, shown.bounds.midY - center.y)
+            return (ScannedCode(payload: payload, symbology: name), shown.corners, distance)
+        }
+        .sorted { $0.distance < $1.distance }
+
+        outline(found.first?.corners ?? [])
+
+        if request.batch {
+            found.forEach { addToBatch($0.code) }
+        } else if let code = found.first?.code {
+            if request.isReader {
+                guard code != session.code else { return }
+                session.code = code
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                session.items = [code.entry]
+                request.onScan(code.payload, code.symbology)
+                onComplete([code.entry], false)
             }
         }
+    }
 
-        private func reading(from items: [RecognizedItem]) -> ScanReading {
-            var result = ScanReading()
-            var texts: [(y: CGFloat, transcript: String)] = []
-            for item in items {
-                switch item {
-                case .barcode(let barcode):
-                    let payload = barcode.payloadStringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    if result.barcode == nil && !payload.isEmpty {
-                        result.barcode = payload
-                        result.symbology = DataScannerRepresentable.symbologyName(for: barcode.observation.symbology)
-                    }
-                case .text(let text):
-                    texts.append((text.bounds.topLeft.y, text.transcript))
-                @unknown default:
-                    break
-                }
-            }
-            result.lines = texts
-                .sorted { $0.y < $1.y }
-                .flatMap { $0.transcript.split(whereSeparator: \.isNewline).map(String.init) }
-            return result
+    /// A code counts once each time it enters the frame, not once per video frame.
+    private func addToBatch(_ code: ScannedCode) {
+        let now = Date()
+        defer { lastScanDates[code.payload] = now }
+        if let last = lastScanDates[code.payload], now.timeIntervalSince(last) < 1.8 { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        session.items.append(code.entry)
+        request.onScan(code.payload, code.symbology)
+    }
+
+    private func outline(_ corners: [CGPoint]) {
+        let path = UIBezierPath()
+        if let first = corners.first {
+            path.move(to: first)
+            corners.dropFirst().forEach { path.addLine(to: $0) }
+            path.close()
         }
-
-        private func process(items: [RecognizedItem]) {
-            guard !session.didFinish else { return }
-            let now = Date()
-
-            for item in items {
-                guard case .barcode(let barcode) = item,
-                      let rawPayload = barcode.payloadStringValue else {
-                    continue
-                }
-                let payload = rawPayload.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !payload.isEmpty else { continue }
-
-                let symbology = DataScannerRepresentable.symbologyName(for: barcode.observation.symbology)
-
-                if request.batch {
-                    if let lastDate = lastScanDates[payload], now.timeIntervalSince(lastDate) < 1.8 {
-                        continue
-                    }
-                    lastScanDates[payload] = now
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    let entry = ["payload": payload, "symbology": symbology]
-                    session.items.append(entry)
-                    request.onScan(payload, symbology)
-                } else {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    let entry = ["payload": payload, "symbology": symbology]
-                    session.items = [entry]
-                    request.onScan(payload, symbology)
-                    onComplete([entry], false)
-                    return
-                }
-            }
-        }
+        highlight.path = path.cgPath
     }
 }
 

@@ -39,6 +39,8 @@
     <string>Onyx Companion uses the camera to capture item photos/videos, scan barcodes and QR codes, and preview pieces in AR.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Onyx Companion uses the microphone when recording item videos.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Onyx Companion saves the photos and videos you take with its camera to Photos.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Onyx Companion accesses your photo library to attach existing photos and videos to inventory items.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>

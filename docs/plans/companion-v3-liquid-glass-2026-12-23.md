@@ -28,6 +28,8 @@ Rejected: a fully native SwiftUI sidebar and island. It would duplicate roles, t
 ## Decisions
 
 - Status indicator: "top center, right at the edge, below dynamic island" is read as horizontally centred, touching the Dynamic Island's lower edge.
+- Changed later the same day: the Reader reads only barcodes and QR codes, not text. It uses its own `AVCaptureSession`, because the torch froze VisionKit's scanner.
+- The dock camera takes photos and videos and saves them to the iPhone's Photos. They are not attached to an item yet.
 - The Reader opened from the dock no longer closes on the first barcode: it shows what it read, with Copy and Open item. Scans started by a web form (`scanOnce`, `startBatch`) keep their fast behaviour.
 - The iOS 27 family is `systemExtraLargePortrait`; `systemExtraLarge` is iPad only and this app is iPhone only.
 - Widgets show vendor codes only, never vendor names, and no financial field.

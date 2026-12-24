@@ -46,7 +46,6 @@ export type NativeMediaResult =
 export type OnyxHardwareEvent =
     | { type: 'scan'; payload: string; symbology: string }
     | { type: 'dockScan'; payload: string; symbology: string }
-    | { type: 'dockCapture'; result: Record<string, unknown> }
     | { type: string; [key: string]: unknown };
 
 export type NfcTagTarget =
@@ -185,7 +184,7 @@ export function isCompanionHardwareAvailable(): boolean {
     return Boolean(handlers?.onyxScan || handlers?.onyxCamera);
 }
 
-/** Checks VisionKit DataScanner support and camera availability on the native device. */
+/** Checks scanner support and camera permission on the native device. */
 export async function isNativeScannerAvailable(): Promise<NativeScannerAvailability> {
     const handler = getMessageHandlers()?.onyxScan;
     if (!handler) return { supported: false, available: false };
@@ -200,7 +199,7 @@ export async function isNativeScannerAvailable(): Promise<NativeScannerAvailabil
     }
 }
 
-/** Opens the native VisionKit scanner for a single barcode/QR scan. */
+/** Opens the native scanner for a single barcode/QR scan. */
 export async function scanBarcodeOnce(options?: {
     symbologies?: string[];
 }): Promise<NativeScanOnceResult> {
@@ -227,7 +226,7 @@ export async function scanBarcodeOnce(options?: {
     };
 }
 
-/** Opens the native VisionKit scanner in continuous batch mode, streaming unique scans via `onScan`. */
+/** Opens the native scanner in continuous batch mode, streaming unique scans via `onScan`. */
 export async function startBatchBarcodeScan(
     onScan: (scan: NativeScanItem) => void,
     options?: { symbologies?: string[] }
