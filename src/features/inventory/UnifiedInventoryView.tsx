@@ -448,9 +448,9 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             if (processedMediaStr.startsWith('{')) {
                 try {
                     const processedMap = JSON.parse(processedMediaStr);
-                    // A photo with no processed version yet shows as it is, so a new angle never disappears.
-                    const images = collectAllImages(norm, { dropVideos: true });
-                    if (images.some(img => processedMap[img])) return images.map(img => processedMap[img] || img);
+                    // Once an item has clean room images, only those show: raw uploads never mix in.
+                    const mapped = collectAllImages(norm).map(img => processedMap[img]).filter(Boolean);
+                    if (mapped.length > 0) return mapped;
                 } catch(e) {}
             } else {
                 return processedMediaStr.split(',').map(u => u.trim()).filter(Boolean);
