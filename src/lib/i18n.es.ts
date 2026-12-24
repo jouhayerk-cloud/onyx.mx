@@ -4502,6 +4502,8 @@ export const esCatalog: Record<string, string> = {
   'saved {weight}': 'guardado {weight}',
   "Show on Chan's screen": 'Mostrar en la pantalla de Chan',
   'Face and head': 'Cara y cabeza',
+  'Show faces': 'Mostrar caras',
+  'Hide faces': 'Ocultar caras',
   'Calm': 'Tranquilo',
   'Smile': 'Sonrisa',
   'Love': 'Amor',

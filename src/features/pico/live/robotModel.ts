@@ -145,6 +145,20 @@ export function stickOf(s: RobotState): { online: boolean; bat?: number; look?: 
   return s.devices && s.devices !== 'old' ? s.devices.stick : { online: false };
 }
 
+export const IDLE_MS = 60_000; // the faces fold away after this long with nothing happening
+
+// Talking and petting. Left out on purpose: smile, curious, bliss, winking, drowsy, yawn and sleepy, which an untouched device shows by itself.
+const ENGAGED = new Set(['listening', 'thinking', 'speaking', 'love', 'sparkle', 'starry', 'giggle']);
+
+/** Someone is talking to a device or petting it. */
+export const engaged = (s: RobotState): boolean =>
+  [s.chan && s.devices && s.devices !== 'old' ? s.devices.robot.look : undefined, stickOf(s).look].some(l => !!l && ENGAGED.has(l.face));
+
+/** Something happened on a device between two states: it came online, read a tag, weighed, got a message, or was talked to. */
+export const stirred = (a: RobotState, b: RobotState): boolean =>
+  (b.chan && !a.chan) || (stickOf(b).online && !stickOf(a).online) || (engaged(b) && !engaged(a))
+  || (!!b.reads[0] && b.reads[0] !== a.reads[0]) || (!!b.weight && b.weight !== a.weight) || (!!b.message && b.message !== a.message);
+
 export const scaleOn = (s: RobotState): boolean => chanHasScale(s) || !!s.stick?.scale;
 
 /** Settings of a device, null when it is off, undefined before it has sent them. */

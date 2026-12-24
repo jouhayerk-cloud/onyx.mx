@@ -12,8 +12,6 @@
 .dchan > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dchan--stick { aspect-ratio: 16 / 9; border-radius: 12px; }
 .dchan-stone { image-rendering: pixelated; object-fit: cover; }
-.dchan--dim .dchan-stone { filter: brightness(.34); }
-.dchan--dim .dchan-face { opacity: .6; }
 
 .dbub {
     position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);

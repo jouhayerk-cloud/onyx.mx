@@ -1,6 +1,6 @@
 // node features/pico/live/robotModel.check.mjs  (Node 22.6+)
 import assert from 'node:assert/strict';
-import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, savableKg, scaleOn, settingsOf, stickOf } from './robotModel.ts';
+import { applyMessage, dropLink, engaged, initialRobotState, offerKg, pairedRead, savableKg, scaleOn, settingsOf, stickOf, stirred } from './robotModel.ts';
 
 const weight = (value, stable = true, unit = 'kg') => ({ type: 'weight', text: value ? `${value} ${unit}` : '', value, unit, stable });
 const run = (s, ...msgs) => msgs.reduce((a, m) => applyMessage(a, m, 1000), s);
@@ -95,5 +95,20 @@ const stickLeft = run(both, here(true, false));
 assert.deepEqual([stickLeft.status, stickLeft.chan, stickLeft.weight?.value], ['linked', true, 3]);
 assert.deepEqual([stickOf(stickLeft).bat, settingsOf(stickLeft, 'stick').volume], [79, 10], 'Chan still hears it by radio');
 assert.equal(run(run(both, here(false, true)), here(false, false)).status, 'offline');
+
+// what opens the faces again
+const asleep = run(alone, stickMsg({ face: 'sleepy' }));
+assert.equal(stirred(start, alone), true, 'came online');
+assert.equal(stirred(alone, run(alone, here(false, false))), false, 'went off');
+assert.equal(stirred(both, chanLeft), false, 'one of the two went off');
+assert.equal(stirred(chanLeft, run(chanLeft, here(true, true), ...chanMsgs(true))), true, 'Chan joins the stick');
+for (const face of ['neutral', 'smile', 'curious', 'winking', 'yawn', 'drowsy', 'bliss']) {
+  assert.equal(stirred(asleep, run(asleep, stickMsg({ face }))), false, `${face}: idle life`);
+}
+const talking = run(asleep, stickMsg({ face: 'listening' }));
+assert.deepEqual([stirred(asleep, talking), engaged(talking), engaged(asleep)], [true, true, false]);
+assert.equal(stirred(talking, run(talking, stickMsg({ face: 'listening', bat: 70 }))), false, 'battery ticks');
+assert.equal(stirred(alone, weighed), true);
+assert.equal(stirred(weighed, dropLink(weighed)), false, 'link lost');
 
 console.log('robotModel: ok');

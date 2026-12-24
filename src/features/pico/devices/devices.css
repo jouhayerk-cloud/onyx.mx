@@ -20,7 +20,7 @@
 }
 
 .dev-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.dev-head h2 { flex: 1 1 100%; margin: 0; font: 650 17px/1.25 var(--ui-font-body); }
+.dev-head h2 { flex: 1 1 0; margin: 0; font: 650 17px/1.25 var(--ui-font-body); }
 .dev-chips { display: flex; gap: 8px; width: 100%; }
 
 .dev-chip,
@@ -62,12 +62,21 @@ button.dev-chip { cursor: pointer; }
 /* The two screens stand on one line, Chan's the larger, as the devices are. */
 .dev-stage { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: end; gap: 12px; }
 .dev-stage--one { grid-template-columns: minmax(0, 348px); justify-content: center; }
-.dev-stage > .dchan { container-type: inline-size; border: 1px solid var(--lq-rim); box-shadow: var(--lq-shadow); }
+.dev-stage { position: relative; } /* a face on its way out is placed against it */
+.dev-face { width: 100%; min-width: 0; }
+.dev-face > .dchan { container-type: inline-size; border: 1px solid var(--lq-rim); box-shadow: var(--lq-shadow); }
+
+/* Folded: only the head and the reads. The gap on both sides of the empty row adds up to one. */
+.dev-view { transition: row-gap .3s; }
+.dev-view--folded { row-gap: 7px; }
+.dev-fold__in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.dev-fold-key svg { transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
+.dev-fold-key[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 @container (max-width: 520px) {
   .dev-stage { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
-  .dev-stage > .dchan { max-width: 360px; }
-  .dev-stage > .dchan--stick { max-width: 280px; }
+  .dev-face { max-width: 360px; }
+  .dev-face--stick { max-width: 280px; }
 }
 
 .dev-act { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -180,7 +189,9 @@ button.dev-chip { cursor: pointer; }
 
 @container (min-width: 760px) {
   .dev-view { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "head head" "main side"; gap: 16px 20px; }
+  .dev-view--folded { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "main" "side"; row-gap: 8px; }
   .dev-head h2 { flex: 0 0 auto; }
+  .dev-fold-key { order: 1; }
   .dev-chips { width: auto; margin-left: auto; }
   .dev-chip { flex: 0 0 auto; min-width: 148px; }
   .dev-root .dev-act .ui-key--go { flex: 1 1 0; }
@@ -233,7 +244,7 @@ html .ui-root.dev-sheet input[type="checkbox"].dev-switch:checked::after { left:
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dev-root .ui-key, .ui-root.dev-sheet, .ui-root.dev-sheet :is(.ui-key, .ui-seg__opt) { animation: none; transition: none; }
+  .dev-view, .dev-fold-key svg, .dev-root .ui-key, .ui-root.dev-sheet, .ui-root.dev-sheet :is(.ui-key, .ui-seg__opt) { animation: none; transition: none; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

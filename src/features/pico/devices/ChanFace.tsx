@@ -43,7 +43,7 @@ function bandMap(): Uint8Array {
     return bands;
 }
 
-const Stone: React.FC<{ stone: number; dim: boolean; still?: boolean; mood: string }> = ({ stone, dim, still, mood }) => {
+const Stone: React.FC<{ stone: number; still?: boolean; mood: string }> = ({ stone, still, mood }) => {
     const ref = useRef<HTMLCanvasElement>(null);
     const phase = useRef({ shift: 0, light: 0 }); // kept, so waking or changing stone does not jump
     const speed = useRef(1);
@@ -70,7 +70,7 @@ const Stone: React.FC<{ stone: number; dim: boolean; still?: boolean; mood: stri
             cx.putImageData(img, 0, 0);
         };
         paint(0);
-        if (dim || still) return;
+        if (still) return;
         let stop: (() => void) | undefined; // ticks only while the canvas is on screen
         const seen = new IntersectionObserver(([e]) => {
             stop?.();
@@ -78,7 +78,7 @@ const Stone: React.FC<{ stone: number; dim: boolean; still?: boolean; mood: stri
         });
         seen.observe(cx.canvas);
         return () => { seen.disconnect(); stop?.(); };
-    }, [stone, dim, still]);
+    }, [stone, still]);
     return <canvas ref={ref} className="dchan-stone" width={W} height={H} aria-hidden="true" />;
 };
 
@@ -88,17 +88,16 @@ export const ChanFace: React.FC<{
     device?: keyof typeof SCREEN;
     /** 0 off, 1..8 */
     stone: number;
-    dim: boolean;
     /** Painted once, not animated: thumbnails, and behind the settings panel. */
     still?: boolean;
     /** The state in words. */
     label: string;
     children?: React.ReactNode;
-}> = ({ look, device = 'chan', stone, dim, still, label, children }) => (
-    <div className={`dchan dchan--${device}${dim ? ' dchan--dim' : ''}`} role="img" aria-label={label}>
-        <Stone stone={stone} dim={dim} still={still} mood={look.face} />
-        {/* white on black, or on a dimmed stone: shut black eyes would vanish there */}
-        <DeviceFace look={look} device={device} gloss={!dim && !!STONE_RGB[stone - 1]} raised={!!children} still={still} />
+}> = ({ look, device = 'chan', stone, still, label, children }) => (
+    <div className={`dchan dchan--${device}`} role="img" aria-label={label}>
+        <Stone stone={stone} still={still} mood={look.face} />
+        {/* white on black when there is no stone */}
+        <DeviceFace look={look} device={device} gloss={!!STONE_RGB[stone - 1]} raised={!!children} still={still} />
         {children}
     </div>
 );
