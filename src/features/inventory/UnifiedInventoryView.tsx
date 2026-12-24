@@ -448,9 +448,9 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             if (processedMediaStr.startsWith('{')) {
                 try {
                     const processedMap = JSON.parse(processedMediaStr);
-                    const images = collectAllImages(norm);
-                    const mapped = images.map(img => processedMap[img]).filter(Boolean);
-                    if (mapped.length > 0) return mapped;
+                    // A photo with no processed version yet shows as it is, so a new angle never disappears.
+                    const images = collectAllImages(norm, { dropVideos: true });
+                    if (images.some(img => processedMap[img])) return images.map(img => processedMap[img] || img);
                 } catch(e) {}
             } else {
                 return processedMediaStr.split(',').map(u => u.trim()).filter(Boolean);
@@ -460,7 +460,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             return [norm.video_gen, ...rawImages.filter(r => r !== norm.video_gen)];
         }
         if (norm.generatedPngUrl) {
-            return [norm.generatedPngUrl];
+            return [norm.generatedPngUrl, ...rawImages.slice(1)]; // the PNG is the first photo's cutout
         }
         return rawImages;
     }, [norm.mediaUrls, norm.generatedPngUrl, norm.processed_media_urls, norm.video_gen, norm]);
