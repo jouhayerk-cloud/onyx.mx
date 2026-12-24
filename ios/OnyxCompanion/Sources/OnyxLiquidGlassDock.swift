@@ -8,14 +8,24 @@ final class OnyxChromeBridge: NSObject, WKScriptMessageHandler {
         didReceive message: WKScriptMessage
     ) {
         guard let body = message.body as? [String: Any],
-              let op = body["op"] as? String,
-              op == "setDockVisible",
-              let visible = body["visible"] as? Bool else {
+              let op = body["op"] as? String else {
             return
         }
+        let visible = body["visible"] as? Bool
+        let theme = body["theme"] as? String
 
         Task { @MainActor in
-            OnyxHardwareHub.shared.isDockVisible = visible
+            switch op {
+            case "setDockVisible":
+                if let visible { OnyxHardwareHub.shared.isDockVisible = visible }
+            case "setCameraTriggerVisible":
+                if let visible { OnyxHardwareHub.shared.isCameraTriggerVisible = visible }
+            case "setTheme":
+                // The whole window follows the app's own theme, not the iPhone's: glass controls, status bar and keyboard.
+                message.webView?.window?.overrideUserInterfaceStyle = theme == "light" ? .light : .dark
+            default:
+                break
+            }
         }
     }
 }
@@ -229,7 +239,7 @@ struct OnyxCameraDock: View {
     @Namespace private var glassNS
 
     var body: some View {
-        if hardwareHub.isDockVisible {
+        if hardwareHub.isDockVisible && hardwareHub.isCameraTriggerVisible {
             dockContainer
                 .transition(.move(edge: .trailing).combined(with: .opacity))
                 .onyxAutoCollapse($isExpanded, paused: hardwareHub.activeSheet != nil, reduceMotion: reduceMotion)

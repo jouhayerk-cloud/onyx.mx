@@ -1,14 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import {
     InventorySearchPanel,
     InventoryViewPanel,
     InventoryFiltersPanel,
-    InventoryPanelsRegistrar
+    InventoryPanelsRegistrar,
+    readableOn
 } from './inventoryPanels';
 import { InventorySelectionPanel } from './InventorySelectionPanel';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
-import { SubmenuDock, SubmenuCard } from './SubmenuDock';
+import { SubmenuDock, SubmenuCard, usePhoneTray } from './SubmenuDock';
 import {
     activeViewAtom,
     isInventorySelectionModeAtom,
@@ -29,7 +30,6 @@ import {
     paymentsOverviewModeAtom,
     currencyModeAtom,
     isPaymentActionPanelOpenAtom,
-    isPaymentQueueOpenAtom,
     isPaymentUpcomingOpenAtom,
     isPaymentPendingBarOpenAtom,
     isFinanceScrolledAtom,
@@ -41,13 +41,14 @@ import {
     logisticsDocsAtom,
     isInventorySearchOpenAtom,
     inventoryToolsOpenAtom,
+    filteredInventoryCountAtom,
     isInventorySmartFiltersOpenAtom,
     inventoryArtifactConfigAtom,
     isPackingCrateWizardOpenAtom,
     isCratePackingManagerOpenAtom
 } from '../../lib/atoms';
 import {
-    Box, ChevronRight, X, Search, DollarSign, Cpu, Calendar, Activity, Archive, Users, LayoutGrid, ChevronDown, Activity as Heartbeat, Package, Truck, Hourglass, Settings, Filter, ShoppingCart
+    Box, X, Search, DollarSign, Cpu, Calendar, Activity, Archive, Users, LayoutGrid, Truck, Filter
 } from 'lucide-react';
 import { vendors } from '../../lib/consts';
 import { destinationsConfig } from '../../lib/paymentConfig';
@@ -55,7 +56,7 @@ import { destinationsConfig } from '../../lib/paymentConfig';
 const CompactDockCard = React.lazy(() => import('../logistics/TruckingModule').then(m => ({ default: m.CompactDockCard })));
 const DeployedTrailerCard = React.lazy(() => import('../logistics/TruckingModule').then(m => ({ default: m.DeployedTrailerCard })));
 import { normalizeInventoryData } from '../../lib/utils';
-import { tr } from '../../lib/i18n';
+import { tr, trf } from '../../lib/i18n';
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmtMXN = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n || 0);
@@ -63,136 +64,32 @@ const fmtUSD = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency'
 
 // ── Components ───────────────────────────────────────────────────────────────
 
-const ActiveRequestGridItem: React.FC<{
-    label: string;
-    amount: number;
-    color: string;
-    type: string;
-    currencyMode: string;
-    exRate: number;
-    paidAmount?: number;
-    totalAmount?: number;
-    onClick: () => void;
-}> = ({ label, amount, color, type, currencyMode, exRate, paidAmount = 0, totalAmount = 0, onClick }) => {
-    const isAcq = type?.toLowerCase().includes('acq');
-    const isProd = type?.toLowerCase().includes('prod');
-    const Icon = isAcq ? ShoppingCart : (isProd ? Settings : Package);
-    const finalAmount = currencyMode === 'MXN' ? amount : amount / exRate;
+interface PaymentRowData { id: string; code: string; label: string; type: string; amount: number; paid?: number; total?: number; onClick: () => void }
 
-    return (
-        <div 
-            onClick={onClick}
-            className="flex flex-col justify-between p-4 h-28 cursor-pointer transition-all hover:brightness-110 active:scale-95 group relative overflow-hidden"
-            style={{ backgroundColor: `${color}40` }}
-        >
-            <div className="flex items-start justify-between">
-                <span className="text-[12px] font-black text-white/60 uppercase tracking-[0.2em] truncate max-w-[80%]">{label}</span>
-                <Icon size={32} strokeWidth={3} style={{ color: color }} className="drop-shadow-[0_0_10px_rgba(0,0,0,0.5)]" />
-            </div>
-            
-            <div className="flex flex-col">
-                <span className="text-[28px] font-black text-white leading-none tracking-tighter">
-                    {currencyMode === 'MXN' ? fmtMXN(amount) : fmtUSD(finalAmount)}
-                </span>
-                <span className="text-[10px] font-black text-white/30 uppercase tracking-[0.3em] mt-2 truncate">{type || tr("General")}</span>
-            </div>
-
-            {/* Progress Bar for Partial Production */}
-            {isProd && totalAmount > 0 && paidAmount > 0 && (
-                <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10">
-                    <div 
-                        className="h-full transition-all duration-1000" 
-                        style={{ 
-                            width: `${Math.min((paidAmount / totalAmount) * 100, 100)}%`,
-                            backgroundColor: color 
-                        }} 
-                    />
-                </div>
-            )}
-
-            {/* Shine effect */}
-            <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+/** Requested and Upcoming payments: one readable row each, amount on the right. */
+const PaymentList: React.FC<{ rows: PaymentRowData[]; empty: string; money: (n: number) => string }> = ({ rows, empty, money }) => (
+    rows.length === 0 ? <p className="utb-pay-empty">{empty}</p> : (
+        <div className="utb-pay-list">
+            {rows.map(r => {
+                const color = vendors[r.code as keyof typeof vendors]?.color || '#888888';
+                const partial = r.type?.toLowerCase().includes('prod') && !!r.total && !!r.paid;
+                return (
+                    <button key={r.id} type="button" className="utb-pay-row" onClick={r.onClick}>
+                        <span className="utb-pay-code" style={{ ['--vc' as string]: color, ['--vt' as string]: readableOn(color) } as React.CSSProperties}>{r.code}</span>
+                        <span className="utb-pay-text">
+                            <span className="utb-pay-label">{r.label}</span>
+                            <span className="utb-pay-type">
+                                {tr(r.type || 'General')}
+                                {partial && ` · ${trf('{paid} of {total} paid', { paid: money(r.paid!), total: money(r.total!) })}`}
+                            </span>
+                        </span>
+                        <span className="utb-pay-amount tabular-nums">{money(r.amount)}</span>
+                    </button>
+                );
+            })}
         </div>
-    );
-};
-
-const UpcomingGridItem: React.FC<{
-    label: string;
-    amount: number;
-    color: string;
-    type: string;
-    currencyMode: string;
-    exRate: number;
-    onClick: () => void;
-}> = ({ label, amount, color, type, currencyMode, exRate, onClick }) => {
-    const finalAmount = currencyMode === 'MXN' ? amount : amount / exRate;
-    return (
-        <div 
-            onClick={onClick}
-            className="flex flex-col justify-center p-4 h-20 cursor-pointer transition-all hover:brightness-125 active:scale-95 group relative overflow-hidden"
-            style={{ backgroundColor: `${color}15` }}
-        >
-            <div className="flex items-center justify-between gap-2">
-                <span className="text-[18px] font-black text-white leading-none tracking-tighter">
-                    {currencyMode === 'MXN' ? fmtMXN(amount) : fmtUSD(finalAmount)}
-                </span>
-                <div className="px-2.5 py-1 rounded-md shadow-sm shrink-0" style={{ backgroundColor: color }}>
-                    <span className="text-[12px] font-black text-black uppercase tracking-tighter">{label}</span>
-                </div>
-            </div>
-            <div className="flex items-center justify-between mt-2">
-                <span className="text-[9px] font-black text-white/20 uppercase tracking-[0.3em]">{type}</span>
-            </div>
-            
-            {/* Selection indicator overlay */}
-            <div className="absolute top-0 right-0 p-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <ChevronRight size={12} className="text-white/40" />
-            </div>
-        </div>
-    );
-};
-
-const SectionHeader: React.FC<{
-    icon: any;
-    title: string;
-    count?: number;
-    amount?: number;
-    isOpen: boolean;
-    onToggle: () => void;
-    minimal?: boolean;
-    currencyMode?: string;
-    exRate?: number;
-}> = ({ icon: Icon, title, count, amount, isOpen, onToggle, minimal, currencyMode = 'MXN', exRate = 1 }) => {
-    const finalAmount = currencyMode === 'MXN' ? amount : (amount || 0) / exRate;
-    return (
-        <div className={`flex items-center justify-between transition-all group cursor-pointer ${minimal ? 'px-4 py-3' : 'px-4 py-4'}`} onClick={onToggle}>
-            <div className="flex items-center gap-6">
-                <div className={`transition-all duration-500 ${isOpen ? 'text-(--main-color) drop-shadow-[0_0_10px_rgba(var(--main-color-rgb),0.8)]' : 'text-white/20'}`}>
-                    <Icon size={minimal ? 20 : 28} strokeWidth={3} />
-                </div>
-                <div className="flex flex-col gap-0.5">
-                    <span className={`${minimal ? 'text-[11px]' : 'text-[16px]'} font-black text-white uppercase tracking-[0.3em]`}>{title}</span>
-                    {!minimal && (
-                        <div className="flex items-center gap-4">
-                            {count !== undefined && <span className="text-[10px] font-black text-white/40 uppercase tracking-[0.2em]">{count} {tr("UNITS")}</span>}
-                            {amount !== undefined && (
-                                <>
-                                    <div className="w-1.5 h-1.5 rounded-full bg-white/20" />
-                                    <span className="text-[10px] font-black text-(--main-color) uppercase tracking-[0.2em]">
-                                        {currencyMode === 'MXN' ? fmtMXN(amount) : fmtUSD(finalAmount)} {currencyMode}
-                                    </span>
-                                </>
-                            )}
-                        </div>
-                    )}
-                </div>
-            </div>
-            <div className={`transition-all duration-500 ${isOpen ? 'rotate-180 text-white' : 'text-white/10'}`}>
-                <ChevronDown size={minimal ? 20 : 28} strokeWidth={4} />
-            </div>
-        </div>
-    );
-};
+    )
+);
 
 // ── Main Component ───────────────────────────────────────────────────────────
 
@@ -209,6 +106,7 @@ export const UniversalToolsBar: React.FC = () => {
     const [isInvFiltersOpen, setIsInvFiltersOpen] = useAtom(isInventoryFiltersPanelOpenAtom);
     const [isInvSearchOpen, setIsInvSearchOpen] = useAtom(isInventorySearchOpenAtom);
     const toolsOpen = useAtomValue(inventoryToolsOpenAtom);
+    const filteredCount = useAtomValue(filteredInventoryCountAtom);
     const [smartOpen, setSmartOpen] = useAtom(isInventorySmartFiltersOpenAtom);
     
     // Both hierarchies are derived from the live rows, so a new material,
@@ -233,7 +131,6 @@ export const UniversalToolsBar: React.FC = () => {
     const [finSearchTerm, setFinSearchTerm] = useAtom(financeSearchTermAtom);
     const [isFinFiltersOpen, setIsFinFiltersOpen] = useAtom(isPaymentFiltersOpenAtom);
     const [isFinActionOpen, setIsFinActionOpen] = useAtom(isPaymentActionPanelOpenAtom);
-    const [isFinQueueOpen, setIsFinQueueOpen] = useAtom(isPaymentQueueOpenAtom);
     const [isFinUpcomingOpen, setIsFinUpcomingOpen] = useAtom(isPaymentUpcomingOpenAtom);
     
     const [finCategoryFilter, setFinCategoryFilter] = useAtom(paymentCategoryFilterAtom);
@@ -368,6 +265,27 @@ export const UniversalToolsBar: React.FC = () => {
     const combinedUpcomingTotal = useMemo(() => combinedUpcoming.reduce((s, r) => s + (r.amount || 0), 0), [combinedUpcoming]);
 
 
+    // Phone: one tool at a time, the island's buttons switch between them. What a closed tool applied stays applied.
+    const phoneTray = usePhoneTray();
+    const lastTool = useRef('');
+    useLayoutEffect(() => {
+        if (!phoneTray || !islandEnabled) return;
+        const tools: [string, boolean, () => void][] = activeView === 'inventory' ? [
+            ['search', isInvSearchOpen, () => setIsInvSearchOpen(false)],
+            ['view', isInvViewSliderOpen, () => setIsInvViewSliderOpen(false)],
+            ['filters', isInvFiltersOpen || smartOpen, () => { setIsInvFiltersOpen(false); setSmartOpen(false); }],
+        ] : activeView === 'finance' ? [
+            ['fin-search', isFinSearchOpen, () => setIsFinSearchOpen(false)],
+            ['fin-filters', isFinFiltersOpen, () => setIsFinFiltersOpen(false)],
+            ['fin-action', isFinActionOpen, () => setIsFinActionOpen(false)],
+            ['fin-upcoming', isFinUpcomingOpen, () => setIsFinUpcomingOpen(false)],
+        ] : [];
+        const open = tools.filter(t => t[1]);
+        const keep = open.find(t => t[0] !== lastTool.current) ?? open[0];   // the one just opened
+        lastTool.current = keep?.[0] ?? '';
+        open.forEach(t => { if (t !== keep) t[2](); });
+    }, [phoneTray, islandEnabled, activeView, isInvSearchOpen, isInvViewSliderOpen, isInvFiltersOpen, smartOpen, isFinSearchOpen, isFinFiltersOpen, isFinActionOpen, isFinUpcomingOpen]);
+
     if (!activeView) return null;
 
     const isInventory = activeView === 'inventory';
@@ -387,7 +305,7 @@ export const UniversalToolsBar: React.FC = () => {
         <div className="utb-row">
             <div className="utb-search-container">
                 <Search size={16} strokeWidth={3} className="utb-search-icon" />
-                <input autoFocus type="text" value={finSearchTerm} onChange={(e) => setFinSearchTerm(e.target.value)} placeholder={tr("SEARCH PAYMENTS...")} className="utb-search-input" aria-label={tr("Search")} />
+                <input autoFocus type="text" value={finSearchTerm} onChange={(e) => setFinSearchTerm(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} placeholder={tr("Search payments")} enterKeyHint="search" autoComplete="off" autoCorrect="off" className="utb-search-input" aria-label={tr("Search")} />
                 {finSearchTerm && <button onClick={() => setFinSearchTerm('')} className="utb-control utb-clear-btn utb-icon-only" aria-label={tr("Clear")} title={tr("Clear")}><X size={16} strokeWidth={3}/></button>}
             </div>
         </div>
@@ -395,7 +313,7 @@ export const UniversalToolsBar: React.FC = () => {
 
 
     const renderFinFilters = (className = "") => (
-        <div className={`utb-row ${className}`}>
+        <div className={`utb-row utb-fin-filters ${className}`}>
             <div className="utb-filter-badge tabular-nums">
                 <Filter size={16} strokeWidth={2.5} />
                 {financeDocs.length}
@@ -403,8 +321,8 @@ export const UniversalToolsBar: React.FC = () => {
             <div className="utb-scrollable">
                 {[
                     { id: 'All', icon: LayoutGrid, color: '#888' },
-                    { id: 'Acq', icon: DollarSign, color: '#10b981' },
-                    { id: 'Prod', icon: Cpu, color: '#6366f1' },
+                    { id: 'Acq', label: 'Acquisition', icon: DollarSign, color: '#10b981' },
+                    { id: 'Prod', label: 'Production', icon: Cpu, color: '#6366f1' },
                     { id: 'Monthly', icon: Calendar, color: '#38bdf8' },
                     { id: 'Supplies', icon: Box, color: '#f59e0b' },
                     { id: 'Labor', icon: Users, color: '#ec4899' },
@@ -414,10 +332,11 @@ export const UniversalToolsBar: React.FC = () => {
                 ].map(s => {
                     const Icon = s.icon;
                     const isActive = finCategoryFilter === s.id;
+                    const label = tr(s.label ?? s.id);
                     return (
-                        <button key={s.id} aria-pressed={isActive} title={s.id} onClick={() => setFinCategoryFilter(s.id as any)} className="utb-control" aria-label={s.id}>
+                        <button key={s.id} aria-pressed={isActive} title={label} onClick={() => setFinCategoryFilter(s.id as any)} className="utb-control" aria-label={label} style={{ ['--sc' as string]: s.color } as React.CSSProperties}>
                             <Icon size={16} strokeWidth={2.5} style={{ color: isActive ? 'var(--main-color)' : s.color }} />
-                            <span className="utb-label-desktop">{s.id.toUpperCase()}</span>
+                            <span className="utb-label-desktop">{label}</span>
                         </button>
                     );
                 })}
@@ -428,84 +347,42 @@ export const UniversalToolsBar: React.FC = () => {
         </div>
     );
 
-    const renderFinAction = (className = "") => (
-        <div className={`w-full px-8 py-4 ${className}`}>
-            <SectionHeader icon={Heartbeat} title={tr("Requested")} count={activeQueueRecords.length} amount={activeQueueTotal} isOpen={isFinQueueOpen} onToggle={() => setIsFinQueueOpen(!isFinQueueOpen)} currencyMode={currencyMode} exRate={exRate} />
-            {isFinQueueOpen && (
-                <div className={`grid gap-1 overflow-y-auto max-h-[340px] custom-scrollbar transition-all duration-500 ${activeQueueRecords.length === 0 ? 'grid-cols-1 opacity-10' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'}`}>
-                    {activeQueueRecords.length === 0 ? <div className="py-6 text-center border border-white/5 rounded-2xl"><span className="text-[11px] font-black uppercase tracking-[0.6em]">{tr("QUEUE EMPTY")}</span></div> : activeQueueRecords.map(r => {
-                        const v = r.vendor_id || tr("Unknown");
-                        const color = vendors[v as keyof typeof vendors]?.color || '#888';
-                        return <ActiveRequestGridItem key={r.id} label={r.description || v} amount={r.amount} color={color} type={r.subcategory} currencyMode={currencyMode} exRate={exRate} onClick={() => setPaymentsArtifactConfig({ isOpen: true, paymentIds: [r.id], title: `Detail: ${v}` })} />;
-                    })}
-                </div>
-            )}
-        </div>
+    const money = (n: number) => currencyMode === 'MXN' ? fmtMXN(n) : fmtUSD((n || 0) / exRate);
+    const finSummary = (count: number, total: number) => `${count} · ${money(total)} ${currencyMode}`;
+
+    const renderFinAction = () => (
+        <PaymentList money={money} empty={tr("No payments requested")} rows={activeQueueRecords.map(r => {
+            const v = r.vendor_id || tr("Unknown");
+            return {
+                id: String(r.id), code: v, label: r.description || v, type: r.subcategory, amount: r.amount,
+                onClick: () => setPaymentsArtifactConfig({ isOpen: true, paymentIds: [r.id], title: `Detail: ${v}` })
+            };
+        })} />
     );
 
-    const renderFinUpcoming = (className = "") => (
-        <div className={`w-full px-8 py-4 ${className}`}>
-            <SectionHeader 
-                icon={Hourglass} 
-                title={tr("Upcoming Payments")} 
-                count={combinedUpcoming.length} 
-                amount={combinedUpcomingTotal} 
-                isOpen={isFinUpcomingOpen} 
-                onToggle={() => setIsFinUpcomingOpen(!isFinUpcomingOpen)} 
-                currencyMode={currencyMode} 
-                exRate={exRate} 
-            />
-            {isFinUpcomingOpen && (
-                <div className={`grid gap-1 overflow-y-auto max-h-[340px] custom-scrollbar transition-all duration-500 mt-2 ${combinedUpcoming.length === 0 ? 'grid-cols-1 opacity-10' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6'}`}>
-                    {combinedUpcoming.length === 0 ? (
-                        <div className="py-6 text-center border border-white/5 rounded-2xl">
-                            <span className="text-[11px] font-black uppercase tracking-[0.6em]">{tr("NO UPCOMING PAYMENTS")}</span>
-                        </div>
-                    ) : combinedUpcoming.map(r => {
-                        const v = r.vendor_id || tr("Unknown");
-                        const color = vendors[v as keyof typeof vendors]?.color || '#888';
-                        const isAuto = (r as any).is_auto_gen;
-                        return (
-                            <div key={r.id} className="relative group">
-                                <ActiveRequestGridItem 
-                                    label={r.description || v} 
-                                    amount={r.amount} 
-                                    paidAmount={(r as any).paidAmount}
-                                    totalAmount={(r as any).totalAmount}
-                                    color={color} 
-                                    type={r.subcategory} 
-                                    currencyMode={currencyMode} 
-                                    exRate={exRate} 
-                                    onClick={() => {
-                                        if (isAuto) {
-                                            setInvArtifactConfig({ 
-                                                isOpen: true, 
-                                                itemIds: r.related_inventory_ids || [], 
-                                                title: `Batch Items: ${v}`,
-                                                displayMode: 'gallery'
-                                            });
-                                        } else {
-                                            setPaymentsArtifactConfig({ 
-                                                isOpen: true, 
-                                                paymentIds: Array.isArray(r.related_inventory_ids) ? r.related_inventory_ids : [r.id], 
-                                                title: `Detail: ${v}` 
-                                            });
-                                        }
-                                    }} 
-                                />
-                                
-                                <div 
-                                    className="absolute bottom-2 right-4 text-[32px] font-black uppercase tracking-tighter pointer-events-none z-10 opacity-40 group-hover:opacity-100 transition-opacity"
-                                    style={{ color: color, filter: 'drop-shadow(0 0 12px rgba(0,0,0,0.5))' }}
-                                >
-                                    {v}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
+    const renderFinUpcoming = () => (
+        <PaymentList money={money} empty={tr("No upcoming payments")} rows={combinedUpcoming.map((r: any) => {
+            const v = r.vendor_id || tr("Unknown");
+            return {
+                id: String(r.id), code: v, label: r.description || v, type: r.subcategory, amount: r.amount, paid: r.paidAmount, total: r.totalAmount,
+                onClick: () => {
+                    if (r.is_auto_gen) {
+                        setInvArtifactConfig({
+                            isOpen: true,
+                            itemIds: r.related_inventory_ids || [],
+                            title: `Batch Items: ${v}`,
+                            displayMode: 'gallery'
+                        });
+                    } else {
+                        setPaymentsArtifactConfig({
+                            isOpen: true,
+                            paymentIds: Array.isArray(r.related_inventory_ids) ? r.related_inventory_ids : [r.id],
+                            title: `Detail: ${v}`
+                        });
+                    }
+                }
+            };
+        })} />
     );
 
     const isDesktopInventoryRibbon = isInventory && islandEnabled && isDesktopLg;
@@ -515,12 +392,12 @@ export const UniversalToolsBar: React.FC = () => {
         if (isInventory && !isDesktopInventoryRibbon && isInvSearchOpen) docks.push(<SubmenuCard key="inv-search" id="inv-search" title={tr("Search")} hideTitle onClose={() => setIsInvSearchOpen(false)}>{renderInvSearch()}</SubmenuCard>);
         if (isInventory && !isDesktopInventoryRibbon && isInvViewSliderOpen) docks.push(<SubmenuCard key="inv-view" id="inv-view" title={tr("View")} hideTitle onClose={() => setIsInvViewSliderOpen(false)}>{renderInvView()}</SubmenuCard>);
         // Smart filters live inside the Filters card (its Smart toggle), so opening them from elsewhere opens that card.
-        if (isInventory && !isDesktopInventoryRibbon && (isInvFiltersOpen || smartOpen)) docks.push(<SubmenuCard key="inv-filters" id="inv-filters" title={tr("Filters")} hideTitle onClose={() => { setIsInvFiltersOpen(false); setSmartOpen(false); }}><InventoryFiltersPanel /></SubmenuCard>);
+        if (isInventory && !isDesktopInventoryRibbon && (isInvFiltersOpen || smartOpen)) docks.push(<SubmenuCard key="inv-filters" id="inv-filters" title={tr("Filters")} hideTitle detail={trf('{n} items', { n: filteredCount })} onClose={() => { setIsInvFiltersOpen(false); setSmartOpen(false); }}><InventoryFiltersPanel /></SubmenuCard>);
         if (isInventory && !isDesktopInventoryRibbon && isSelectionMode && !isPackModalActive) docks.push(<SubmenuCard key="inv-select" id="inv-select" title={tr("Batch Management")} headless onClose={() => setIsSelectionMode(false)}><InventorySelectionPanel /></SubmenuCard>);
-        if (isFinance && isFinSearchOpen) docks.push(<SubmenuCard key="fin-search" id="fin-search" title={tr("Search Payments")} onClose={() => setIsFinSearchOpen(false)}>{renderFinSearch()}</SubmenuCard>);
+        if (isFinance && isFinSearchOpen) docks.push(<SubmenuCard key="fin-search" id="fin-search" title={tr("Search payments")} onClose={() => setIsFinSearchOpen(false)}>{renderFinSearch()}</SubmenuCard>);
         if (isFinance && isFinFiltersOpen) docks.push(<SubmenuCard key="fin-filters" id="fin-filters" title={tr("Filters")} onClose={() => setIsFinFiltersOpen(false)}>{renderFinFilters()}</SubmenuCard>);
-        if (isFinance && isFinActionOpen) docks.push(<SubmenuCard key="fin-action" id="fin-action" title={tr("Requested Payments")} onClose={() => setIsFinActionOpen(false)}>{renderFinAction()}</SubmenuCard>);
-        if (isFinance && isFinUpcomingOpen) docks.push(<SubmenuCard key="fin-upcoming" id="fin-upcoming" title={tr("Upcoming Payments")} onClose={() => setIsFinUpcomingOpen(false)}>{renderFinUpcoming()}</SubmenuCard>);
+        if (isFinance && isFinActionOpen) docks.push(<SubmenuCard key="fin-action" id="fin-action" title={tr("Requested payments")} detail={finSummary(activeQueueRecords.length, activeQueueTotal)} onClose={() => setIsFinActionOpen(false)}>{renderFinAction()}</SubmenuCard>);
+        if (isFinance && isFinUpcomingOpen) docks.push(<SubmenuCard key="fin-upcoming" id="fin-upcoming" title={tr("Upcoming payments")} detail={finSummary(combinedUpcoming.length, combinedUpcomingTotal)} onClose={() => setIsFinUpcomingOpen(false)}>{renderFinUpcoming()}</SubmenuCard>);
     }
 
     return (
@@ -550,11 +427,11 @@ export const UniversalToolsBar: React.FC = () => {
             {!islandEnabled && isFinance && (
                 <div className="flex flex-col w-full min-h-0 border-t border-white/5">
                     {isFinFiltersOpen && renderFinFilters("animate-in slide-in-from-top-4 duration-500")}
-                    {isFinActionOpen && renderFinAction("border-t border-white/5 animate-in slide-in-from-top-4 duration-500 overflow-hidden")}
+                    {isFinActionOpen && <div className="px-4 py-3">{tr("Requested payments")} · {finSummary(activeQueueRecords.length, activeQueueTotal)}{renderFinAction()}</div>}
                 </div>
             )}
 
-            {!islandEnabled && isFinUpcomingOpen && isFinance && renderFinUpcoming("animate-in slide-in-from-top duration-500 overflow-hidden bg-amber-500/5")}
+            {!islandEnabled && isFinUpcomingOpen && isFinance && <div className="px-4 py-3">{tr("Upcoming payments")} · {finSummary(combinedUpcoming.length, combinedUpcomingTotal)}{renderFinUpcoming()}</div>}
 
             {!islandEnabled && isInventory && (isInvFiltersOpen || smartOpen) && (
                 renderInvFilters()

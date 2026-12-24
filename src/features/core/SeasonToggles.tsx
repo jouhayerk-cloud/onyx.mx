@@ -16,7 +16,7 @@ export const SeasonToggles: React.FC = () => {
         setVisible(prev => ({ ...prev, [id]: !(prev?.[id] ?? true) }));
 
     return (
-        <div className="season-toggles flex items-center gap-3 shrink-0" role="group" aria-label={tr("Seasons")}>
+        <div className="season-toggles flex items-center gap-3 shrink-0" role="group" aria-label={tr("Seasons")} data-label={tr("Seasons")}>
             {WORKBOOK_IDS.map(id => {
                 const on = visible?.[id] ?? true;
                 const name = id.replace('v', '');
@@ -28,12 +28,13 @@ export const SeasonToggles: React.FC = () => {
                         aria-label={`${tr("Season")} ${name}`}
                         title={`${on ? 'Hide' : 'Show'} season ${name}`}
                         tabIndex={0}
+                        onClick={() => flip(id)}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(id); }
                         }}
                         className="season-switch flex flex-col items-center gap-0.5 shrink-0 rounded-full"
                     >
-                        <TactileSwitch active={on} onChange={() => flip(id)} width={40} height={22} />
+                        <TactileSwitch active={on} onChange={() => { /* the click bubbles to the whole switch */ }} width={40} height={22} />
                         <span
                             className="text-[9px] font-black uppercase tracking-[0.1em] leading-none tabular-nums"
                             style={{ color: on ? 'var(--main-color)' : undefined, opacity: on ? 1 : 0.6 }}

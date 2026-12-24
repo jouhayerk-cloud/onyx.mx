@@ -56,6 +56,8 @@ final class OnyxHardwareHub: ObservableObject {
 
     @Published var activeSheet: ActiveSheet?
     @Published var isDockVisible: Bool = true
+    /// False while a web tools tray is open at the bottom of the screen, where the trigger rests.
+    @Published var isCameraTriggerVisible: Bool = true
     @Published var showShortcutsSheet: Bool = false
     @Published var isInitialPageLoaded: Bool = false
 

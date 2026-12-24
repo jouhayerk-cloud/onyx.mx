@@ -42,7 +42,9 @@ import {
     inventoryMaterialColorFilterAtom,
     inventoryShapeFilterAtom,
     inventoryHexRangeAtom,
-    isInventoryHexMapOpenAtom
+    isInventoryHexMapOpenAtom,
+    inventoryActiveFilterCountAtom,
+    filteredInventoryCountAtom
 } from '../../lib/atoms';
 import { HexColorMapPanel } from './HexColorMapPanel';
 
@@ -190,6 +192,7 @@ const SmartFilterGroup: React.FC<{
 
 export const InventorySearchPanel: React.FC = () => {
     const [invSearchTerm, setInvSearchTerm] = useAtom(inventorySearchTermAtom);
+    const count = useAtomValue(filteredInventoryCountAtom);
 
     // A plain input: the smart search itself lives in the inventory filter that reads inventorySearchTermAtom
     return (
@@ -201,10 +204,15 @@ export const InventorySearchPanel: React.FC = () => {
                     type="text"
                     value={invSearchTerm}
                     onChange={(e) => setInvSearchTerm(e.target.value)}
-                    placeholder={tr("SEARCH INVENTORY...")}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    placeholder={tr("Search inventory")}
                     aria-label={tr("Search")}
+                    enterKeyHint="search"
+                    autoComplete="off"
+                    autoCorrect="off"
                     className="utb-search-input"
                 />
+                {invSearchTerm && <span className="utb-tray-only utb-search-count tabular-nums" aria-live="polite">{count}</span>}
                 {invSearchTerm && (
                     <button onClick={() => setInvSearchTerm('')} className="utb-control utb-clear-btn utb-icon-only" aria-label={tr("Clear")} title={tr("Clear")}>
                         <X size={16} strokeWidth={3} />
@@ -244,7 +252,7 @@ export const InventoryViewPanel: React.FC = () => {
 
     return (
         <div className="utb-row utb-view-row">
-            <div className="utb-view-density-group">
+            <div className="utb-view-density-group" data-label={tr("Size")}>
                 <button onClick={handleToggleDensity} className="utb-control utb-view-density" aria-label={tr("Density")} title={tr("Density") + ': ' + densityLabel}>
                     <DensityIcon size={16} strokeWidth={2.2} />
                     <span className="utb-view-density-text">{densityLabel}</span>
@@ -267,22 +275,22 @@ export const InventoryViewPanel: React.FC = () => {
 
             <div className="utb-divider shrink-0" aria-hidden="true" />
 
-            <div className="utb-view-sort utb-seg-group" role="group" aria-label={tr("Pricing")}>
+            <div className="utb-view-sort utb-seg-group" role="group" aria-label={tr("Show")} data-label={tr("Show")}>
                 <button aria-pressed={showMxn} onClick={() => setShowMxn(!showMxn)} className="utb-control utb-sort-chip"
                     title={tr("Show MXN price and total")}><span>MXN</span></button>
                 <button aria-pressed={showUsd} onClick={() => setShowUsd(!showUsd)} className="utb-control utb-sort-chip"
                     title={tr("Show USD acquisition, landed and retail")}><span>USD</span></button>
                 <button aria-pressed={showPay} onClick={() => setShowPay(!showPay)} className="utb-control utb-sort-chip"
-                    title={tr("Show payment details")}><span>{tr("PAY")}</span></button>
+                    title={tr("Show payment details")}><span className="utb-short">{tr("PAY")}</span><span className="utb-tray-only">{tr("Payments")}</span></button>
                 <button aria-pressed={showLog} onClick={() => setShowLog(!showLog)} className="utb-control utb-sort-chip"
-                    title={tr("Show logistics details")}><span>{tr("LOG")}</span></button>
+                    title={tr("Show logistics details")}><span className="utb-short">{tr("LOG")}</span><span className="utb-tray-only">{tr("Logistics")}</span></button>
                 <button aria-pressed={showGen} onClick={() => setShowGen(!showGen)} className="utb-control utb-sort-chip"
-                    title={tr("Show generated content: titles, type and body")}><span>{tr("GEN")}</span></button>
+                    title={tr("Show generated content: titles, type and body")}><span className="utb-short">{tr("GEN")}</span><span className="utb-tray-only">{tr("Generated")}</span></button>
             </div>
 
             <div className="utb-divider shrink-0" aria-hidden="true" />
 
-            <div className="utb-view-sort utb-seg-group" role="group" aria-label={tr("SORT BY")}>
+            <div className="utb-view-sort utb-seg-group" role="group" aria-label={tr("Sort by")} data-label={tr("Sort by")}>
                 <ArrowUpDown size={13} className="utb-view-sort-icon" aria-hidden="true" />
                 {[
                     { key: 'Date', label: tr("Date") },
@@ -417,7 +425,7 @@ const STATUS_FILTERS = [
 ];
 
 // Dark text on a light vendor colour, white text on a dark one (relative luminance of the hex colour)
-const readableOn = (hex: string): string => {
+export const readableOn = (hex: string): string => {
     const m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
     if (!m) return '#0b1118';
     const n = parseInt(m[1], 16);
@@ -440,13 +448,8 @@ export const InventoryFiltersPanel: React.FC = () => {
     const [hexOpen, setHexOpen] = useAtom(isInventoryHexMapOpenAtom);
     const [hexRange, setHexRange] = useAtom(inventoryHexRangeAtom);
 
-    const isStatusActive = invStatusFilter !== 'All';
-    const aiActiveCount = (contentSel || []).length;
-    const isVendorActive = !invVendorFilter.includes('All');
-    const vendorActiveCount = isVendorActive ? invVendorFilter.length : 0;
     // Material / Colour has no control here any more: an old selection still counts, so Clear can drop it.
-    const smartCount = (typeSel || []).length + (materialColorSel || []).length;
-    const totalActiveCount = (isStatusActive ? 1 : 0) + aiActiveCount + vendorActiveCount + smartCount + (hexRange ? 1 : 0);
+    const totalActiveCount = useAtomValue(inventoryActiveFilterCountAtom);
 
     const handleClearAll = () => {
         setInvStatusFilter('All');
@@ -460,7 +463,7 @@ export const InventoryFiltersPanel: React.FC = () => {
     return (
         <div className={`utb-filters-panel ${smartOpen ? 'utb-filters-panel--smart' : ''}`}>
             <div className="utb-row">
-                <div className="utb-scroll-row">
+                <div className="utb-scroll-row utb-status-row" role="group" aria-label={tr("Status")} data-label={tr("Status")}>
                     {STATUS_FILTERS.map(s => {
                         const Icon = s.icon;
                         const isActive = invStatusFilter === s.id;
@@ -473,6 +476,7 @@ export const InventoryFiltersPanel: React.FC = () => {
                                 onClick={() => setInvStatusFilter(s.id as any)}
                                 className="utb-control utb-status-chip"
                                 style={{
+                                    ['--sc' as string]: s.id === 'All' ? undefined : s.color,
                                     color: isActive ? s.color : undefined,
                                     borderColor: isActive ? `color-mix(in srgb, ${s.color} 50%, transparent)` : undefined,
                                     backgroundColor: isActive ? `color-mix(in srgb, ${s.color} 20%, transparent)` : undefined
@@ -527,7 +531,7 @@ export const InventoryFiltersPanel: React.FC = () => {
 
             {/* vendors: one row, each in its own colour; with ALL active every vendor shows its colour */}
             <div className="utb-row">
-                <div className="utb-scroll-row utb-vendor-row" role="group" aria-label={tr("ALL VENDORS")}>
+                <div className="utb-scroll-row utb-vendor-row" role="group" aria-label={tr("ALL VENDORS")} data-label={tr("Vendors")}>
                     <span className="utb-vendor-eyebrow">{tr("Vendors")}</span>
                     <button
                         onClick={() => setInvVendorFilter(['All'])}
@@ -554,7 +558,7 @@ export const InventoryFiltersPanel: React.FC = () => {
                                 data-solo={isActive && !isAll ? 'true' : 'false'}
                                 style={{ ['--vc' as string]: vendorColor, ['--vt' as string]: readableOn(vendorColor) } as React.CSSProperties}
                             >
-                                <span className="tabular-nums tracking-wider">{v}</span>
+                                <span className="tabular-nums">{v}</span>
                             </button>
                         );
                     })}

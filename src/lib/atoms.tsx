@@ -480,7 +480,8 @@ export const paymentStatusFilterAtom = atom<PaymentStatusFilter>('All');
 export const isPaymentFiltersOpenAtom = atom<boolean>(false);
 export const isPaymentActionPanelOpenAtom = atom<boolean>(false);
 export const isPaymentQueueOpenAtom = atomWithStorage('isPaymentQueueOpen', true, sessionJSONStorage);
-export const isPaymentUpcomingOpenAtom = atomWithStorage('isPaymentUpcomingOpen', true, sessionJSONStorage);
+// Open from the start on a desktop only: on a phone it would cover half of the Finance page.
+export const isPaymentUpcomingOpenAtom = atomWithStorage('isPaymentUpcomingOpen', typeof window === 'undefined' || !window.matchMedia('(max-width: 768px)').matches, sessionJSONStorage);
 export const isPaymentPendingBarOpenAtom = atomWithStorage('isPaymentPendingBarOpen', true, sessionJSONStorage);
 
 
@@ -981,6 +982,17 @@ export const inventoryContentFilterAtom = atomWithStorage<string[]>('inventoryCo
 export const isInventoryContentFilterOpenAtom = atomWithStorage<boolean>('invContentFilterOpen', false, sessionJSONStorage);
 
 export const inventoryShapeFilterAtom = atomWithStorage<string[]>('inventoryShapeFilter', [], sessionJSONStorage);
+
+/** How many inventory filters are applied (the Filters count and the dot on the island's Filter tool). */
+export const inventoryActiveFilterCountAtom = atom((get) => {
+    const vendorSel = get(inventoryVendorFilterAtom);
+    return (get(inventoryStatusFilterAtom) !== 'All' ? 1 : 0)
+        + (get(inventoryContentFilterAtom) || []).length
+        + (vendorSel.includes('All') ? 0 : vendorSel.length)
+        + (get(inventoryShapeFilterAtom) || []).length
+        + (get(inventoryMaterialColorFilterAtom) || []).length
+        + (get(inventoryHexRangeAtom) ? 1 : 0);
+});
 
 // ── Packaging Studio Atoms ────────────────────────────────────────────────────
 export const isPackagingStudioOpenAtom = atom<boolean>(false);

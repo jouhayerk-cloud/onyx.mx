@@ -370,6 +370,16 @@ export function setNativeDockVisible(visible: boolean): void {
     handler.postMessage({ op: 'setDockVisible', visible: Boolean(visible) });
 }
 
+/** Hides the native camera trigger while a tools tray covers its corner. No-op outside the companion app. */
+export function setNativeCameraTriggerVisible(visible: boolean): void {
+    getMessageHandlers()?.onyxChrome?.postMessage({ op: 'setCameraTriggerVisible', visible });
+}
+
+/** Gives the native controls (status pill, camera trigger, status bar) the app theme's look. No-op outside the companion app. */
+export function setNativeTheme(theme: 'light' | 'dark'): void {
+    getMessageHandlers()?.onyxChrome?.postMessage({ op: 'setTheme', theme });
+}
+
 /** Opens a .usdz in native AR Quick Look (Drive links allowed). Returns false outside the companion or on failure. */
 export async function arPreview(url: string, title?: string, canonicalUrl?: string): Promise<boolean> {
     const handler = getMessageHandlers()?.onyxAR;

@@ -36,35 +36,12 @@ html.theme-aqua {
   scrollbar-width: thin;
 }
 
-@media (max-width: 768px) {
-  .smd-layer {
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    margin-top: calc(env(safe-area-inset-top, 0px) + 8px);
-  }
-  .smd-stack {
-    flex-direction: row;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    align-items: flex-start;   /* each card keeps its own height: stretch made every card as tall as the Filters card */
-    gap: 8px;
-    padding: 0 4%;
-    max-height: none;
-  }
-  .smd-stack::-webkit-scrollbar {
-    display: none;
-  }
-}
 
 .smd-card {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  animation: smd-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation: smd-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
   pointer-events: auto;
   flex: 0 0 auto;
   width: calc(100% - 24px);
@@ -128,20 +105,6 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
   z-index: 5;
 }
 
-@media (max-width: 768px) {
-  .smd-card {
-    flex: 0 0 min(92%, 440px);
-    scroll-snap-align: start;
-    flex-direction: column;
-    align-items: stretch;
-    min-height: auto;
-    width: auto;
-    max-width: none;
-  }
-  .smd-stack:has(> :only-child) .smd-card {
-    flex: 0 0 100%;
-  }
-}
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .smd-card {
@@ -170,12 +133,59 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
 }
 
 .smd-card-title {
-  font-size: 12px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
-  color: color-mix(in srgb, var(--lq-ink, #fff) 60%, transparent);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lq-ink, #fff);
 }
+.smd-card-detail {
+  font-size: 12px;
+  margin-left: 8px;
+  color: color-mix(in srgb, var(--lq-ink, #fff) 65%, transparent);
+}
+
+/* Requested and Upcoming payments */
+.utb-pay-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 6px;
+  width: 100%;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-block: 8px;
+}
+.utb-pay-empty { margin: 0; padding: 14px 4px; font-size: 14px; color: color-mix(in srgb, var(--lq-ink, #fff) 65%, transparent); }
+.utb-pay-row:not(#x) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 12px 6px 8px;
+  border: 0;
+  border-radius: 14px;
+  background-color: color-mix(in srgb, currentColor 8%, transparent) !important;
+  color: var(--lq-ink, #fff);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.utb-pay-row:active { transform: scale(0.98); }
+.utb-pay-row:focus-visible { outline: 2px solid var(--main-color, #00aeef); outline-offset: -2px; }
+.utb-pay-code:not(#x) {
+  flex: none;
+  min-width: 40px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--vc);
+  color: var(--vt) !important;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.utb-pay-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.utb-pay-label { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.utb-pay-type { font-size: 12px; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.utb-pay-amount { flex: none; font-size: 15px; font-weight: 700; }
 
 .smd-close-btn {
   display: flex;
@@ -204,7 +214,8 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
   margin: 0 16px 0 8px;
   flex-shrink: 0;
 }
-.smd-close-mobile {
+.smd-close-mobile,
+.smd-grabber {
   display: none;
 }
 
@@ -216,36 +227,6 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
   overflow: hidden;
 }
 
-@media (max-width: 768px) {
-  .smd-card-title-area {
-    height: 32px;
-    padding: 0 4px 0 16px;
-    justify-content: space-between;
-  }
-  .smd-close-desktop {
-    display: none;
-  }
-  .smd-close-mobile {
-    display: flex;
-    width: 44px;
-    height: 44px;
-    background: transparent;
-  }
-  .smd-close-mobile:hover {
-    background: transparent;
-  }
-  .smd-close-mobile svg {
-    width: 28px;
-    height: 28px;
-    background: var(--lq-fill-control, rgba(255, 255, 255, 0.05));
-    border-radius: 50%;
-    padding: 4px;
-  }
-  .smd-card-content {
-    min-height: 40px;
-    padding: 0 8px 8px 8px;
-  }
-}
 
 /* UTB controls */
 .utb-row {
@@ -754,55 +735,9 @@ html.theme-aqua .smd-card [class*="bg-red"] svg {
   padding: 0 4px;
 }
 
-/* Mobile responsive compact heights & 44px touch target padding */
-@media (max-width: 768px) {
-  .utb-filters-panel .utb-status-chip,
-  .utb-filters-panel .utb-clear-btn {
-    height: 32px;
-    border-width: 1px;
-    border-radius: 16px;
-  }
-  .utb-filters-panel .utb-vendor-chip,
-  .utb-filters-panel .utb-ai-chip {
-    height: 28px;
-    border-width: 1px;
-    border-radius: 14px;
-  }
-  .utb-status-chip,
-  .utb-vendor-chip,
-  .utb-ai-chip,
-  .utb-smart-chip,
-  .utb-smart-deploy {
-    position: relative;
-  }
-  .utb-status-chip::after,
-  .utb-vendor-chip::after,
-  .utb-ai-chip::after,
-  .utb-smart-chip::after,
-  .utb-smart-deploy::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    min-width: 44px;
-    min-height: 44px;
-    width: 100%;
-    height: 100%;
-  }
-}
 
-/* Icon-only status chips below 480px */
-@media (max-width: 480px) {
-  .utb-status-chip .utb-status-text {
-    display: none;
-  }
-  .utb-status-chip {
-    padding: 0;
-    width: 32px;
-    justify-content: center;
-  }
-}
+
+
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
@@ -914,14 +849,11 @@ html:root:root:root .smd-card.smd-card .utb-filters-panel .utb-vendor-chip.utb-v
   box-shadow: 0 0 10px color-mix(in srgb, var(--vc, #ffffff) 60%, transparent) !important;
 }
 
-/* a card without its title text (the View bar): no title area on desktop; on a phone the close button floats at the top right so no row is spent on it */
+/* a card without its title text (the View bar): no title area on desktop */
 .smd-card--notitle .smd-card-title-area { display: none; }
-@media (max-width: 768px) {
-  .smd-card--notitle { position: relative; }
-  .smd-card--notitle .smd-card-title-area { display: flex; position: absolute; top: 0; right: 0; height: auto; padding: 0; z-index: 2; }
-  .smd-card--notitle .smd-card-title { display: none; }
-  .smd-card--notitle .smd-card-content { padding-right: 44px; }
-}
+.smd-card .utb-view-density-group { display: flex; align-items: center; gap: 8px; }
+.smd-layer:not(.smd-layer--tray) .smd-card[data-bar="inv-select"] .smd-card-content { padding-inline: 14px; }
+
 
 /* View bar: the slider knob and the filled part of the track use the active colour; the season switches sit at the right end */
 .utb-view-slider {
@@ -1299,21 +1231,6 @@ html:root:root:root .smd-card.smd-card .utb-filters-panel .utb-vendor-chip.utb-v
   color: #07131a;
 }
 
-@media (max-width: 768px) {
-  .utb-batch-ribbon {
-    gap: 8px;
-  }
-  .utb-batch-counter {
-    height: 36px;
-    padding: 0 9px;
-  }
-  .utb-batch-tile {
-    min-width: 48px;
-    height: 44px;
-    padding: 4px 8px;
-    font-size: 10px;
-  }
-}
 
 html.theme-aqua .utb-batch-counter {
   background: rgba(11, 42, 51, 0.06);
@@ -1348,7 +1265,4 @@ html.theme-aqua .utb-batch-count {
   color: #ffffff;
 }
 
-/* The Paste tile needs the room on a phone; the count still reads on its own. */
-@media (max-width: 480px) {
-  .utb-batch-counter-label { display: none; }
-}
+

@@ -84,7 +84,7 @@ export const ArchivedReadout: React.FC<{ part: 'stats' | 'scope' }> = ({ part })
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
 const SEGMENT = (active: boolean) =>
-  `px-4 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${FOCUS} ${active ? 'bg-white/10 text-[var(--main-color)]' : 'text-white/40 hover:text-white/70'}`;
+  `max-md:flex-1 max-md:min-h-11 px-4 py-1.5 rounded-lg text-[13px] font-semibold transition-all ${FOCUS} ${active ? 'bg-white/10 text-[var(--main-color)]' : 'text-white/40 hover:text-white/70'}`;
 
 const SORTS: { id: ArchiveSort; label: string }[] = [
   { id: 'tag', label: 'Tag ID' },
@@ -136,45 +136,46 @@ export const ArchivedToolsBar: React.FC = () => {
   };
 
   return (
-    <div className="universal-tools-bar flex flex-col gap-1.5 px-6 pt-1 pb-2 shrink-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label={tr('Archived sections')} className="flex bg-black/20 p-0.5 rounded-lg border border-white/5">
+    <div className="universal-tools-bar flex flex-col gap-2 px-3 md:px-6 pt-1 pb-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 md:gap-3">
+        <div role="group" aria-label={tr('Archived sections')} className="flex max-md:w-full bg-black/20 p-0.5 rounded-lg border border-white/5">
           <button type="button" aria-pressed={tab === 'Items'} onClick={() => setTab('Items')} className={SEGMENT(tab === 'Items')}>{tr('Items')}</button>
           <button type="button" aria-pressed={tab === 'Ledger'} onClick={() => setTab('Ledger')} className={SEGMENT(tab === 'Ledger')}>{tr('Ledger')}</button>
         </div>
 
         {tab === 'Items' && (
           <>
-            <div className="relative flex-1 min-w-[200px] max-w-md">
+            <div className="relative flex-1 min-w-[200px] max-md:basis-full md:max-w-md">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none" aria-hidden="true" />
               <input
                 ref={searchRef}
                 type="search"
+                enterKeyHint="search"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Escape' && search) { e.preventDefault(); setSearch(''); } }}
                 placeholder={tr('Search')}
                 aria-label={tr('Search')}
-                className={`w-full pl-9 pr-9 py-1.5 rounded-xl bg-black/20 border border-white/10 text-[12px] text-white placeholder:text-white/40 ${FOCUS}`}
+                className={`w-full max-md:h-11 pl-9 pr-9 py-1.5 rounded-xl bg-black/20 border border-white/10 text-[17px] md:text-[13px] text-white placeholder:text-white/40 ${FOCUS}`}
               />
               {search && (
                 <button
                   type="button"
                   aria-label={tr('Clear search')}
                   onClick={() => { setSearch(''); searchRef.current?.focus(); }}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-white/50 hover:text-white ${FOCUS}`}
+                  className={`absolute right-2 max-md:right-0 top-1/2 -translate-y-1/2 p-1 max-md:p-[15px] rounded-md text-white/50 hover:text-white ${FOCUS}`}
                 >
                   <X size={14} aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-white/50">
+            <label className="flex items-center gap-2 text-[13px] font-medium text-white/60">
               {tr('Sort')}
               <select
                 value={sort}
                 onChange={e => setSort(e.target.value as ArchiveSort)}
-                className={`rounded-lg bg-black/20 border border-white/10 px-2 py-1.5 text-[11px] font-bold normal-case tracking-normal text-white ${FOCUS}`}
+                className={`max-md:h-11 rounded-lg bg-black/20 border border-white/10 px-2 py-1.5 text-[16px] md:text-[13px] font-medium text-white ${FOCUS}`}
               >
                 {SORTS.map(s => <option key={s.id} value={s.id}>{tr(s.label)}</option>)}
               </select>
@@ -182,14 +183,14 @@ export const ArchivedToolsBar: React.FC = () => {
 
             <div className="flex items-center gap-2 ml-auto">
               <div role="group" aria-label={tr('View')} className="flex bg-black/20 p-0.5 rounded-lg border border-white/5">
-                <button type="button" aria-pressed={viewMode === 'gallery'} aria-label={tr('Gallery View')} title={tr('Gallery View')} onClick={() => setViewMode('gallery')} className={`p-1.5 rounded-md transition-all ${FOCUS} ${viewMode === 'gallery' ? 'bg-white/10 text-[var(--main-color)]' : 'text-white/40 hover:text-white/70'}`}><LayoutGrid size={14} aria-hidden="true" /></button>
-                <button type="button" aria-pressed={viewMode === 'table'} aria-label={tr('Table View')} title={tr('Table View')} onClick={() => setViewMode('table')} className={`p-1.5 rounded-md transition-all ${FOCUS} ${viewMode === 'table' ? 'bg-white/10 text-[var(--main-color)]' : 'text-white/40 hover:text-white/70'}`}><List size={14} aria-hidden="true" /></button>
+                <button type="button" aria-pressed={viewMode === 'gallery'} aria-label={tr('Gallery View')} title={tr('Gallery View')} onClick={() => setViewMode('gallery')} className={`p-1.5 max-md:p-3.5 rounded-md transition-all ${FOCUS} ${viewMode === 'gallery' ? 'bg-white/10 text-[var(--main-color)]' : 'text-white/40 hover:text-white/70'}`}><LayoutGrid size={14} aria-hidden="true" /></button>
+                <button type="button" aria-pressed={viewMode === 'table'} aria-label={tr('Table View')} title={tr('Table View')} onClick={() => setViewMode('table')} className={`p-1.5 max-md:p-3.5 rounded-md transition-all ${FOCUS} ${viewMode === 'table' ? 'bg-white/10 text-[var(--main-color)]' : 'text-white/40 hover:text-white/70'}`}><List size={14} aria-hidden="true" /></button>
               </div>
               <button
                 type="button"
                 aria-pressed={density === 'compact'}
                 onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')}
-                className={`px-3 py-1.5 rounded-lg border border-white/10 text-[9px] font-black uppercase tracking-widest text-white/60 hover:text-white ${FOCUS}`}
+                className={`max-md:h-11 px-3 py-1.5 rounded-lg border border-white/10 text-[13px] font-medium text-white/70 hover:text-white ${FOCUS}`}
               >
                 {density === 'compact' ? tr('Compact') : tr('Comfortable')}
               </button>
@@ -217,7 +218,7 @@ export const ArchivedToolsBar: React.FC = () => {
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
                 onClick={() => setVendor(c.id)}
-                className={`snap-start shrink-0 flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-widest transition-all ${FOCUS}`}
+                className={`snap-start shrink-0 flex items-center gap-2 max-md:h-11 px-3 py-1 rounded-lg border text-[13px] font-semibold transition-all ${FOCUS}`}
                 style={active
                   ? { backgroundColor: color, color: c.id === 'ALL' ? '#000' : getTextColorForBg(color), borderColor: color }
                   : { color, borderColor: 'rgba(255,255,255,0.10)' }}

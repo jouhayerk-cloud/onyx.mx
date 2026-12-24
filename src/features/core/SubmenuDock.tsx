@@ -1,9 +1,21 @@
-import React, { useLayoutEffect, useRef, useState, useEffect } from 'react';
+import React, { useLayoutEffect, useRef, useState, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { buildRefractionMap } from '../onyxIsland/IslandRefraction';
+import { useSheetDrag } from '../onyxIsland/useSheetDrag';
+import { setNativeCameraTriggerVisible } from '../../lib/companionHardware';
 import './submenuDock.css';
+import './submenuTray.css';
+
+const PHONE = '(max-width: 768px)';   // same width as island.css: the island is at the bottom of the screen there
+const subscribePhone = (cb: () => void) => {
+  const mq = window.matchMedia(PHONE);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+/** On a phone the tools bars are one tray above the island; on wider screens they stack at the top. */
+export const usePhoneTray = () => useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
 
 const smdMapCache = new Map<string, { href: string; w: number; h: number; scale: number }>();
 
@@ -47,6 +59,7 @@ function useBandRect(): AnchorRect | null {
 
 export const SubmenuDock: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const rect = useBandRect();
+  const phone = usePhoneTray();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const stackRef = useRef<HTMLDivElement | null>(null);
@@ -57,32 +70,78 @@ export const SubmenuDock: React.FC<{ children: React.ReactNode }> = ({ children 
     const stack = stackRef.current;
     const host = document.querySelector<HTMLElement>('.app-content');
     const root = document.documentElement;
-    if (!mounted || !stack || !host) return;
-    // desktop: the layer starts 8 px below the top, same spot the island used to start at (under the bar row);
-    // phone: 8 px under the status bar (see submenuDock.css). --utb-stack-h pushes the island (desktop only,
-    // see .onyx-island in island.css) below the open stack instead of the stack rendering under the island.
+    if (!mounted || phone || !stack || !host) return;
+    // the layer starts 8 px below the top, same spot the island used to start at (under the bar row).
+    // --utb-stack-h pushes the island (desktop only, see .onyx-island in island.css) below the open stack instead of the stack rendering under the island.
     // The page's own top padding still has to clear BOTH the bar stack and the island now sitting below it --
     // swapping their order doesn't shrink the total space needed, so this keeps the original 82px island
     // allowance (it was never just a top offset) and adds the stack height on top of it, same as before.
     const apply = () => {
       const h = stack.offsetHeight;
-      const phone = window.matchMedia('(max-width: 768px)').matches;
-      host.style.setProperty('--submenu-h', h <= 0 ? '0px' : phone ? `calc(env(safe-area-inset-top, 0px) + ${8 + h + 8}px)` : `${82 + h + 8}px`);
-      root.style.setProperty('--utb-stack-h', (h <= 0 || phone) ? '0px' : `${h + 8}px`);
+      host.style.setProperty('--submenu-h', h <= 0 ? '0px' : `${82 + h + 8}px`);
+      root.style.setProperty('--utb-stack-h', h <= 0 ? '0px' : `${h + 8}px`);
     };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(stack);
     window.addEventListener('resize', apply);
     return () => { ro.disconnect(); window.removeEventListener('resize', apply); host.style.setProperty('--submenu-h', '0px'); root.style.setProperty('--utb-stack-h', '0px'); };
-  }, [mounted, rect]);
-  
+  }, [mounted, rect, phone]);
+
+  // Phone: the tray rests on the island, or on the keyboard while it is up; the page keeps room below its last row.
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    const host = document.querySelector<HTMLElement>('.app-content');
+    if (!mounted || !phone || !stack) return;
+    const vv = window.visualViewport;
+    let island: HTMLElement | null = null;
+    const apply = () => {
+      if (island?.classList.contains('isl-is-sheet')) return;   // the open island covers the tray
+      const layer = stack.parentElement!.getBoundingClientRect();
+      const keyboard = vv && vv.scale < 1.05 ? layer.bottom - (vv.offsetTop + vv.height) : 0;
+      // layout sizes, not getBoundingClientRect: the island animates with transforms, which would report a size in between
+      const rest = island ? island.offsetHeight + (parseFloat(getComputedStyle(island).bottom) || 0) : 0;
+      stack.style.setProperty('--tray-bottom', `${Math.round(keyboard > 120 ? keyboard : rest) + 8}px`);
+      host?.style.setProperty('--tray-h', `${stack.offsetHeight + 8}px`);
+    };
+    const ro = new ResizeObserver(apply);
+    ro.observe(stack);
+    // the island loads lazily and replaces its placeholder, so it can appear after the tray
+    const track = () => {
+      const layerEl = document.querySelector('.onyx-island-layer');
+      if (layerEl) mo.observe(layerEl, { childList: true });
+      const next = layerEl?.querySelector<HTMLElement>('.onyx-island') ?? null;
+      if (next === island) return;
+      if (island) ro.unobserve(island);
+      island = next;
+      if (island) ro.observe(island);
+      apply();
+    };
+    const mo = new MutationObserver(track);
+    mo.observe(document.body, { childList: true });
+    track();
+    apply();
+    window.addEventListener('resize', apply);
+    vv?.addEventListener('resize', apply);
+    vv?.addEventListener('scroll', apply);
+    setNativeCameraTriggerVisible(false);
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      window.removeEventListener('resize', apply);
+      vv?.removeEventListener('resize', apply);
+      vv?.removeEventListener('scroll', apply);
+      host?.style.removeProperty('--tray-h');
+      setNativeCameraTriggerVisible(true);
+    };
+  }, [mounted, rect, phone]);
+
   if (!mounted || !rect) return null;
 
   return createPortal(
     <div 
-      className="smd-layer"
-      style={{ top: rect.top, left: rect.left, right: 0 }}
+      className={phone ? 'smd-layer smd-layer--tray' : 'smd-layer'}
+      style={phone ? undefined : { top: rect.top, left: rect.left, right: 0 }}
     >
       <div className="smd-stack" ref={stackRef}>
         {children}
@@ -100,8 +159,12 @@ export const SubmenuCard: React.FC<{
   headless?: boolean;
   /** Keeps the close button but not the title text (the View bar); `title` is still the accessible name. */
   hideTitle?: boolean;
+  /** Short live value next to the title: how many items match, how much is due. */
+  detail?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ id, title, onClose, headless = false, hideTitle = false, children }) => {
+}> = ({ id, title, onClose, headless = false, hideTitle = false, detail, children }) => {
+  const phone = usePhoneTray();
+  const drag = useSheetDrag(onClose);
   const cardRef = useRef<HTMLDivElement>(null);
   const [refractData, setRefractData] = useState<{ href: string; w: number; h: number; scale: number } | null>(null);
 
@@ -236,6 +299,7 @@ export const SubmenuCard: React.FC<{
       aria-label={headless || hideTitle ? title : undefined}
       style={{
         '--smd-refract-filter': refractData ? `url(#${filterId})` : 'none',
+        ...(drag.dragging ? { transform: `translateY(${drag.dy}px)`, transition: 'none' } : null),
       } as React.CSSProperties}
     >
       {refractData && (
@@ -249,8 +313,10 @@ export const SubmenuCard: React.FC<{
         </svg>
       )}
       {!headless && (
-        <div className="smd-card-title-area">
+        <div className="smd-card-title-area" {...(phone ? drag.handlers : null)}>
+          <span className="smd-grabber" aria-hidden="true" />
           <span className="smd-card-title">{title}</span>
+          {detail != null && <span className="smd-card-detail tabular-nums" aria-live="polite">{detail}</span>}
           <button onClick={onClose} className="smd-close-btn smd-close-mobile" aria-label={tr("Close")}>
             <X size={20} strokeWidth={2.5} />
           </button>

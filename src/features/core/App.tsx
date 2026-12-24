@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import { useAtom, useAtomValue } from 'jotai/react';
 import { themeAtom, appStyleAtom, userAtom, performanceModeAtom, languageAtom, universalViewAtom, tagIdAtom, sharedToastAtom, glassTransparencyAtom } from '../../lib/atoms';
 import { applyGlassTransparency } from '../../lib/glassTransparency';
+import { setNativeTheme } from '../../lib/companionHardware';
 import { resolveUserRole, scriptBody } from '../../lib/utils';
 import type { UserRole } from '../../lib/atoms';
 import { Login } from '../auth/Login';
@@ -274,6 +275,14 @@ export default function App() {
     let refraction = false;
     try { refraction = localStorage.getItem('lqRefraction') === '1'; } catch { /* storage blocked */ }
     document.documentElement.classList.toggle('lq-refraction', refraction);
+
+    // Companion: remake the system glass in the new light or dark look, and give the native controls the same one.
+    setNativeTheme(theme === 'aqua' ? 'light' : 'dark');
+    document.documentElement.dataset.reglass = '';
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { delete document.documentElement.dataset.reglass; });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [theme, appStyle]);
 
   useEffect(() => {

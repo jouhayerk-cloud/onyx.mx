@@ -14,10 +14,13 @@ import {
     Images,
     Radio,
     ClipboardPaste,
+    Ellipsis,
+    Check,
 } from 'lucide-react';
 import { ExportWizard } from '../../components/ExportWizard';
 import {
     activeViewAtom,
+    isInventorySelectionModeAtom,
     selectedInventoryIdsAtom,
     filteredInventoryIdsAtom,
     inventoryAtom,
@@ -46,6 +49,8 @@ const CatalogShareModal = lazy(() => import('./CatalogShareModal').then(m => ({ 
 /** Shared Inventory batch-selection Ribbon bar + catalog PDF export wizard. */
 export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ className = '' }) => {
     const setView = useSetAtom(activeViewAtom);
+    const setSelectionMode = useSetAtom(isInventorySelectionModeAtom);
+    const [moreOpen, setMoreOpen] = useState(false);   // phone tray: the export and studio actions
     const filteredIds = useAtomValue(filteredInventoryIdsAtom);
     const [selectedIds, setSelectedIds] = useAtom(selectedInventoryIdsAtom);
     const allInventory = useAtomValue(inventoryAtom);
@@ -252,7 +257,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
 
     return (
         <>
-            <div className={`utb-batch-ribbon ${className}`} data-has-selection={hasSelection ? 'true' : 'false'}>
+            <div className={`utb-batch-ribbon ${className}`} data-has-selection={hasSelection ? 'true' : 'false'} data-more={moreOpen ? 'true' : 'false'}>
                 {/* Group 1: Live Selection Scope */}
                 <div className="utb-batch-scope" role="group" aria-label={tr('Selected')}>
                     <div className="utb-batch-counter" aria-live="polite">
@@ -300,7 +305,19 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                         <X size={16} strokeWidth={2} aria-hidden="true" />
                         <span>{tr('Clear')}</span>
                     </button>
+
+                    {/* phone tray: leaves selection like the island's Select tool does */}
+                    <button
+                        type="button"
+                        onClick={() => { setSelectedIds([]); setSelectionMode(false); }}
+                        className="utb-batch-tile utb-tray-only"
+                    >
+                        <Check size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>{tr('Done')}</span>
+                    </button>
                 </div>
+
+                {!hasSelection && <p className="utb-tray-only utb-batch-hint">{tr('Tap items to select them')}</p>}
 
                 <span className="utb-batch-sep" aria-hidden="true" />
 
@@ -309,7 +326,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                     {/* Live Catalog from the selection; the sheet also lists and revokes published ones. */}
                     {isAdminOrDev && (
                         <>
-                            <div className="utb-batch-group">
+                            <div className="utb-batch-group utb-batch-group--live">
                                 <button
                                     type="button"
                                     onClick={() => setIsShareOpen(true)}
@@ -364,10 +381,20 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                         </button>
                     </div>
 
+                    <button
+                        type="button"
+                        onClick={() => setMoreOpen(!moreOpen)}
+                        aria-expanded={moreOpen}
+                        className="utb-batch-tile utb-tray-only utb-batch-more"
+                    >
+                        <Ellipsis size={16} strokeWidth={2} aria-hidden="true" />
+                        <span>{moreOpen ? tr('Less') : tr('More')}</span>
+                    </button>
+
                     <span className="utb-batch-sep" aria-hidden="true" />
 
                     {/* Group 3: Export & Share */}
-                    <div className="utb-batch-group" role="group" aria-label={tr('Export')}>
+                    <div className="utb-batch-group utb-batch-group--export" role="group" aria-label={tr('Export')}>
                         <button
                             type="button"
                             onClick={handleCopyTags}

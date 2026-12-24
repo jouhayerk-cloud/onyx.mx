@@ -17,6 +17,10 @@
     html.theme-aqua & {
       color-scheme: light;
     }
+    /* iOS keeps the look a glass was made in: App.tsx sets this for two frames on a theme change so it is made anew */
+    html[data-reglass] & {
+      -apple-visual-effect: none;
+    }
 
     /* the drawn sheen and rim: the system glass has its own */
     &::before,

@@ -152,6 +152,8 @@ public struct WebContainer: UIViewRepresentable {
         public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             Task { @MainActor [weak self] in
                 self?.isPageLoaded = false
+                // a reload skips the web cleanup that shows the trigger again
+                OnyxHardwareHub.shared.isCameraTriggerVisible = true
             }
         }
 

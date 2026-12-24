@@ -15,6 +15,7 @@ import {
     inventoryToolsOpenAtom,
     inventoryActionsOpenAtom,
     isInventorySmartFiltersOpenAtom,
+    inventoryActiveFilterCountAtom,
     activeViewAtom,
     inventoryStatusFilterAtom,
     isUploadWizardOpenAtom,
@@ -44,6 +45,7 @@ export function useInventoryTools(widgets: InventoryWidgets): ToolDescriptor[] {
     const [showTools, setShowTools] = useAtom(inventoryToolsOpenAtom);
     const [showSmart, setShowSmart] = useAtom(isInventorySmartFiltersOpenAtom);
     const [showActions, setShowActions] = useAtom(inventoryActionsOpenAtom);
+    const activeFilterCount = useAtomValue(inventoryActiveFilterCountAtom);
 
     // Tools and Actions can both stay open: on a phone their children share one scrollable row above the face (OnyxIsland).
 
@@ -138,8 +140,14 @@ export function useInventoryTools(widgets: InventoryWidgets): ToolDescriptor[] {
             order: 90,
             pinned: true,
             dock: 'left',
-            pressed: isFiltersOpen,
-            run: () => { setIsFiltersOpen(!isFiltersOpen); }
+            pressed: isFiltersOpen || showSmart,
+            badge: activeFilterCount || undefined,
+            // the Filters bar also opens for the Type filter (showSmart), so closing it closes both
+            run: () => {
+                const open = isFiltersOpen || showSmart;
+                setIsFiltersOpen(!open);
+                if (open) setShowSmart(false);
+            }
         });
 
         // Smart filters stay in the panel only (not a dock launcher)
