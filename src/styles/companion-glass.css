@@ -3,6 +3,9 @@
   html .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel,
   html .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle, /* six: beats the slab theme's button:hover fill */
   html .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout,
+  html .smd-card.smd-card.smd-card.smd-card.smd-card,
+  html .ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay,
+  html .ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card,
   html .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface,
   html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill {
     -apple-visual-effect: -apple-system-glass-material;
@@ -18,6 +21,9 @@
   html.theme-aqua .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel,
   html.theme-aqua .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle,
   html.theme-aqua .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout,
+  html.theme-aqua .smd-card.smd-card.smd-card.smd-card.smd-card,
+  html.theme-aqua .ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay,
+  html.theme-aqua .ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card,
   html.theme-aqua .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface,
   html.theme-aqua .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill {
     color-scheme: light;
@@ -32,11 +38,17 @@
   html .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel::before,
   html .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle::before,
   html .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout::before,
+  html .smd-card.smd-card.smd-card.smd-card.smd-card::before,
+  html .ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay::before,
+  html .ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card::before,
   html .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface::before,
   html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill::before,
   html .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel::after,
   html .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle::after,
   html .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout::after,
+  html .smd-card.smd-card.smd-card.smd-card.smd-card::after,
+  html .ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay.ui-drawer--overlay::after,
+  html .ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card.ui-dialog__card::after,
   html .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface::after,
   html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill::after {
     display: none !important;
