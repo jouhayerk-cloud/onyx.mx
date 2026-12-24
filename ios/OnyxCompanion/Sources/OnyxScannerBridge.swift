@@ -68,6 +68,7 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let request = OnyxHardwareHub.ScannerRequest(
                     batch: false,
                     symbologies: symbologies,
+                    readsText: false,
                     onScan: { _, _ in },
                     onFinish: { items, cancelled in
                         if !cancelled,
@@ -99,6 +100,7 @@ final class OnyxScannerBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let request = OnyxHardwareHub.ScannerRequest(
                     batch: true,
                     symbologies: symbologies,
+                    readsText: false,
                     onScan: { payload, symbology in
                         Task { @MainActor in
                             OnyxHardwareHub.shared.emitEvent([
@@ -133,6 +135,7 @@ struct OnyxScannerSheet: View {
     @StateObject private var session = ScannerSessionState()
     @State private var isTorchOn = false
     @State private var hasTorch = AVCaptureDevice.default(for: .video)?.hasTorch ?? false
+    @State private var copied = false
 
     init(request: OnyxHardwareHub.ScannerRequest, onDismiss: @escaping () -> Void) {
         self.request = request
@@ -152,9 +155,24 @@ struct OnyxScannerSheet: View {
             )
             .ignoresSafeArea()
 
+            if let still = session.still {
+                Color.black
+                    .overlay(Image(uiImage: still).resizable().scaledToFill())
+                    .clipped()
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
+
             topHUD
                 .padding(.top, 14)
                 .padding(.horizontal, 16)
+
+            if request.readsText {
+                readerOverlay
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .onDisappear {
             setTorch(enabled: false)
@@ -210,7 +228,159 @@ struct OnyxScannerSheet: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .scannerHudCapsuleChrome()
+        .scannerHudChrome(in: Capsule())
+    }
+
+    private var readerOverlay: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let captured = session.captured
+        var shown = captured ?? session.live
+        if captured == nil {
+            shown.lines = Array(shown.lines.prefix(4))
+        }
+        let text = shown.text
+
+        return VStack(spacing: 14) {
+            VStack(spacing: 12) {
+                if text.isEmpty {
+                    Text("Point at a label or text")
+                        .font(.system(size: 15))
+                        .opacity(0.75)
+                } else if captured != nil {
+                    ScrollView {
+                        Text(verbatim: text)
+                            .font(.system(size: 16, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 220)
+                } else {
+                    Text(verbatim: text)
+                        .font(.system(size: 15, design: .monospaced))
+                        .lineLimit(5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        copy(text)
+                    } label: {
+                        Group {
+                            if copied {
+                                Label("Copied", systemImage: "checkmark")
+                            } else {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
+                        .readerButtonShape()
+                    }
+                    .disabled(text.isEmpty)
+
+                    if captured != nil {
+                        Button {
+                            retake()
+                        } label: {
+                            Label("Retake", systemImage: "arrow.counterclockwise")
+                                .readerButtonShape()
+                        }
+                    }
+
+                    if let payload = captured?.barcode {
+                        Button {
+                            completeScan(
+                                items: [["payload": payload, "symbology": captured?.symbology ?? ""]],
+                                cancelled: false,
+                                shouldDismiss: true
+                            )
+                        } label: {
+                            Label("Open item", systemImage: "arrow.up.forward.app")
+                                .readerButtonShape()
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            // Dimming layer: clear glass alone is unreadable over a bright label.
+            .background(.black.opacity(0.35), in: shape)
+            .scannerHudChrome(in: shape)
+
+            if captured == nil {
+                Button {
+                    capture()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .strokeBorder(.white, lineWidth: 4)
+                            .frame(width: 72, height: 72)
+                        Circle()
+                            .fill(.white)
+                            .frame(width: 58, height: 58)
+                        if session.isCapturing {
+                            ProgressView()
+                                .tint(.black)
+                        }
+                    }
+                    .contentShape(Circle())
+                }
+                .disabled(session.isCapturing)
+                .accessibilityLabel(Text("Capture"))
+            }
+        }
+        .environment(\.colorScheme, .dark)
+    }
+
+    @MainActor
+    private func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        copied = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
+    }
+
+    @MainActor
+    private func capture() {
+        guard let scanner = session.activeScanner, !session.isCapturing, !session.didFinish else { return }
+        session.isCapturing = true
+        let symbologies = DataScannerRepresentable.mapSymbologies(request.symbologies)
+
+        Task { @MainActor in
+            defer { session.isCapturing = false }
+            // A failed photo still freezes the live reading, just without a picture.
+            let photo = try? await scanner.capturePhoto()
+            guard !session.didFinish else { return }
+            var reading = session.live
+            scanner.stopScanning()
+            setTorch(enabled: false)
+            session.still = photo
+
+            if let photo, let image = photo.cgImage {
+                let orientation = CGImagePropertyOrientation(photo.imageOrientation)
+                let result = await Task.detached(priority: .userInitiated) {
+                    readStill(image, orientation: orientation, symbologies: symbologies)
+                }.value
+                if !result.lines.isEmpty {
+                    reading.lines = result.lines
+                }
+                if let barcode = result.barcode, let symbology = result.symbology {
+                    reading.barcode = barcode
+                    reading.symbology = DataScannerRepresentable.symbologyName(for: symbology)
+                }
+            }
+            session.captured = reading
+        }
+    }
+
+    @MainActor
+    private func retake() {
+        session.captured = nil
+        session.still = nil
+        session.live = ScanReading()
+        copied = false
+        try? session.activeScanner?.startScanning()
     }
 
     @MainActor
@@ -253,9 +423,69 @@ struct OnyxScannerSheet: View {
     }
 }
 
+private struct ScanReading: Equatable {
+    var barcode: String?
+    var symbology: String?
+    var lines: [String] = []
+
+    var text: String {
+        ((barcode.map { [$0] } ?? []) + lines).joined(separator: "\n")
+    }
+}
+
+/// Accurate second read of the captured photo. Blocking: call off the main thread.
+private func readStill(
+    _ image: CGImage,
+    orientation: CGImagePropertyOrientation,
+    symbologies: [VNBarcodeSymbology]
+) -> (lines: [String], barcode: String?, symbology: VNBarcodeSymbology?) {
+    let textRequest = VNRecognizeTextRequest()
+    textRequest.recognitionLevel = .accurate
+    // Tag codes must not be "corrected" into words.
+    textRequest.usesLanguageCorrection = false
+    textRequest.recognitionLanguages = ["en-US", "es-ES"]
+    let barcodeRequest = VNDetectBarcodesRequest()
+    barcodeRequest.symbologies = symbologies
+
+    let handler = VNImageRequestHandler(cgImage: image, orientation: orientation, options: [:])
+    try? handler.perform([textRequest])
+    try? handler.perform([barcodeRequest])
+
+    // Vision's origin is bottom-left, so the top line has the largest maxY.
+    let lines = (textRequest.results ?? [])
+        .sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }
+        .compactMap { $0.topCandidates(1).first?.string }
+    let code = (barcodeRequest.results ?? []).first { !($0.payloadStringValue ?? "").isEmpty }
+    return (
+        lines,
+        code?.payloadStringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+        code?.symbology
+    )
+}
+
+private extension CGImagePropertyOrientation {
+    init(_ orientation: UIImage.Orientation) {
+        switch orientation {
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        case .upMirrored: self = .upMirrored
+        case .downMirrored: self = .downMirrored
+        case .leftMirrored: self = .leftMirrored
+        case .rightMirrored: self = .rightMirrored
+        @unknown default: self = .up
+        }
+    }
+}
+
 @MainActor
 private final class ScannerSessionState: ObservableObject {
     @Published var items: [[String: String]] = []
+    @Published var live = ScanReading()
+    @Published var captured: ScanReading?
+    @Published var still: UIImage?
+    @Published var isCapturing = false
     var didFinish = false
     weak var activeScanner: DataScannerViewController?
 }
@@ -272,9 +502,11 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let mapped = Self.mapSymbologies(request.symbologies)
         let scanner = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: mapped)],
+            recognizedDataTypes: request.readsText
+                ? [.barcode(symbologies: mapped), .text()]
+                : [.barcode(symbologies: mapped)],
             qualityLevel: .balanced,
-            recognizesMultipleItems: request.batch,
+            recognizesMultipleItems: request.batch || request.readsText,
             isHighFrameRateTrackingEnabled: false,
             isPinchToZoomEnabled: true,
             isGuidanceEnabled: true,
@@ -303,7 +535,7 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
         }
     }
 
-    private static func mapSymbologies(_ names: [String]) -> [VNBarcodeSymbology] {
+    static func mapSymbologies(_ names: [String]) -> [VNBarcodeSymbology] {
         let allDefaults: [VNBarcodeSymbology] = [
             .qr, .code128, .code39, .ean13, .ean8, .upce, .dataMatrix,
         ]
@@ -333,7 +565,7 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
         return mapped.isEmpty ? allDefaults : mapped
     }
 
-    private static func symbologyName(for symbology: VNBarcodeSymbology) -> String {
+    static func symbologyName(for symbology: VNBarcodeSymbology) -> String {
         switch symbology {
         case .qr: return "qr"
         case .code128: return "code128"
@@ -369,11 +601,76 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
             didAdd addedItems: [RecognizedItem],
             allItems: [RecognizedItem]
         ) {
-            process(items: addedItems)
+            if request.readsText {
+                updateLive(allItems)
+            } else {
+                process(items: addedItems)
+            }
+        }
+
+        func dataScanner(
+            _ dataScanner: DataScannerViewController,
+            didUpdate updatedItems: [RecognizedItem],
+            allItems: [RecognizedItem]
+        ) {
+            if request.readsText {
+                updateLive(allItems)
+            }
+        }
+
+        func dataScanner(
+            _ dataScanner: DataScannerViewController,
+            didRemove removedItems: [RecognizedItem],
+            allItems: [RecognizedItem]
+        ) {
+            if request.readsText {
+                updateLive(allItems)
+            }
         }
 
         func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem) {
-            process(items: [item])
+            guard request.readsText else {
+                process(items: [item])
+                return
+            }
+            guard !session.didFinish, !session.isCapturing, session.captured == nil else { return }
+            let picked = reading(from: [item])
+            guard !picked.text.isEmpty else { return }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            session.captured = picked
+            dataScanner.stopScanning()
+        }
+
+        private func updateLive(_ items: [RecognizedItem]) {
+            guard !session.didFinish, session.captured == nil, session.still == nil else { return }
+            let next = reading(from: items)
+            // Publish only on a real change so SwiftUI does not re-render every frame.
+            if next != session.live {
+                session.live = next
+            }
+        }
+
+        private func reading(from items: [RecognizedItem]) -> ScanReading {
+            var result = ScanReading()
+            var texts: [(y: CGFloat, transcript: String)] = []
+            for item in items {
+                switch item {
+                case .barcode(let barcode):
+                    let payload = barcode.payloadStringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if result.barcode == nil && !payload.isEmpty {
+                        result.barcode = payload
+                        result.symbology = DataScannerRepresentable.symbologyName(for: barcode.observation.symbology)
+                    }
+                case .text(let text):
+                    texts.append((text.bounds.topLeft.y, text.transcript))
+                @unknown default:
+                    break
+                }
+            }
+            result.lines = texts
+                .sorted { $0.y < $1.y }
+                .flatMap { $0.transcript.split(whereSeparator: \.isNewline).map(String.init) }
+            return result
         }
 
         private func process(items: [RecognizedItem]) {
@@ -413,18 +710,27 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
 }
 
 private extension View {
+    func readerButtonShape() -> some View {
+        self
+            .font(.system(size: 15, weight: .semibold))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(.white.opacity(0.16), in: Capsule())
+            .contentShape(Capsule())
+    }
+
     @ViewBuilder
-    func scannerHudCapsuleChrome() -> some View {
+    func scannerHudChrome<S: InsettableShape>(in shape: S) -> some View {
         if #available(iOS 26.0, *) {
             self
                 .foregroundStyle(.white)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .glassEffect(.clear.interactive(), in: shape)
         } else {
             self
                 .foregroundStyle(.primary)
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(.ultraThinMaterial, in: shape)
                 .overlay(
-                    Capsule()
+                    shape
                         .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                 )
         }

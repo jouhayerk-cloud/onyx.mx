@@ -13,7 +13,7 @@ export interface WidgetCard {
     imageUrl: string | null;
 }
 
-const MAX_CARDS = 12;
+const MAX_CARDS = 24;
 let lastSent = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastWidgetSync: { count: number; syncedAt: string | null } = { count: 0, syncedAt: null };

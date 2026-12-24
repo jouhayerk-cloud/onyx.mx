@@ -76,13 +76,14 @@ function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-/** Swipe down on the sheet's grabber to close it (phone). The surface follows the finger; past 90 px, or fast, it closes. */
+/** Swipe down on the sheet's grabber or header to close it (phone). The surface follows the finger; past 90 px, or fast, it closes. */
 function useSheetDrag(onClose: () => void) {
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
   const start = useRef<{ y: number; t: number } | null>(null);
   const handlers = {
     onPointerDown: (e: React.PointerEvent) => {
+      if ((e.target as HTMLElement).closest('button')) return;   // capturing the pointer would swallow the button's click
       start.current = { y: e.clientY, t: performance.now() };
       setDragging(true);
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -405,6 +406,23 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
   const sheet = useSheetDrag(() => setMode('rest'));
 
+  // phone: a swipe up on the resting island opens the panel, like a tap on the face
+  const swipeUp = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    swipeUp.current = !md && mode === 'rest' && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = swipeUp.current;
+    if (!s) return;
+    const up = s.y - e.touches[0].clientY;
+    if (up > 30 && up > Math.abs(e.touches[0].clientX - s.x) * 2) {
+      swipeUp.current = null;
+      cancelDwell();
+      handleFaceClick();
+    }
+  };
+
   let radius = '18px';
   // a second row (phone: children of Tools and Actions) or open shelf makes the island tall: use 16px; docked wide bar: 20px; solo orb: 50%
   if (mode === 'rest') radius = isInventoryRibbon ? '20px' : docked ? (subRow.length > 0 || isShelfVisible ? '16px' : '20px') : '50%';
@@ -520,6 +538,8 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
         <div
           ref={surfaceRef}
           className="onyx-island-surface w-full h-full flex flex-col"
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
           style={{
             '--island-r': radius,
             maxHeight: (mode === 'surface' || mode === 'card') ? rootStyle.maxHeight : undefined,
@@ -625,17 +645,19 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
 
           {mode === 'surface' && (
             <div className="isl-panel">
-              {isSheet && <div className="isl-grabber" aria-hidden="true" {...sheet.handlers} />}
-              <IslandHeader
-                id="isl-title"
-                face={faceNode(faceSize)}
-                name={name}
-                meta={meta}
-                figures={figures}
-                onClose={() => setMode('rest')}
-                size={isSheet ? undefined : islandSize}
-                onSize={setIslandSize}
-              />
+              <div className="flex-none" {...(isSheet ? sheet.handlers : {})} style={isSheet ? { touchAction: 'none' } : undefined}>
+                {isSheet && <div className="isl-grabber" aria-hidden="true" />}
+                <IslandHeader
+                  id="isl-title"
+                  face={faceNode(faceSize)}
+                  name={name}
+                  meta={meta}
+                  figures={figures}
+                  onClose={() => setMode('rest')}
+                  size={isSheet ? undefined : islandSize}
+                  onSize={setIslandSize}
+                />
+              </div>
               {/* the deployed island is a stack of panels: Chan and Inbox always, Item on top only when asked for */}
               <div className="isl-body isl-stack" id="isl-panel" role="region" aria-label={tr('Island panels')}>
                 <ChunkBoundary>

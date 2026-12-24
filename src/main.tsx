@@ -8,6 +8,7 @@ import { tr } from './lib/i18n';
 import { hasUnsavedWork } from './lib/workGuard';
 import { lockZoom } from './lib/lockZoom';
 import { initGlassTransparency } from './lib/glassTransparency';
+import './styles/companion-glass.css'; // keep last
 
 if (import.meta.env.PROD) {
   console.log = () => { };

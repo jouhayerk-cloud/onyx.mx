@@ -22,6 +22,8 @@ final class OnyxHardwareHub: ObservableObject {
         let id = UUID()
         let batch: Bool
         let symbologies: [String]
+        /// Reader mode: also reads text and stays open until Capture / Open item / close.
+        let readsText: Bool
         let onScan: (String, String) -> Void
         let onFinish: ([[String: String]], Bool) -> Void
     }
@@ -90,6 +92,7 @@ final class OnyxHardwareHub: ObservableObject {
         let request = ScannerRequest(
             batch: false,
             symbologies: [],
+            readsText: true,
             onScan: { [weak self] payload, symbology in
                 guard once.claim() else { return }
                 self?.emitEvent([

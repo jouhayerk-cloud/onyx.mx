@@ -52,21 +52,23 @@ struct OnyxMainView: View {
 
     var body: some View {
         // True edge-to-edge: the webview ignores every safe area (including the home indicator
-        // strip), with status indicators at bottom-left and camera/reader at bottom-right.
+        // strip), with status indicators at top-centre and camera/reader at bottom-right.
         ZStack {
             WebContainer(modelStore: modelStore)
                 .ignoresSafeArea()
 
             if !showBootSplash {
-                OnyxStatusIndicatorDock(modelStore: modelStore, hardwareHub: hardwareHub)
-                    .padding(.leading, 8)
-                    .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                // Top safe-area insets of 51 pt and up mean a Dynamic Island: tuck the pill against it.
+                GeometryReader { geo in
+                    OnyxStatusIndicatorDock(modelStore: modelStore, hardwareHub: hardwareHub)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .offset(y: geo.safeAreaInsets.top >= 51 ? -9 : 0)
+                }
 
                 OnyxCameraDock(hardwareHub: hardwareHub)
-                    .padding(.trailing, 8)
                     .padding(.bottom, 18)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .ignoresSafeArea(.container, edges: .trailing)
             }
 
             if showBootSplash {

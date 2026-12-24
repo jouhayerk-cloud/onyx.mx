@@ -80,6 +80,11 @@ public struct WebContainer: UIViewRepresentable {
             name: "onyxChrome"
         )
 
+        // Private API for CSS -apple-visual-effect (real Liquid Glass): fine sideloaded, not App Store; without it the web CSS glass stays.
+        if configuration.preferences.responds(to: NSSelectorFromString("_setUseSystemAppearance:")) {
+            configuration.preferences.setValue(true, forKey: "useSystemAppearance")
+        }
+
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator

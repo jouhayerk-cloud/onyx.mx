@@ -345,6 +345,35 @@ export const IslandSidebar: React.FC = () => {
         }
     }, [isPhone, sidebarState, setSidebarState]);
 
+    // Phone: a rightward swipe from the bubble or the left screen edge opens the drawer (passive, so scrolling is untouched)
+    useEffect(() => {
+        if (!isPhone || sidebarState !== 'hidden') return;
+        let start: { x: number; y: number } | null = null;
+        const onStart = (e: TouchEvent) => {
+            const { clientX: x, clientY: y } = e.touches[0];
+            let el = e.target as HTMLElement | null;
+            let ok = e.touches.length === 1 && !!el?.closest('.isb-toggle-circle');
+            if (e.touches.length === 1 && !ok && x <= 24) {
+                // scrollers that can still scroll back, fields, canvases and fixed overlays keep the swipe
+                while (el && el.scrollLeft <= 0 && !el.matches('input, textarea, canvas')
+                    && getComputedStyle(el).position !== 'fixed' && getComputedStyle(el).touchAction !== 'none') el = el.parentElement;
+                ok = !el;
+            }
+            start = ok ? { x, y } : null;
+        };
+        const onMove = (e: TouchEvent) => {
+            if (!start) return;
+            const dx = e.touches[0].clientX - start.x;
+            const dy = Math.abs(e.touches[0].clientY - start.y);
+            if (dy > 8 && dy > Math.abs(dx)) start = null;
+            else if (dx > 30 && dx > dy * 2) { start = null; setSidebarState('expanded'); }
+        };
+        const onEnd = () => { start = null; };
+        const events = [['touchstart', onStart], ['touchmove', onMove], ['touchend', onEnd], ['touchcancel', onEnd]] as const;
+        events.forEach(([n, h]) => window.addEventListener(n, h as EventListener, { passive: true }));
+        return () => events.forEach(([n, h]) => window.removeEventListener(n, h as EventListener));
+    }, [isPhone, sidebarState, setSidebarState]);
+
     // Phone drawer: focus moves into it on open and back to the round toggle on close
     const wasDrawerOpenRef = useRef(isPhoneDrawerOpen);
     useEffect(() => {

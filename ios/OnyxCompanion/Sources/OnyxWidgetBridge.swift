@@ -18,7 +18,7 @@ final class OnyxWidgetBridge: NSObject, WKScriptMessageHandler {
 
         task?.cancel()
         task = Task.detached(priority: .utility) {
-            await Self.save(Array(cards.prefix(12)))
+            await Self.save(Array(cards.prefix(24)))
         }
     }
 

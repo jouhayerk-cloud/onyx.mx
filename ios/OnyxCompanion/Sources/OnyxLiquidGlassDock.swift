@@ -20,40 +20,26 @@ final class OnyxChromeBridge: NSObject, WKScriptMessageHandler {
     }
 }
 
-private enum OnyxDockState: Equatable {
-    case hidden
-    case collapsed
-    case expanded
+private func onyxDockSpring(_ reduceMotion: Bool) -> Animation? {
+    reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)
 }
 
-// MARK: - Bottom-Left Local Model Status Dock
+// MARK: - Top-Centre Local Model Status Dock
 
-/// Collapsible Liquid Glass status indicator dock anchored to the bottom-left edge.
+/// Liquid Glass status dots hugging the Dynamic Island; expands down into the readout card.
 /// Shows real local runtime state only (omits incompatible oversized .litertlm chat models).
 struct OnyxStatusIndicatorDock: View {
     @ObservedObject var modelStore: ModelStore
     @ObservedObject var hardwareHub: OnyxHardwareHub
-    @State private var dockState: OnyxDockState = .collapsed
-    @State private var idleTask: Task<Void, Never>?
+    @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var glassNS
 
     var body: some View {
         if hardwareHub.isDockVisible {
             dockContainer
-                .transition(.move(edge: .leading).combined(with: .opacity))
-                .onAppear {
-                    scheduleAutoCollapseOrHide()
-                }
-                .onDisappear {
-                    idleTask?.cancel()
-                    idleTask = nil
-                }
-                .onChange(of: dockState) { _, _ in
-                    scheduleAutoCollapseOrHide()
-                }
-                .onChange(of: hardwareHub.activeSheet != nil) { _, _ in
-                    scheduleAutoCollapseOrHide()
-                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .onyxAutoCollapse($isExpanded, paused: hardwareHub.activeSheet != nil, reduceMotion: reduceMotion)
         }
     }
 
@@ -68,29 +54,15 @@ struct OnyxStatusIndicatorDock: View {
         }
     }
 
-    @ViewBuilder
     private var dockContent: some View {
-        switch dockState {
-        case .expanded:
-            expandedDock
-                .transition(.scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
-        case .collapsed:
-            collapsedPill
-                .onyxDockPillChrome(id: "status-pill", namespace: glassNS)
-                .transition(.scale(scale: 0.92, anchor: .leading).combined(with: .opacity))
-        case .hidden:
-            hiddenGrabber
-                .transition(.opacity)
-        }
-    }
+        VStack(spacing: 0) {
+            statusPill
 
-    private var expandedDock: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            expandedVerticalPill
-                .onyxDockPillChrome(id: "status-pill", namespace: glassNS)
-
-            statusReadoutCard
-                .onyxDockCardChrome(id: "status-detail", namespace: glassNS)
+            if isExpanded {
+                statusReadoutCard
+                    .onyxDockCardChrome(id: "status-detail", namespace: glassNS)
+                    .transition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
+            }
         }
     }
 
@@ -111,131 +83,52 @@ struct OnyxStatusIndicatorDock: View {
         .padding(.vertical, 9)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture {
-            setDockState(.collapsed)
+            setExpanded(false)
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 6)
+                .onChanged { value in
+                    if value.translation.height <= -6 { setExpanded(false) }
+                }
+        )
     }
 
-    private var expandedVerticalPill: some View {
-        VStack(spacing: 8) {
+    private var statusPill: some View {
+        HStack(spacing: 5) {
             statusDot(color: appleAIStatusColor, label: appleAIStatusText)
             statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
             if isReady(modelStore.chatState) {
                 statusDot(color: .green, label: compatibleSLMSummaryLabel)
             }
-
-            Button {
-                setDockState(.collapsed)
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Collapse Status Indicators")
-        }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 9)
-    }
-
-    private var collapsedPill: some View {
-        VStack(spacing: 6) {
-            statusDot(color: appleAIStatusColor, label: appleAIStatusText)
-            statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
-            if isReady(modelStore.chatState) {
-                statusDot(color: .green, label: compatibleSLMSummaryLabel)
-            }
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 10)
-        .contentShape(Capsule())
-        .onTapGesture {
-            setDockState(.expanded)
-        }
-        .gesture(
-            DragGesture(minimumDistance: 10)
-                .onEnded { value in
-                    if value.translation.width > 10 {
-                        setDockState(.expanded)
-                    }
-                }
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Expand Local Model Status")
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private var hiddenGrabber: some View {
-        ZStack(alignment: .leading) {
-            Color.clear
-                .frame(width: 28, height: 52)
-
-            Capsule()
-                .fill(aggregateStatusColor.opacity(0.65))
-                .frame(width: 5, height: 38)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 5)
-                .onyxDockPillChrome(id: "status-pill", namespace: glassNS)
-        }
+        .frame(height: 14)
+        .onyxDockPillChrome(id: "status-pill", namespace: glassNS)
+        // Invisible hit area below the pill, kept short so the web header stays tappable.
+        .padding(.horizontal, 12)
+        .frame(height: isExpanded ? 20 : 30, alignment: .top)
         .contentShape(Rectangle())
-        .onTapGesture {
-            setDockState(.expanded)
-        }
+        // Exclusive: a short swipe also counts as a tap, which would toggle the pill straight back.
         .gesture(
-            DragGesture(minimumDistance: 10)
-                .onEnded { value in
-                    if value.translation.width > 10 {
-                        setDockState(.expanded)
+            DragGesture(minimumDistance: 6)
+                .onChanged { value in
+                    if value.translation.height >= 6 {
+                        setExpanded(true)
+                    } else if value.translation.height <= -6 {
+                        setExpanded(false)
                     }
                 }
+                .exclusively(before: TapGesture().onEnded { setExpanded(!isExpanded) })
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Show Local Model Status")
+        .accessibilityLabel(isExpanded ? "Collapse Local Model Status" : "Expand Local Model Status")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { setExpanded(!isExpanded) }
     }
 
-    @MainActor
-    private func setDockState(_ newState: OnyxDockState) {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-            dockState = newState
-        }
-    }
-
-    @MainActor
-    private func scheduleAutoCollapseOrHide() {
-        idleTask?.cancel()
-        idleTask = nil
-
-        guard hardwareHub.activeSheet == nil else {
-            return
-        }
-
-        let nextState: OnyxDockState
-        switch dockState {
-        case .expanded:
-            nextState = .collapsed
-        case .collapsed:
-            nextState = .hidden
-        case .hidden:
-            return
-        }
-
-        idleTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            guard !Task.isCancelled, hardwareHub.activeSheet == nil else {
-                return
-            }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                dockState = nextState
-            }
-            if nextState == .collapsed {
-                scheduleAutoCollapseOrHide()
-            }
+    private func setExpanded(_ expanded: Bool) {
+        withAnimation(onyxDockSpring(reduceMotion)) {
+            isExpanded = expanded
         }
     }
 
@@ -317,22 +210,6 @@ struct OnyxStatusIndicatorDock: View {
         return "SLM: \(shortName)"
     }
 
-    private var aggregateStatusColor: Color {
-        let embedReady = isReady(modelStore.state)
-        let chatReady = isReady(modelStore.chatState) || OnyxAppleModel.isAvailable
-
-        if case .downloading = modelStore.state {
-            return .orange
-        }
-        if embedReady && chatReady {
-            return .green
-        }
-        if embedReady || chatReady {
-            return .orange
-        }
-        return .red
-    }
-
     private func isReady(_ state: ModelStore.State) -> Bool {
         if case .ready = state {
             return true
@@ -343,31 +220,19 @@ struct OnyxStatusIndicatorDock: View {
 
 // MARK: - Bottom-Right Camera & Reader Dock
 
-/// Collapsible Liquid Glass camera trigger anchored to the bottom-right edge.
+/// Liquid Glass half bubble peeking from the right edge, mirroring the web sidebar's bubble.
 /// Expands to reveal both Barcode/QR Reader and Camera capture buttons.
 struct OnyxCameraDock: View {
     @ObservedObject var hardwareHub: OnyxHardwareHub
-    @State private var dockState: OnyxDockState = .collapsed
-    @State private var idleTask: Task<Void, Never>?
+    @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var glassNS
 
     var body: some View {
         if hardwareHub.isDockVisible {
             dockContainer
                 .transition(.move(edge: .trailing).combined(with: .opacity))
-                .onAppear {
-                    scheduleAutoCollapseOrHide()
-                }
-                .onDisappear {
-                    idleTask?.cancel()
-                    idleTask = nil
-                }
-                .onChange(of: dockState) { _, _ in
-                    scheduleAutoCollapseOrHide()
-                }
-                .onChange(of: hardwareHub.activeSheet != nil) { _, _ in
-                    scheduleAutoCollapseOrHide()
-                }
+                .onyxAutoCollapse($isExpanded, paused: hardwareHub.activeSheet != nil, reduceMotion: reduceMotion)
         }
     }
 
@@ -384,89 +249,99 @@ struct OnyxCameraDock: View {
 
     @ViewBuilder
     private var dockContent: some View {
-        switch dockState {
-        case .expanded:
+        if isExpanded {
             expandedMenu
                 .onyxDockCardChrome(id: "camera-pill", namespace: glassNS)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 10)
+                        .onEnded { value in
+                            if value.translation.width > 10 {
+                                setExpanded(false)
+                            }
+                        }
+                )
+                .padding(.trailing, 8)
                 .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
-        case .collapsed:
-            collapsedCameraButton
-                .onyxDockCircleChrome(id: "camera-pill", namespace: glassNS)
+        } else {
+            collapsedBubble
                 .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
-        case .hidden:
-            hiddenGrabber
-                .transition(.opacity)
         }
     }
 
-    private var collapsedCameraButton: some View {
-        Button {
-            setDockState(.expanded)
-        } label: {
-            Image(systemName: "camera.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 40, height: 40)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .gesture(
-            DragGesture(minimumDistance: 10)
-                .onEnded { value in
-                    if value.translation.width < -10 {
-                        setDockState(.expanded)
+    private var collapsedBubble: some View {
+        // 76 pt circle, 28 pt of it past the edge; the icon centres in the visible 48 pt.
+        Image(systemName: "camera.fill")
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(.primary)
+            .offset(x: -14)
+            .frame(width: 76, height: 76)
+            .onyxDockCircleChrome(id: "camera-pill", namespace: glassNS)
+            // 116 wide minus the 28 off-screen leaves an 88x100 hit area.
+            .frame(width: 116, height: 100, alignment: .trailing)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                open()
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 6)
+                    .onChanged { value in
+                        if value.translation.width <= -6 {
+                            open()
+                        }
                     }
-                }
-        )
-        .accessibilityLabel("Open Camera and Reader")
+            )
+            .offset(x: 28)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Open Camera and Reader")
+            .accessibilityAddTraits(.isButton)
     }
 
     private var expandedMenu: some View {
         VStack(spacing: 6) {
             Button {
-                setDockState(.collapsed)
+                setExpanded(false)
                 hardwareHub.openQuickScan()
             } label: {
-                VStack(spacing: 3) {
+                VStack(spacing: 4) {
                     Image(systemName: "barcode.viewfinder")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 24, weight: .semibold))
                     Text("Reader")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                 }
                 .foregroundStyle(.primary)
-                .frame(width: 50, height: 44)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(width: 76, height: 64)
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open Barcode and QR Reader")
 
             Divider()
-                .frame(width: 28)
+                .frame(width: 40)
 
             Button {
-                setDockState(.collapsed)
+                setExpanded(false)
                 hardwareHub.openQuickCamera()
             } label: {
-                VStack(spacing: 3) {
+                VStack(spacing: 4) {
                     Image(systemName: "camera.fill")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 24, weight: .semibold))
                     Text("Camera")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                 }
                 .foregroundStyle(.primary)
-                .frame(width: 50, height: 44)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(width: 76, height: 64)
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open Camera")
 
             Button {
-                setDockState(.collapsed)
+                setExpanded(false)
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 22)
+                    .frame(width: 76, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -476,75 +351,15 @@ struct OnyxCameraDock: View {
         .padding(.vertical, 8)
     }
 
-    private var hiddenGrabber: some View {
-        ZStack(alignment: .trailing) {
-            Color.clear
-                .frame(width: 28, height: 52)
-
-            Capsule()
-                .fill(Color.primary.opacity(0.45))
-                .frame(width: 5, height: 38)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 5)
-                .onyxDockPillChrome(id: "camera-pill", namespace: glassNS)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            setDockState(.expanded)
-        }
-        .gesture(
-            DragGesture(minimumDistance: 10)
-                .onEnded { value in
-                    if value.translation.width < -10 {
-                        setDockState(.expanded)
-                    }
-                }
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Show Camera and Reader")
-        .accessibilityAddTraits(.isButton)
+    private func open() {
+        guard !isExpanded else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        setExpanded(true)
     }
 
-    @MainActor
-    private func setDockState(_ newState: OnyxDockState) {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-            dockState = newState
-        }
-    }
-
-    @MainActor
-    private func scheduleAutoCollapseOrHide() {
-        idleTask?.cancel()
-        idleTask = nil
-
-        guard hardwareHub.activeSheet == nil else {
-            return
-        }
-
-        let delayNs: UInt64
-        let nextState: OnyxDockState
-        switch dockState {
-        case .expanded:
-            delayNs = 4_000_000_000
-            nextState = .collapsed
-        case .collapsed:
-            delayNs = 6_000_000_000
-            nextState = .hidden
-        case .hidden:
-            return
-        }
-
-        idleTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: delayNs)
-            guard !Task.isCancelled, hardwareHub.activeSheet == nil else {
-                return
-            }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                dockState = nextState
-            }
-            if nextState == .collapsed {
-                scheduleAutoCollapseOrHide()
-            }
+    private func setExpanded(_ expanded: Bool) {
+        withAnimation(onyxDockSpring(reduceMotion)) {
+            isExpanded = expanded
         }
     }
 }
@@ -552,6 +367,18 @@ struct OnyxCameraDock: View {
 // MARK: - Shared Liquid Glass Chrome
 
 private extension View {
+    /// Collapses an expanded dock after 4 s; the timer pauses while a sheet is up.
+    func onyxAutoCollapse(_ isExpanded: Binding<Bool>, paused: Bool, reduceMotion: Bool) -> some View {
+        task(id: [isExpanded.wrappedValue, paused]) {
+            guard isExpanded.wrappedValue, !paused else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(onyxDockSpring(reduceMotion)) {
+                isExpanded.wrappedValue = false
+            }
+        }
+    }
+
     @ViewBuilder
     func onyxDockPillChrome(id: String, namespace: Namespace.ID) -> some View {
         if #available(iOS 26.0, *) {

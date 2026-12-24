@@ -1,0 +1,51 @@
+/* Real Liquid Glass in the iOS companion (WKWebView with useSystemAppearance). Safari and the PWA never match. */
+@supports (-apple-visual-effect: -apple-system-glass-material) {
+  html .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel,
+  html .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle, /* six: beats the slab theme's button:hover fill */
+  html .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout,
+  html .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface,
+  html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill {
+    -apple-visual-effect: -apple-system-glass-material;
+    color-scheme: dark;
+    background-color: transparent !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html.theme-aqua .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel,
+  html.theme-aqua .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle,
+  html.theme-aqua .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout,
+  html.theme-aqua .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface,
+  html.theme-aqua .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill {
+    color-scheme: light;
+  }
+
+  /* a toast's rim colour carries its status (success, error, warning) */
+  html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill {
+    border: 1px solid color-mix(in srgb, var(--oti-tint) 55%, transparent) !important;
+  }
+
+  /* the drawn sheen and rim: the system glass has its own */
+  html .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel::before,
+  html .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle::before,
+  html .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout::before,
+  html .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface::before,
+  html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill::before,
+  html .isb-panel.isb-panel.isb-panel.isb-panel.isb-panel::after,
+  html .isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle.isb-toggle-circle::after,
+  html .isb-flyout.isb-flyout.isb-flyout.isb-flyout.isb-flyout::after,
+  html .onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface.onyx-island-surface::after,
+  html .oti-pill.oti-pill.oti-pill.oti-pill.oti-pill::after {
+    display: none !important;
+  }
+
+  /* WebKit rounds all four corners with the largest radius: push the phone sheet's bottom corners off screen */
+  .isl-is-sheet .onyx-island-surface {
+    height: calc(100% + 18px) !important;
+    margin-bottom: -18px;
+    padding-bottom: 18px;
+  }
+}

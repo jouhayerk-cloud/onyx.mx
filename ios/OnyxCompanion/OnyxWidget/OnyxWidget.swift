@@ -2,15 +2,35 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// Talan theme (src/styles/tokens.css) and the Standard inventory card (src/styles/cards.css).
+// Talan (dark) and Aqua (light) themes (src/styles/tokens.css) and the Standard inventory card (src/styles/cards.css).
 private enum Talan {
-    static let ground = Color(hex: "#161918")
-    static let slab = Color(hex: "#222627")
-    static let slabElevated = Color(hex: "#262b2c")
-    static let edge = Color(hex: "#b8860b").opacity(0.22)
-    static let well = Color.white.opacity(0.05)
-    static let text = Color(hex: "#f5f5f0")
-    static let secondary = Color(hex: "#9da29b")
+    static let ground = dynamic("#161918", "#fdfcf0")
+    static let slab = dynamic("#222627", "#f5fbfb")
+    static let slabElevated = dynamic("#262b2c", "#ffffff")
+    static let edge = dynamic(Color(hex: "#b8860b").opacity(0.22), Color(hex: "#00bcd4").opacity(0.25))
+    static let well = dynamic(Color.white.opacity(0.05), ink.opacity(0.06))
+    static let text = dynamic("#f5f5f0", "#0b2a33")
+    static let secondary = dynamic("#9da29b", "#435159")
+    static let rim = dynamic(Color.white.opacity(0.36), ink.opacity(0.18))
+    static let rimSoft = dynamic(Color.white.opacity(0.10), ink.opacity(0.08))
+    static let sheen = dynamic(Color.white.opacity(0.22), Color.white.opacity(0.55))
+    static let shade = dynamic(Color.black.opacity(0.12), ink.opacity(0.03))
+    static let shadow = dynamic(Color.black, ink.opacity(0.35))
+
+    private static let ink = Color(hex: "#0b2a33")
+
+    private static func dynamic(_ dark: Color, _ light: Color) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light) })
+    }
+
+    private static func dynamic(_ dark: String, _ light: String) -> Color {
+        dynamic(Color(hex: dark), Color(hex: light))
+    }
+}
+
+/// The app's live logo (Shared/LivingOnyxLogo.swift), baked once.
+private enum OnyxLogo {
+    static let image: CGImage? = LivingOnyxLogoMap.bake().renderFrame(elapsed: 0)
 }
 
 // Full 26-vendor color lookup matching src/lib/consts.tsx (codes only; no confidential vendor names).
@@ -58,6 +78,17 @@ private enum VendorPalette {
     static func hexColor(for codeOrBarcode: String) -> String {
         let code = vendorCode(from: codeOrBarcode)
         return colors[code] ?? "#d4af37"
+    }
+
+    /// Black or white, whichever reads on a solid fill of this colour (WCAG relative luminance).
+    static func ink(on hex: String) -> Color {
+        let v = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0xCCCCCC
+        func linear(_ shift: UInt32) -> Double {
+            let c = Double((v >> shift) & 0xFF) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+        return luminance > 0.179 ? .black : .white
     }
 }
 
@@ -123,7 +154,7 @@ struct SelectWidgetCardIntent: AppIntent {
 // MARK: - Feed Fetcher (Free Apple ID fallback — zero financial fields)
 
 private enum WidgetFeedFetcher {
-    static let endpoint = URL(string: "https://yircifkayqpuydfdqzlm.supabase.co/functions/v1/artifact?latest=12&format=json")!
+    static let endpoint = URL(string: "https://yircifkayqpuydfdqzlm.supabase.co/functions/v1/artifact?latest=24&format=json")!
 
     private struct FeedResponse: Decodable {
         let items: [FeedItem]?
@@ -180,7 +211,7 @@ private enum WidgetFeedFetcher {
             return WidgetSnapshot.load()
         }
 
-        let cards: [WidgetCard] = items.prefix(12).map { item in
+        let cards: [WidgetCard] = items.prefix(24).map { item in
             let fullName = (item.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let tokens = fullName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
             let shape = tokens.first.map(String.init) ?? "OBJ"
@@ -205,21 +236,23 @@ private enum WidgetFeedFetcher {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        await withTaskGroup(of: Void.self) { group in
-            for card in cards {
-                group.addTask {
-                    guard let file = WidgetSnapshot.imageFile(for: card.id),
-                          !FileManager.default.fileExists(atPath: file.path),
-                          let raw = card.imageUrl,
-                          let url = URL(string: raw),
-                          let (imgData, _) = try? await URLSession.shared.data(from: url),
-                          let image = UIImage(data: imgData) else {
-                        return
-                    }
-                    let scale = min(1, 300 / max(image.size.width, image.size.height, 1))
-                    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                    if let jpeg = image.preparingThumbnail(of: size)?.jpegData(compressionQuality: 0.8) {
-                        try? jpeg.write(to: file, options: .atomic)
+        for start in stride(from: 0, to: cards.count, by: 4) {
+            await withTaskGroup(of: Void.self) { group in
+                for card in cards[start..<min(start + 4, cards.count)] {
+                    group.addTask {
+                        guard let file = WidgetSnapshot.imageFile(for: card.id),
+                              !FileManager.default.fileExists(atPath: file.path),
+                              let raw = card.imageUrl,
+                              let url = URL(string: raw),
+                              let (imgData, _) = try? await URLSession.shared.data(from: url),
+                              let image = UIImage(data: imgData) else {
+                            return
+                        }
+                        let scale = min(1, 300 / max(image.size.width, image.size.height, 1))
+                        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                        if let jpeg = image.preparingThumbnail(of: size)?.jpegData(compressionQuality: 0.8) {
+                            try? jpeg.write(to: file, options: .atomic)
+                        }
                     }
                 }
             }
@@ -279,23 +312,35 @@ struct LatestProvider: TimelineProvider {
 // MARK: - Views
 
 private struct VendorBadge: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let code: String
+    let hex: String
+
+    var body: some View {
+        // Tinted/clear rendering flattens colours to one tint, so a solid fill would hide its own text.
+        let solid = renderingMode == .fullColor
+        let color = Color(hex: hex)
+        Text(code)
+            .font(.system(size: 9, weight: .black, design: .monospaced))
+            .foregroundStyle(solid ? VendorPalette.ink(on: hex) : Talan.text)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2.5)
+            .background(color.opacity(solid ? 1 : 0.16), in: Capsule())
+            .overlay(Capsule().stroke(solid ? Talan.rim : color.opacity(0.48), lineWidth: 0.7))
+            .widgetAccentable()
+    }
+}
+
+/// Vendor colour as a bar or dot, outlined so pale colours show on light and dark ones on dark.
+private struct VendorMark: View {
     let color: Color
 
     var body: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-            Text(code)
-                .font(.system(size: 9, weight: .black, design: .monospaced))
-                .foregroundStyle(color)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2.5)
-        .background(color.opacity(0.16), in: Capsule())
-        .overlay(Capsule().stroke(color.opacity(0.48), lineWidth: 0.7))
-        .widgetAccentable()
+        Capsule()
+            .fill(color)
+            .overlay(Capsule().stroke(Talan.rim, lineWidth: 0.5))
+            .widgetAccentable()
     }
 }
 
@@ -329,7 +374,7 @@ private struct CardPhoto: View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.24), Color.clear, Color.white.opacity(0.08)],
+                            colors: [Talan.rim, Color.clear, Talan.rimSoft],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
@@ -357,7 +402,7 @@ private extension View {
                     }
                     shape.fill(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.22), Color.clear, Color.black.opacity(0.12)],
+                            colors: [isGlassMode ? Color.white.opacity(0.22) : Talan.sheen, Color.clear, Talan.shade],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -368,7 +413,9 @@ private extension View {
             .overlay(
                 shape.stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.36), accent.opacity(0.55), Color.white.opacity(0.10)],
+                        colors: isGlassMode
+                            ? [Color.white.opacity(0.36), accent.opacity(0.55), Color.white.opacity(0.10)]
+                            : [Talan.rim, accent.opacity(0.55), Talan.rimSoft],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -398,8 +445,19 @@ struct LatestItemsView: View {
         return ((activeIndex + offset) % count + count) % count
     }
 
+    private func accentHex(for card: WidgetCard) -> String {
+        card.vendorColor.isEmpty ? VendorPalette.hexColor(for: card.barcode) : card.vendorColor
+    }
+
     private func accent(for card: WidgetCard) -> Color {
-        Color(hex: card.vendorColor.isEmpty ? VendorPalette.hexColor(for: card.barcode) : card.vendorColor)
+        Color(hex: accentHex(for: card))
+    }
+
+    private var isExtraLarge: Bool {
+        if #available(iOS 27.0, *) {
+            return family == .systemExtraLargePortrait
+        }
+        return false
     }
 
     private func itemURL(for id: String) -> URL? {
@@ -429,7 +487,11 @@ struct LatestItemsView: View {
                 case .systemMedium:
                     mediumCoverFlowView
                 default:
-                    largeCoverFlowView
+                    if isExtraLarge {
+                        extraLargeView
+                    } else {
+                        largeCoverFlowView
+                    }
                 }
             }
         }
@@ -457,8 +519,19 @@ struct LatestItemsView: View {
                     startRadius: 4,
                     endRadius: 220
                 )
+                // Stone wash in the live logo's colours.
                 LinearGradient(
-                    colors: [Color.white.opacity(0.08), Color.clear, Color.black.opacity(0.22)],
+                    colors: [
+                        Color(hex: "#af8d40").opacity(0.14),
+                        Color(hex: "#b8c5b0").opacity(0.07),
+                        Color(hex: "#a6ddde").opacity(0.11),
+                        Color(hex: "#d1aa65").opacity(0.12),
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                LinearGradient(
+                    colors: [Talan.sheen.opacity(0.36), Color.clear, Talan.shade.opacity(0.7)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -475,7 +548,7 @@ struct LatestItemsView: View {
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
-                VendorBadge(code: code, color: color)
+                VendorBadge(code: code, hex: accentHex(for: card))
                 Spacer(minLength: 2)
                 if count > 1 {
                     navButton(delta: -1, size: 19, iconSize: 9, color: color)
@@ -494,7 +567,7 @@ struct LatestItemsView: View {
                 HStack {
                     Text(card.barcode)
                         .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(color)
+                        .foregroundStyle(Talan.text)
                         .widgetAccentable()
                         .lineLimit(1)
                     Spacer()
@@ -540,7 +613,7 @@ struct LatestItemsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            controlStrip(activeColor: activeColor, maxDots: 7)
+            controlStrip(activeColor: activeColor, maxDots: 12)
         }
     }
 
@@ -550,10 +623,14 @@ struct LatestItemsView: View {
         return Button(intent: SelectWidgetCardIntent(index: index)) {
             VStack(spacing: 3) {
                 CardPhoto(card: card, cornerRadius: 6)
-                Text(VendorPalette.vendorCode(from: card.barcode))
-                    .font(.system(size: 8, weight: .black, design: .monospaced))
-                    .foregroundStyle(color)
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    VendorMark(color: color)
+                        .frame(width: 5, height: 5)
+                    Text(VendorPalette.vendorCode(from: card.barcode))
+                        .font(.system(size: 8, weight: .black, design: .monospaced))
+                        .foregroundStyle(Talan.text)
+                        .lineLimit(1)
+                }
             }
             .padding(4)
             .frame(width: 82, height: 96)
@@ -579,11 +656,11 @@ struct LatestItemsView: View {
                 )
 
             VStack(alignment: .leading, spacing: 3) {
-                VendorBadge(code: code, color: color)
+                VendorBadge(code: code, hex: accentHex(for: card))
 
                 Text(card.barcode)
                     .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(color)
+                    .foregroundStyle(Talan.text)
                     .widgetAccentable()
                     .lineLimit(1)
 
@@ -611,15 +688,12 @@ struct LatestItemsView: View {
         .padding(7)
         .frame(width: 214, height: 98)
         .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(color)
+            VendorMark(color: color)
                 .frame(width: 3)
                 .padding(.vertical, 8)
-                .clipShape(Capsule())
-                .widgetAccentable()
         }
         .onyxWidgetGlass(accent: color, cornerRadius: 12, elevated: true, isGlassMode: isGlassMode)
-        .shadow(color: .black.opacity(isGlassMode ? 0.25 : 0.45), radius: 10, x: 0, y: 4)
+        .shadow(color: Talan.shadow.opacity(isGlassMode ? 0.25 : 0.45), radius: 10, x: 0, y: 4)
 
         if let url = itemURL(for: card.id) {
             Link(destination: url) { inner }
@@ -633,63 +707,172 @@ struct LatestItemsView: View {
     private var largeCoverFlowView: some View {
         let activeCard = entry.cards[activeIndex]
         let activeColor = accent(for: activeCard)
-        let code = VendorPalette.vendorCode(from: activeCard.barcode)
-        let prevIdx = wrappedIndex(-1)
-        let nextIdx = wrappedIndex(1)
 
-        return VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Text("ONYX")
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(2.5)
-                    .foregroundStyle(Talan.secondary)
-                VendorBadge(code: code, color: activeColor)
-                Spacer()
-                Text("\(activeIndex + 1) / \(count)")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Talan.secondary)
-                if count > 1 {
-                    navButton(delta: -1, size: 22, iconSize: 10, color: activeColor)
-                    navButton(delta: 1, size: 22, iconSize: 10, color: activeColor)
-                }
-            }
+        return VStack(spacing: 6) {
+            galleryHeader
 
-            // Cover Flow 3D Photo Stage
-            ZStack {
-                if count > 1 {
-                    largeSidePhoto(index: prevIdx, angle: 28, xOffset: -108)
-                }
-                if count > 2 {
-                    largeSidePhoto(index: nextIdx, angle: -28, xOffset: 108)
-                }
-
-                let heroPhoto = CardPhoto(card: activeCard, cornerRadius: 12)
-                    .frame(width: 158, height: 154)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(activeColor.opacity(0.65), lineWidth: 1.4)
-                    )
-                    .shadow(color: activeColor.opacity(0.28), radius: 14, x: 0, y: 6)
-                    .shadow(color: .black.opacity(0.5), radius: 10, x: 0, y: 6)
-                    .zIndex(2)
-
-                if let url = itemURL(for: activeCard.id) {
-                    Link(destination: url) { heroPhoto }
-                } else {
-                    heroPhoto
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 158)
+            // The stage takes what the fixed rows leave, so smaller phones do not clip.
+            coverFlowStage
+                .frame(maxWidth: .infinity, maxHeight: 158)
 
             // Styled Talan Detail Card
             styledDetailCard(card: activeCard, color: activeColor)
 
             // Interactive Mini Filmstrip
             if count > 1 {
-                filmstrip(activeColor: activeColor)
+                filmstrip
             }
         }
+    }
+
+    // MARK: Extra Large — Legend + Cover Flow + Detail Card + Grid
+
+    private var extraLargeView: some View {
+        let activeCard = entry.cards[activeIndex]
+
+        return VStack(spacing: 8) {
+            galleryHeader
+            vendorLegend
+            coverFlowStage
+                .frame(maxWidth: .infinity)
+                .frame(height: 158)
+            styledDetailCard(card: activeCard, color: accent(for: activeCard))
+            photoGrid
+        }
+    }
+
+    private var galleryHeader: some View {
+        let activeCard = entry.cards[activeIndex]
+        let activeColor = accent(for: activeCard)
+
+        return HStack(spacing: 6) {
+            logoImage
+            Text("ONYX")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(2.5)
+                .foregroundStyle(Talan.secondary)
+            VendorBadge(code: VendorPalette.vendorCode(from: activeCard.barcode), hex: accentHex(for: activeCard))
+            Spacer()
+            Text("\(activeIndex + 1) / \(count)")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Talan.secondary)
+            if count > 1 {
+                navButton(delta: -1, size: 22, iconSize: 10, color: activeColor)
+                navButton(delta: 1, size: 22, iconSize: 10, color: activeColor)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var logoImage: some View {
+        if let cube = OnyxLogo.image {
+            let image = Image(decorative: cube, scale: 1).resizable()
+            Group {
+                if #available(iOS 18.0, *) {
+                    image.widgetAccentedRenderingMode(.fullColor).scaledToFit()
+                } else {
+                    image.scaledToFit()
+                }
+            }
+            .frame(width: 18, height: 20)
+        }
+    }
+
+    // Cover Flow 3D Photo Stage
+    private var coverFlowStage: some View {
+        let activeCard = entry.cards[activeIndex]
+        let activeColor = accent(for: activeCard)
+
+        return ZStack {
+            if count > 1 {
+                largeSidePhoto(index: wrappedIndex(-1), angle: 28, xOffset: -108)
+            }
+            if count > 2 {
+                largeSidePhoto(index: wrappedIndex(1), angle: -28, xOffset: 108)
+            }
+
+            let heroPhoto = CardPhoto(card: activeCard, cornerRadius: 12)
+                .frame(width: 158)
+                .frame(maxHeight: 154)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(activeColor.opacity(0.65), lineWidth: 1.4)
+                )
+                .shadow(color: activeColor.opacity(0.28), radius: 14, x: 0, y: 6)
+                .shadow(color: Talan.shadow.opacity(0.5), radius: 10, x: 0, y: 6)
+                .zIndex(2)
+
+            if let url = itemURL(for: activeCard.id) {
+                Link(destination: url) { heroPhoto }
+            } else {
+                heroPhoto
+            }
+        }
+    }
+
+    /// One line of vendor chips with counts, most items first; drops chips until it fits.
+    private var vendorLegend: some View {
+        let groups = Dictionary(grouping: entry.cards) { VendorPalette.vendorCode(from: $0.barcode) }
+            .sorted { $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count }
+
+        return ViewThatFits(in: .horizontal) {
+            ForEach(Array((1...max(1, groups.count)).reversed()), id: \.self) { limit in
+                HStack(spacing: 4) {
+                    ForEach(groups.prefix(limit), id: \.key) { group in
+                        VendorBadge(code: "\(group.key) \(group.value.count)", hex: accentHex(for: group.value[0]))
+                            .fixedSize()
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Four columns, as many rows as fit; the page follows the selected item.
+    private var photoGrid: some View {
+        GeometryReader { geo in
+            let gap: CGFloat = 6
+            let side = max(1, (geo.size.width - gap * 3) / 4)
+            let rows = max(1, Int((geo.size.height + gap) / (side + gap)))
+            let start = activeIndex / (rows * 4) * (rows * 4)
+
+            VStack(spacing: gap) {
+                ForEach(0..<rows, id: \.self) { row in
+                    HStack(spacing: gap) {
+                        ForEach(0..<4, id: \.self) { column in
+                            let idx = start + row * 4 + column
+                            if idx < count {
+                                gridCell(index: idx)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func gridCell(index: Int) -> some View {
+        let card = entry.cards[index]
+        let color = accent(for: card)
+        let isCurrent = index == activeIndex
+        return Button(intent: SelectWidgetCardIntent(index: index)) {
+            VStack(spacing: 2) {
+                CardPhoto(card: card, cornerRadius: 6)
+                VendorMark(color: color)
+                    .frame(height: 3)
+                Text(card.barcode)
+                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(Talan.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(3)
+            .onyxWidgetGlass(accent: isCurrent ? color : color.opacity(0.45), cornerRadius: 8, elevated: isCurrent, isGlassMode: isGlassMode)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show item \(index + 1): \(card.shape) \(card.desc)")
     }
 
     private func largeSidePhoto(index: Int, angle: Double, xOffset: CGFloat) -> some View {
@@ -697,7 +880,8 @@ struct LatestItemsView: View {
         let color = accent(for: card)
         return Button(intent: SelectWidgetCardIntent(index: index)) {
             CardPhoto(card: card, cornerRadius: 10)
-                .frame(width: 102, height: 124)
+                .frame(width: 102)
+                .frame(maxHeight: 124)
                 .onyxWidgetGlass(accent: color, cornerRadius: 10, elevated: false, isGlassMode: isGlassMode)
                 .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
                 .scaleEffect(0.88)
@@ -714,7 +898,7 @@ struct LatestItemsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(card.barcode)
                     .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(color)
+                    .foregroundStyle(Talan.text)
                     .widgetAccentable()
                     .lineLimit(1)
 
@@ -752,12 +936,9 @@ struct LatestItemsView: View {
         .padding(.trailing, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(color)
+            VendorMark(color: color)
                 .frame(width: 4)
                 .padding(.vertical, 8)
-                .clipShape(Capsule())
-                .widgetAccentable()
         }
         .onyxWidgetGlass(accent: color, cornerRadius: 11, elevated: true, isGlassMode: isGlassMode)
 
@@ -768,29 +949,39 @@ struct LatestItemsView: View {
         }
     }
 
-    private func filmstrip(activeColor: Color) -> some View {
-        let visibleCount = min(5, count)
-        let half = visibleCount / 2
-        let indices = (0..<visibleCount).map { slot in
-            wrappedIndex(slot - half)
-        }
+    /// Two rows of six; the page follows the selected item, so tapping does not reshuffle the cells.
+    private var filmstrip: some View {
+        let start = activeIndex / 12 * 12
 
-        return HStack(spacing: 6) {
-            ForEach(indices, id: \.self) { idx in
-                let card = entry.cards[idx]
-                let isCurrent = idx == activeIndex
-                let color = accent(for: card)
-                Button(intent: SelectWidgetCardIntent(index: idx)) {
-                    CardPhoto(card: card, cornerRadius: 6)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .onyxWidgetGlass(accent: isCurrent ? color : color.opacity(0.45), cornerRadius: 6, elevated: isCurrent, isGlassMode: isGlassMode)
-                        .opacity(isCurrent ? 1.0 : 0.62)
+        return VStack(spacing: 4) {
+            ForEach(0..<(count > 6 ? 2 : 1), id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(0..<6, id: \.self) { column in
+                        let idx = start + row * 6 + column
+                        if idx < count {
+                            filmstripCell(index: idx)
+                        } else {
+                            Color.clear.frame(height: 30)
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Jump to item \(idx + 1)")
             }
         }
+    }
+
+    private func filmstripCell(index: Int) -> some View {
+        let card = entry.cards[index]
+        let isCurrent = index == activeIndex
+        let color = accent(for: card)
+        return Button(intent: SelectWidgetCardIntent(index: index)) {
+            CardPhoto(card: card, cornerRadius: 6)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .onyxWidgetGlass(accent: isCurrent ? color : color.opacity(0.45), cornerRadius: 6, elevated: isCurrent, isGlassMode: isGlassMode)
+                .opacity(isCurrent ? 1.0 : 0.62)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Jump to item \(index + 1)")
     }
 
     private func controlStrip(activeColor: Color, maxDots: Int) -> some View {
@@ -803,10 +994,10 @@ struct LatestItemsView: View {
             Spacer(minLength: 4)
             HStack(spacing: 4) {
                 ForEach(0..<dotCount, id: \.self) { i in
-                    Capsule()
-                        .fill(i == activeDot ? activeColor : Color.white.opacity(0.22))
-                        .frame(width: i == activeDot ? 14 : 5, height: 4)
-                        .widgetAccentable()
+                    // With more items than dots, a dot stands for the first item of its group.
+                    let item = i == activeDot ? activeIndex : (i * count + dotCount - 1) / dotCount
+                    VendorMark(color: accent(for: entry.cards[item]))
+                        .frame(width: i == activeDot ? 14 : 5, height: i == activeDot ? 5 : 4)
                 }
             }
             Text("\(activeIndex + 1)/\(count)")
@@ -834,13 +1025,21 @@ struct LatestItemsView: View {
 
 @main
 struct OnyxLatestItemsWidget: Widget {
+    private var families: [WidgetFamily] {
+        var list: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+        if #available(iOS 27.0, *) {
+            list.append(.systemExtraLargePortrait)
+        }
+        return list
+    }
+
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetSnapshot.widgetKind, provider: LatestProvider()) { entry in
             LatestItemsView(entry: entry)
         }
         .configurationDisplayName("Latest items")
         .description("Interactive Cover Flow gallery of the newest Onyx pieces.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies(families)
         .contentMarginsDisabled()
     }
 }
