@@ -73,7 +73,7 @@
        stale cache (an old index.html that points at JS or CSS chunks a newer
        deploy deleted), so the app can never mount. Only a REAL load failure of
        a same-origin script or stylesheet, or of a lazy chunk, may unregister the
-       service worker and wipe the caches, and only once per build (2.0.0-my0z8tn1).
+       service worker and wipe the caches, and only once per build (2.0.0-my0zspyt).
 
        What it must never do: act on a timer alone. On a slow phone or a weak
        signal the 2.4 MB main chunk can take longer than any fixed timeout, and
@@ -81,7 +81,7 @@
        timers below only change the splash text and offer a plain reload. It
        also never wipes while the device is offline: nothing could be refetched. */
     (function () {
-      var BUILD = '2.0.0-my0z8tn1';
+      var BUILD = '2.0.0-my0zspyt';
       var HEAL_KEY = 'onyx_healed_build';
       var recovered = false;
       var errorShown = false; // a failure message is on screen: the slow-start hints must not overwrite it
@@ -234,7 +234,7 @@
       filter: drop-shadow(0 10px 24px rgba(0,0,0,0.6));
     }
   </style>
-  <script type="module" crossorigin src="/onyx.mx/assets/main-B2RsiqxU.js"></script>
+  <script type="module" crossorigin src="/onyx.mx/assets/main-DdWC32Gh.js"></script>
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/index-By3z5UvE.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vite-runtime-3BNxX5Sv.js">
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-react-BkX59V6x.js">
@@ -249,7 +249,7 @@
   <link rel="modulepreload" crossorigin href="/onyx.mx/assets/vendor-gsap-DDlvirwQ.js">
   <link rel="stylesheet" crossorigin href="/onyx.mx/assets/ItemTag-B8PSYN21.css">
   <link rel="stylesheet" crossorigin href="/onyx.mx/assets/ShapeFigure-BpCP3BhV.css">
-  <link rel="stylesheet" crossorigin href="/onyx.mx/assets/main-CvH3I0rk.css">
+  <link rel="stylesheet" crossorigin href="/onyx.mx/assets/main-DP4N2DCT.css">
 <link rel="manifest" href="/onyx.mx/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/onyx.mx/registerSW.js"></script></head>
 
 <body>
