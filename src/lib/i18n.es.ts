@@ -4552,4 +4552,9 @@ export const esCatalog: Record<string, string> = {
   'Requested payments': 'Pagos solicitados',
   'Upcoming payments': 'Pagos próximos',
   '{paid} of {total} paid': '{paid} de {total} pagado',
+  'This on-device model could not load. Pick Auto in Settings, AI & Models, to keep chatting.': 'Este modelo del dispositivo no pudo cargar. Elige Auto en Ajustes, IA y modelos, para seguir chateando.',
+  'The tool ran, but the model gave no answer.': 'La herramienta se ejecutó, pero el modelo no dio respuesta.',
+  '{n} of {total} pieces have no photo.': '{n} de {total} piezas no tienen foto.',
+  '{n} pieces, {units} units, {missing} without a photo.': '{n} piezas, {units} unidades, {missing} sin foto.',
+  '{n} of {total} pieces match.': '{n} de {total} piezas coinciden.',
 };

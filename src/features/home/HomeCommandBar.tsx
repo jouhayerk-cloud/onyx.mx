@@ -841,7 +841,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
             {(agent.error || voice.voiceError) && (
                 <div
                     role="alert"
-                    className="mb-2 px-3 py-1.5 rounded-xl text-xs font-semibold"
+                    className="mb-2 px-3 py-1.5 rounded-xl text-xs font-semibold break-words whitespace-pre-line max-h-[30vh] overflow-y-auto"
                     style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--ui-bad, #f87171)', border: '1px solid rgba(239,68,68,0.28)' }}
                 >
                     {[agent.error, voice.voiceError].filter(Boolean).join(' ')}

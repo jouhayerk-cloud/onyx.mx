@@ -3,7 +3,7 @@
 **Date:** 11 October 2026  
 **Target Hardware:** Apple iPhone 15 Pro (8 GB Unified Memory, A17 Pro)  
 **Target OS:** iOS 17.0+  
-**Architecture:** WKWebView native shell embedding the React 19 PWA (`https://jouhayerk-cloud.github.io/onyx.mx/`) with local on-device inference via Google EmbeddingGemma 2 (740M text+image+audio `.litertlm`, ~485 MB) powered by the official LiteRT-LM Swift package (`LiteRTLM` XCFramework v0.18.0).  
+**Architecture:** WKWebView native shell embedding the React 19 PWA (`https://jouhayerk-cloud.github.io/onyx.mx/`) with local on-device inference via Google EmbeddingGemma 2 (740M text+image+audio `.litertlm`, ~485 MB) powered by the official LiteRT-LM Swift package (`LiteRTLM` XCFramework v0.21.0).  
 **Host Station:** Windows 11 (No physical Mac; unsigned IPA compiled in GitHub Actions CI, signed locally with Free Apple ID).
 
 ---
@@ -21,7 +21,7 @@ All payloads and responses adhere to JSON dictionaries:
 
 1. **System & Model Info (`op: "info"`):**
    - **Request:** `{ "op": "info" }`
-   - **Response:** `{ "model": "google/embeddinggemma-2-740m", "dims": 256, "version": "0.18.0", "modalities": ["text", "image", "audio"] }`
+   - **Response:** `{ "model": "google/embeddinggemma-2-740m", "dims": 256, "version": "0.21.0", "modalities": ["text", "image", "audio"] }`
 
 2. **Text Batch Embedding (`op: "embed"`):**
    - **Request:** `{ "op": "embed", "kind": "query" | "document", "texts": ["task: search result | query: jarrón"] }`
@@ -167,7 +167,7 @@ Free Apple IDs issue provisioning profiles that expire exactly **7 days** (168 h
 ## 8. Unverified Technical Claims
 
 - **[UNVERIFIED]** *`pymobiledevice3` direct sandboxed AFC file transfer:* Whether a non-jailbroken device on iOS 17+ allows pushing 485 MB directly into `OnyxCompanion/Documents/Models` via `pymobiledevice3 afc` without user confirmation via the Apple Devices GUI.
-- **[UNVERIFIED]** *LiteRT-LM Swift XCFramework v0.18.0 audio conformer memory footprint on iOS 17:* While text+vision 740M operates at ~485 MB, simultaneous initialization of the optional audio conformer may require additional headroom.
+- **[UNVERIFIED]** *LiteRT-LM Swift XCFramework v0.21.0 audio conformer memory footprint on iOS 17:* While text+vision 740M operates at ~485 MB, simultaneous initialization of the optional audio conformer may require additional headroom.
 - **[UNVERIFIED]** *GitHub Actions `macos-15` runner label lifetime:* GitHub frequently updates macOS runner images; verify `macos-15` runner availability against the latest GitHub Actions runner virtual environments documentation.
 
 ---
@@ -177,7 +177,7 @@ Free Apple IDs issue provisioning profiles that expire exactly **7 days** (168 h
 
 ## 1. Resumen del Sistema y Arquitectura
 
-El acompañante iOS de Onyx.mx empaqueta nuestra aplicación web de almacén (`https://jouhayerk-cloud.github.io/onyx.mx/`) dentro de un contenedor nativo WebKit (`WKWebView`). Ejecuta inferencia local sin conexión ni costo de API usando el modelo multimodal Google EmbeddingGemma 2 (740M texto+imagen+audio `.litertlm`, ~485 MB) mediante el paquete oficial LiteRT-LM para Swift (`LiteRTLM` XCFramework v0.18.0) en iOS 17+.
+El acompañante iOS de Onyx.mx empaqueta nuestra aplicación web de almacén (`https://jouhayerk-cloud.github.io/onyx.mx/`) dentro de un contenedor nativo WebKit (`WKWebView`). Ejecuta inferencia local sin conexión ni costo de API usando el modelo multimodal Google EmbeddingGemma 2 (740M texto+imagen+audio `.litertlm`, ~485 MB) mediante el paquete oficial LiteRT-LM para Swift (`LiteRTLM` XCFramework v0.21.0) en iOS 17+.
 
 ### Contrato de Mensajería Web a Nativo
 La app web se comunica mediante `window.webkit.messageHandlers.onyxEmbed.postMessage(msg)` usando `WKScriptMessageHandlerWithReply`:
@@ -317,5 +317,5 @@ Las cuentas gratuitas de Apple ID tienen perfiles que duran exactamente **7 día
 ## 8. Afirmaciones No Verificadas [UNVERIFIED]
 
 - **[UNVERIFIED]** *Copia de archivos por CLI mediante `pymobiledevice3` AFC:* No está verificado que en iOS 17+ se puedan copiar 485 MB directamente a la carpeta de la app sin usar la interfaz de Dispositivos Apple de Windows.
-- **[UNVERIFIED]** *Consumo de memoria de la torre de audio con LiteRT-LM v0.18.0:* El modelo de texto y visión funciona dentro de los 485 MB, pero el uso simultáneo de conformer de audio en iOS 17 requiere pruebas de estrés adicionales.
+- **[UNVERIFIED]** *Consumo de memoria de la torre de audio con LiteRT-LM v0.21.0:* El modelo de texto y visión funciona dentro de los 485 MB, pero el uso simultáneo de conformer de audio en iOS 17 requiere pruebas de estrés adicionales.
 - **[UNVERIFIED]** *Disponibilidad de la etiqueta de ejecutor `macos-15` en GitHub Actions:* Las imágenes de macOS en GitHub Actions se actualizan periódicamente; comprueba la documentación oficial de GitHub si el nombre del ejecutor cambia con el tiempo.

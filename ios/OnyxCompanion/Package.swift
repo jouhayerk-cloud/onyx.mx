@@ -13,7 +13,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/google-ai-edge/LiteRT-LM", exact: "0.18.0"),
+        .package(url: "https://github.com/google-ai-edge/LiteRT-LM", exact: "0.21.0"),
     ],
     targets: [
         .target(

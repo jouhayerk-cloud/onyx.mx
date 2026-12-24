@@ -416,7 +416,7 @@ export const HomeChatPane: React.FC<HomeChatPaneProps> = ({
                 )}
 
                 {(agent.error || voice.voiceError) && (
-                    <div className="p-2.5 rounded-xl text-xs font-semibold" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--ui-bad, #f87171)', border: '1px solid rgba(239,68,68,0.28)' }}>
+                    <div className="p-2.5 rounded-xl text-xs font-semibold break-words whitespace-pre-line max-h-[30vh] overflow-y-auto" style={{ background: 'rgba(239,68,68,0.12)', color: 'var(--ui-bad, #f87171)', border: '1px solid rgba(239,68,68,0.28)' }}>
                         {agent.error || voice.voiceError}
                     </div>
                 )}

@@ -10,6 +10,7 @@ import {
     type ProviderConfig,
     type ProviderInfo,
 } from './types';
+import { parseXmlToolCalls } from './colibri';
 import { tr } from '../../i18n';
 
 export const COMPANION_INFO: ProviderInfo = {
@@ -76,13 +77,18 @@ export function isCompanionAvailable(): boolean {
 }
 
 function extractBridgeError(err: unknown, fallback: string): string {
-    if (typeof err === 'string' && err.trim()) return err.trim();
-    if (err instanceof Error && err.message.trim()) return err.message.trim();
-    if (err && typeof err === 'object' && 'message' in err) {
-        const msg = String((err as { message?: unknown }).message ?? '').trim();
-        if (msg) return msg;
-    }
-    return fallback;
+    const raw = typeof err === 'string' ? err : (err as { message?: unknown } | null)?.message;
+    const msg = String(raw ?? '').trim();
+    if (!msg) return fallback;
+    return msg.includes('Failed to initialize chat engine')
+        ? `${tr('This on-device model could not load. Pick Auto in Settings, AI & Models, to keep chatting.')}\n\n${msg}`
+        : msg;
+}
+
+/** The app parses valid tool calls; any `<tool_call>` text it leaves is malformed and must never be shown. */
+export function stripBrokenToolCalls(text: string): string {
+    if (!text.includes('<tool_call>')) return text;
+    return parseXmlToolCalls(text).text.replace(/^\s*```\w*\s*$/gm, '').trim();
 }
 
 function postToNative(op: string, payload: Record<string, unknown> = {}): Promise<any> {

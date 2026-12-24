@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/google-ai-edge/LiteRT-LM",
       "state" : {
-        "revision" : "b2f686e2ed4718fb84ec398a61dd59ca0f0aff27",
-        "version" : "0.18.0"
+        "revision" : "a38b9962f8f24a65b23d2d870770e43d7da2c8f6",
+        "version" : "0.21.0"
       }
     }
   ],

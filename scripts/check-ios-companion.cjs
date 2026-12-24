@@ -191,7 +191,7 @@ if (!plistContent.includes('LSSupportsOpeningDocumentsInPlace')) {
   process.exit(1);
 }
 
-// 7. Verify project.yml names LiteRT-LM URL and 0.18.0
+// 7. Verify project.yml names LiteRT-LM URL and 0.21.0
 const projectYmlPath = path.join(rootDir, 'ios/OnyxCompanion/project.yml');
 const projectYmlContent = fs.readFileSync(projectYmlPath, 'utf8');
 
@@ -200,8 +200,8 @@ if (!projectYmlContent.includes('https://github.com/google-ai-edge/LiteRT-LM')) 
   process.exit(1);
 }
 
-if (!projectYmlContent.includes('0.18.0')) {
-  console.error('Error: project.yml missing exact version 0.18.0');
+if (!projectYmlContent.includes('0.21.0')) {
+  console.error('Error: project.yml missing exact version 0.21.0');
   process.exit(1);
 }
 

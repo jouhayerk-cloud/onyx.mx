@@ -1,6 +1,6 @@
 # Onyx Companion (iOS)
 
-Onyx Companion is a native iOS companion app that wraps the Onyx.mx React PWA (`https://jouhayerk-cloud.github.io/onyx.mx/`) inside a `WKWebView` and executes Google EmbeddingGemma 2 locally on-device using the official Google LiteRT-LM Swift package (`v0.18.0`).
+Onyx Companion is a native iOS companion app that wraps the Onyx.mx React PWA (`https://jouhayerk-cloud.github.io/onyx.mx/`) inside a `WKWebView` and executes Google EmbeddingGemma 2 locally on-device using the official Google LiteRT-LM Swift package (`v0.21.0`).
 
 ## Architecture & Communication
 
@@ -52,7 +52,7 @@ zip -r ../OnyxCompanion-unsigned.ipa Payload
 On the first GitHub Actions CI run, verify the following:
 
 1. **XcodeGen project generation**: Confirm `xcodegen generate` succeeds and generates `OnyxCompanion.xcodeproj` targeting iOS 17.0 and iPhone family.
-2. **LiteRT-LM Package Resolution**: Ensure Swift Package Manager fetches `https://github.com/google-ai-edge/LiteRT-LM` at version `0.18.0` and downloads `CLiteRTLM.xcframework.zip` (checksum: `d765b99592d4ec3d0c9e2bd69469454af06c834861340672da1891c0c121c347`).
+2. **LiteRT-LM Package Resolution**: Ensure Swift Package Manager fetches `https://github.com/google-ai-edge/LiteRT-LM` at version `0.21.0` and downloads `CLiteRTLM.xcframework.zip` (checksum: `1bc82b9f478bd4dff4435adf8c23ebf499aa1891c44240a79476b916c7fa5ec5`).
 3. **Swift 5.9 / iOS 17 Compilation**: Confirm `EmbeddingEngine`, `EmbeddingEngineConfig`, and `OnyxEmbedBridge` compile cleanly with no missing symbols or linker errors.
 4. **Code Signing Suppression**: Ensure `CODE_SIGNING_ALLOWED=NO` and `CODE_SIGNING_REQUIRED=NO` prevent errors related to missing provisioning profiles or signing certificates.
 5. **Artifact Upload**: Confirm `OnyxCompanion-unsigned.ipa` is uploaded to workflow artifacts for Sideloadly/AltStore sideloading.

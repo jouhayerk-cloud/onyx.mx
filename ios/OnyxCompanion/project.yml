@@ -9,7 +9,7 @@ options:
 packages:
   LiteRTLM:
     url: https://github.com/google-ai-edge/LiteRT-LM
-    exactVersion: 0.18.0
+    exactVersion: 0.21.0
 targets:
   OnyxCompanion:
     type: application

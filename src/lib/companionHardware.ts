@@ -370,9 +370,13 @@ export function setNativeDockVisible(visible: boolean): void {
     handler.postMessage({ op: 'setDockVisible', visible: Boolean(visible) });
 }
 
-/** Hides the native camera trigger while a tools tray covers its corner. No-op outside the companion app. */
-export function setNativeCameraTriggerVisible(visible: boolean): void {
-    getMessageHandlers()?.onyxChrome?.postMessage({ op: 'setCameraTriggerVisible', visible });
+const cameraTriggerCovers = new Set<string>();
+
+/** Hides the native camera trigger while anything covers its corner (tools tray, open island). No-op outside the companion app. */
+export function setNativeCameraTriggerCovered(by: 'tray' | 'island', covered: boolean): void {
+    if (covered) cameraTriggerCovers.add(by);
+    else cameraTriggerCovers.delete(by);
+    getMessageHandlers()?.onyxChrome?.postMessage({ op: 'setCameraTriggerVisible', visible: cameraTriggerCovers.size === 0 });
 }
 
 /** Gives the native controls (status pill, camera trigger, status bar) the app theme's look. No-op outside the companion app. */

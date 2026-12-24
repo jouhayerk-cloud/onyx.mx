@@ -8,6 +8,7 @@ import { onyxAgentPhaseAtom } from '../onyxAgent/agentState';
 import { useIslandNotifications, pushNotification } from './notify/store';
 import { useSheetDrag } from './useSheetDrag';
 import { tr } from '../../lib/i18n';
+import { setNativeCameraTriggerCovered } from '../../lib/companionHardware';
 import { islandModeAtom, islandPaneAtom, islandStackOpenAtom, islandChanDraftAtom, expressionForKind, islandDeployAtom, islandSizeAtom, type IslandReadout, type IslandPane, type IslandDeploy } from './islandState';
 import { SPRING, SPRING_BOUNCY, FACE_DEPLOY_DELAY_MS } from './motion/tokens';
 import { allToolsAtom, pinnedToolsAtom, isToolPinned, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
@@ -430,6 +431,13 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
       const el = document.getElementById('onyx-island-announcer');
       if (el) el.textContent = tr('Onyx command surface expanded');
     }
+  }, [mode]);
+
+  // the open panel puts Chan's Send button under the companion's camera trigger
+  useEffect(() => {
+    if (mode !== 'surface') return;
+    setNativeCameraTriggerCovered('island', true);
+    return () => setNativeCameraTriggerCovered('island', false);
   }, [mode]);
 
   const name = displayNameOf(user);

@@ -38,6 +38,7 @@ import { onyxAgentMessagesAtom, onyxAgentHistoryOwnerAtom, saveHistory, clearHis
 import { getRoute, type Route } from '../../lib/ai/routing';
 import { getProviderConfig, hasProviderKey } from '../../lib/ai/providerKeys';
 import { getProvider, isColibriAvailable } from '../../lib/ai/providers';
+import { stripBrokenToolCalls } from '../../lib/ai/providers/companion';
 import type { AiProviderImpl, ChatResult, ChatToolCall, ChatToolDef, ChatTurn, ProviderConfig } from '../../lib/ai/providers/types';
 import { aiErrorMessage, classifyGeminiChatError } from '../../lib/ai/errors';
 import { GEMINI_CHAT_FALLBACK_CHAIN } from '../../lib/ai/models';
@@ -96,14 +97,17 @@ function itemHasPhoto(item: InventoryItem): boolean {
     );
 }
 
-/** Single-line non-financial summary for on-device prompts (excludes barcodes, costs, vendor full names). */
-function formatSafeCompanionItem(item: InventoryItem): string {
-    const title = String(item.short_description || item.description || item.label || 'Piece')
+function companionItemTitle(item: InventoryItem): string {
+    return String(item.short_description || item.description || item.label || 'Piece')
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
-        .slice(0, 60);
-    const parts: string[] = [title || 'Piece'];
+        .slice(0, 60) || 'Piece';
+}
+
+/** Single-line non-financial summary for on-device prompts (excludes barcodes, costs, vendor full names). */
+function formatSafeCompanionItem(item: InventoryItem): string {
+    const parts: string[] = [companionItemTitle(item)];
     if (item.color) parts.push(`color=${String(item.color).trim()}`);
     if (item.shape) parts.push(`shape=${String(item.shape).trim()}`);
     if (item.material) parts.push(`material=${String(item.material).trim()}`);
@@ -116,6 +120,8 @@ function formatSafeCompanionItem(item: InventoryItem): string {
 
 interface CompanionGrounding {
     context: string;
+    /** Shown when the model gives no usable answer. */
+    answer: string;
     matchedIds: string[];
     title: string;
     disableTools: boolean;
@@ -141,6 +147,10 @@ function buildCompanionGrounding(query: string, items: readonly InventoryItem[])
         ].join('\n');
         return {
             context,
+            answer: [
+                trf('{n} of {total} pieces have no photo.', { n: missing.length, total: active.length }),
+                ...missing.slice(0, 10).map((i) => `- ${companionItemTitle(i)}`)
+            ].join('\n'),
             matchedIds: missing.slice(0, 24).map((i) => String(i.id ?? i.row)).filter(Boolean),
             title: tr('Pieces without photo'),
             disableTools: true
@@ -171,6 +181,7 @@ function buildCompanionGrounding(query: string, items: readonly InventoryItem[])
                 `By status: ${topStatuses}`,
                 `Top workbooks: ${topBooks}`
             ].join('\n'),
+            answer: trf('{n} pieces, {units} units, {missing} without a photo.', { n: active.length, units: totalUnits, missing: missingCount }),
             matchedIds: [],
             title: tr('Inventory Summary'),
             disableTools: true
@@ -200,6 +211,10 @@ function buildCompanionGrounding(query: string, items: readonly InventoryItem[])
         context: [
             `Matched ${matches.length} piece(s) out of ${active.length}`,
             lines.join('\n') + (matches.length > 12 ? `\n...and ${matches.length - 12} more.` : '')
+        ].join('\n'),
+        answer: [
+            trf('{n} of {total} pieces match.', { n: matches.length, total: active.length }),
+            ...matches.slice(0, 10).map((i) => `- ${companionItemTitle(i)}`)
         ].join('\n'),
         matchedIds: matches.slice(0, 24).map((i) => String(i.id ?? i.row)).filter(Boolean),
         title: trimmed.slice(0, 48),
@@ -420,14 +435,14 @@ CRITICAL ACTION RULE: Never claim, narrate, or pretend to execute an action or t
     }, [userName, appLanguage, options.systemPrompt]);
 
     // Compact prompt (<650 chars) so OnyxChatBridge.swift's 900-char base cap never drops these rules.
+    // The app adds the tool-call format itself, only when tools are sent: naming it here made Apple's model invent calls.
     const companionSystemPrompt = useMemo(() => {
         return `You are Onyx Intelligence, a warehouse assistant for ${userName}. Reply in ${appLanguage === 'es' ? 'SPANISH' : 'ENGLISH'}.
 STRICT RULES:
 1. NEVER invent, guess, or fabricate item names, counts, vendors, prices, or JSON.
 2. Answer ONLY using facts in [REAL WAREHOUSE DATA] or tool outputs. If 0 items match, say none were found.
 3. Do NOT output raw JSON, code blocks, or fake status lines.
-4. Never read out Tag IDs/barcodes in text.
-5. If calling a tool, output ONLY the <tool_call> block and no answer text.`;
+4. Never read out Tag IDs/barcodes in text.`;
     }, [userName, appLanguage]);
 
     const callGemini = async (apiKey: string, contents: any[], tools: any[], model: string, signal: AbortSignal) => {
@@ -604,10 +619,11 @@ STRICT RULES:
             };
 
             let activeCompanionTools: any[] | undefined;
+            let grounding: CompanionGrounding | null = null;
             if (chatSetup?.ok && !effectiveViaGemini) {
                 try {
                     if (route.provider === 'companion') {
-                        const grounding = buildCompanionGrounding(finalInput, store.get(inventoryAtom) || []);
+                        grounding = buildCompanionGrounding(finalInput, store.get(inventoryAtom) || []);
                         let groundedContents = contents;
                         if (grounding) {
                             groundedContents = contents.map((c, idx) =>
@@ -666,11 +682,14 @@ STRICT RULES:
 
             while (iter < 6 && !signal.aborted) {
                 const parts = resp.candidates?.[0]?.content?.parts || [];
-                const calls = parts.filter((p: any) => p.functionCall);
+                const viaCompanion = route.provider === 'companion' && !effectiveViaGemini;
+                // the records are already in the prompt and no tools were sent: any call here is made up
+                const textOnly = viaCompanion && grounding?.disableTools === true;
+                const calls = textOnly ? [] : parts.filter((p: any) => p.functionCall);
                 const textParts = parts.filter((p: any) => typeof p.text === 'string' && p.text).map((p: any) => p.text);
                 let modelText: string | undefined = textParts.length > 0 ? textParts.join('\n') : undefined;
 
-                if (calls.length === 0 && modelText) {
+                if (calls.length === 0 && modelText && !textOnly) {
                     const unexecutedTool = allDefinitions.find((d: any) =>
                         d?.name && !executedTools.has(d.name) && new RegExp(`\\b${d.name}\\b`).test(modelText!)
                     );
@@ -704,6 +723,12 @@ STRICT RULES:
                             modelText = tr("I could not run that.");
                         }
                     }
+                }
+
+                if (viaCompanion && calls.length === 0) {
+                    modelText = stripBrokenToolCalls(modelText ?? '')
+                        || grounding?.answer
+                        || (executedTools.size > 0 ? tr('The tool ran, but the model gave no answer.') : tr('I could not run that.'));
                 }
 
                 // Small local models can emit hallucinated JSON/items alongside a tool call; show text only on final turns.

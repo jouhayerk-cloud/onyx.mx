@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { buildRefractionMap } from '../onyxIsland/IslandRefraction';
 import { useSheetDrag } from '../onyxIsland/useSheetDrag';
-import { setNativeCameraTriggerVisible } from '../../lib/companionHardware';
+import { setNativeCameraTriggerCovered } from '../../lib/companionHardware';
 import './submenuDock.css';
 import './submenuTray.css';
 
@@ -124,7 +124,7 @@ export const SubmenuDock: React.FC<{ children: React.ReactNode }> = ({ children 
     window.addEventListener('resize', apply);
     vv?.addEventListener('resize', apply);
     vv?.addEventListener('scroll', apply);
-    setNativeCameraTriggerVisible(false);
+    setNativeCameraTriggerCovered('tray', true);
     return () => {
       ro.disconnect();
       mo.disconnect();
@@ -132,7 +132,7 @@ export const SubmenuDock: React.FC<{ children: React.ReactNode }> = ({ children 
       vv?.removeEventListener('resize', apply);
       vv?.removeEventListener('scroll', apply);
       host?.style.removeProperty('--tray-h');
-      setNativeCameraTriggerVisible(true);
+      setNativeCameraTriggerCovered('tray', false);
     };
   }, [mounted, rect, phone]);
 

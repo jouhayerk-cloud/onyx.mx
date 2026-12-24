@@ -63,10 +63,11 @@ actor ChatWorker {
             self.activeModelURL = nil
         }
 
-        let cacheDirURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-            .first?
-            .appendingPathComponent("LiteRTLM", isDirectory: true)
-        if let cacheDirURL = cacheDirURL {
+        // One cache folder per runtime version: compiled files left by another version can break loading.
+        let cachesURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        let cacheDirURL = cachesURL?.appendingPathComponent("LiteRTLM-0.21.0", isDirectory: true)
+        if let cachesURL, let cacheDirURL {
+            try? FileManager.default.removeItem(at: cachesURL.appendingPathComponent("LiteRTLM", isDirectory: true))
             try? FileManager.default.createDirectory(at: cacheDirURL, withIntermediateDirectories: true)
         }
         let cacheDirPath = cacheDirURL?.path
@@ -160,7 +161,7 @@ actor ChatWorker {
             "path": modelURL?.path ?? "",
             "backend": "GPU (Metal) / CPU",
             "contextWindow": 4096,
-            "version": "0.18.0",
+            "version": "0.21.0",
             "appleOnDevice": appleReason ?? "available",
             "appleOnDeviceAvailable": appleAvailable
         ]
@@ -212,6 +213,7 @@ actor ChatWorker {
         let config = ConversationConfig(systemMessage: systemMessage, initialMessages: history)
 
         let conversation = try await activeEngine.createConversation(with: config)
+        defer { conversation.close() }
         let responseMessage = try await conversation.sendMessage(Message(latestUserPrompt, role: .user))
         let rawText = Self.extractText(from: responseMessage)
 
@@ -233,97 +235,16 @@ actor ChatWorker {
         tools: [[String: Any]]?,
         temperature: Double?,
         maxTokens: Int?
-    ) async throws -> [String: Any] {
-        // Enforce single active stream: abort preceding run if still active
-        activeStreamTask?.cancel()
-
-        if await shouldRouteToAppleModel(requestedModel: model) {
-            if let reason = OnyxAppleModel.unavailableReason() {
-                throw BridgeError.modelMissing("Apple on-device model unavailable: \(reason)")
-            }
-            let (appleSystem, applePrompt) = buildAppleInput(system: system, turns: turns, tools: tools)
-
-            activeStreamTask = Task {
-                do {
-                    let rawText = try await OnyxAppleModel.respond(system: appleSystem, prompt: applePrompt)
-                    if !Task.isCancelled {
-                        let (cleanText, toolCalls) = self.parseToolCalls(rawText)
-                        if !cleanText.isEmpty {
-                            await self.dispatchToJS(event: [
-                                "streamId": streamId,
-                                "type": "token",
-                                "text": cleanText
-                            ])
-                        }
-                        await self.dispatchToJS(event: [
-                            "streamId": streamId,
-                            "type": "done",
-                            "result": [
-                                "text": cleanText,
-                                "toolCalls": toolCalls,
-                                "model": OnyxAppleModel.modelId
-                            ]
-                        ])
-                    }
-                } catch {
-                    if !Task.isCancelled {
-                        await self.dispatchToJS(event: [
-                            "streamId": streamId,
-                            "type": "error",
-                            "error": error.localizedDescription
-                        ])
-                    }
-                }
-            }
-
-            return ["started": true, "streamId": streamId]
-        }
-
-        let activeEngine = try await getOrInitializeEngine(requestedModel: model)
-        let (systemInstruction, history, latestUserPrompt) = buildConversationInput(
-            system: system,
-            turns: turns,
-            tools: tools
-        )
-        let modelName = activeModelURL?.lastPathComponent ?? "qwen2.5-1.5b-instruct"
-        let systemMessage = systemInstruction.isEmpty ? nil : Message(systemInstruction, role: .system)
-        let config = ConversationConfig(systemMessage: systemMessage, initialMessages: history)
-
-        let conversation = try await activeEngine.createConversation(with: config)
-
+    ) -> [String: Any] {
+        // Single active stream: the new run waits until the preceding one has closed its conversation.
+        // Registered before any await, so Stop also works while the model is still loading.
+        let previous = activeStreamTask
+        previous?.cancel()
         activeStreamTask = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
             do {
-                let stream = conversation.sendMessageStream(Message(latestUserPrompt, role: .user))
-                var accumulatedText = ""
-
-                for try await chunk in stream {
-                    if Task.isCancelled {
-                        try? conversation.cancel()
-                        break
-                    }
-                    let token = Self.extractText(from: chunk)
-                    guard !token.isEmpty else { continue }
-                    accumulatedText += token
-
-                    await self.dispatchToJS(event: [
-                        "streamId": streamId,
-                        "type": "token",
-                        "text": token
-                    ])
-                }
-
-                if !Task.isCancelled {
-                    let (cleanText, toolCalls) = self.parseToolCalls(accumulatedText)
-                    await self.dispatchToJS(event: [
-                        "streamId": streamId,
-                        "type": "done",
-                        "result": [
-                            "text": cleanText,
-                            "toolCalls": toolCalls,
-                            "model": modelName
-                        ]
-                    ])
-                }
+                try await self.runStream(streamId: streamId, model: model, system: system, turns: turns, tools: tools)
             } catch {
                 if !Task.isCancelled {
                     await self.dispatchToJS(event: [
@@ -334,13 +255,72 @@ actor ChatWorker {
                 }
             }
         }
-
         return ["started": true, "streamId": streamId]
+    }
+
+    private func runStream(
+        streamId: String,
+        model: String?,
+        system: String?,
+        turns: [[String: Any]],
+        tools: [[String: Any]]?
+    ) async throws {
+        if await shouldRouteToAppleModel(requestedModel: model) {
+            if let reason = OnyxAppleModel.unavailableReason() {
+                throw BridgeError.modelMissing("Apple on-device model unavailable: \(reason)")
+            }
+            let (appleSystem, applePrompt) = buildAppleInput(system: system, turns: turns, tools: tools)
+            let rawText = try await OnyxAppleModel.respond(system: appleSystem, prompt: applePrompt)
+            await finishStream(streamId: streamId, rawText: rawText, model: OnyxAppleModel.modelId)
+            return
+        }
+
+        let activeEngine = try await getOrInitializeEngine(requestedModel: model)
+        try Task.checkCancellation()
+        let (systemInstruction, history, latestUserPrompt) = buildConversationInput(
+            system: system,
+            turns: turns,
+            tools: tools
+        )
+        let modelName = activeModelURL?.lastPathComponent ?? "qwen2.5-1.5b-instruct"
+        let systemMessage = systemInstruction.isEmpty ? nil : Message(systemInstruction, role: .system)
+        let config = ConversationConfig(systemMessage: systemMessage, initialMessages: history)
+
+        let conversation = try await activeEngine.createConversation(with: config)
+        defer { conversation.close() }
+
+        var accumulatedText = ""
+        for try await chunk in conversation.sendMessageStream(Message(latestUserPrompt, role: .user)) {
+            if Task.isCancelled { return }
+            let token = Self.extractText(from: chunk)
+            guard !token.isEmpty else { continue }
+            accumulatedText += token
+
+            await dispatchToJS(event: [
+                "streamId": streamId,
+                "type": "token",
+                "text": token
+            ])
+        }
+        await finishStream(streamId: streamId, rawText: accumulatedText, model: modelName)
+    }
+
+    private func finishStream(streamId: String, rawText: String, model: String) async {
+        guard !Task.isCancelled else { return }
+        let (cleanText, toolCalls) = parseToolCalls(rawText)
+        await dispatchToJS(event: [
+            "streamId": streamId,
+            "type": "done",
+            "result": [
+                "text": cleanText,
+                "toolCalls": toolCalls,
+                "model": model
+            ]
+        ])
     }
 
     func abortStream(streamId: String) {
         activeStreamTask?.cancel()
-        activeStreamTask = nil
         Task { @MainActor in
             guard let webView = self.webView else { return }
             // streamId comes from the page: JSON-encode it, never paste it into JS source.
@@ -687,7 +667,7 @@ public final class OnyxChatBridge: NSObject, WKScriptMessageHandlerWithReply {
                     let tools = dict["tools"] as? [[String: Any]]
                     let temperature = dict["temperature"] as? Double
                     let maxTokens = dict["maxTokens"] as? Int
-                    result = try await worker.startStream(
+                    result = await worker.startStream(
                         streamId: streamId,
                         model: model,
                         system: system,
