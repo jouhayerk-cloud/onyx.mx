@@ -4,8 +4,9 @@ import { useAtom, useAtomValue } from 'jotai/react';
 import { uploadItemDataAtom, userAtom } from '../../lib/atoms';
 import { supabase } from '../../lib/supabase';
 import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
-import { Database, RefreshCw, AlertTriangle, Activity, PieChart, Users, ChevronRight, History } from 'lucide-react';
-import { tr } from '../../lib/i18n';
+import { RefreshCw } from 'lucide-react';
+import { Key } from '../../components/ui';
+import { tr, trf } from '../../lib/i18n';
 
 interface InventoryStats {
     total: number;
@@ -15,52 +16,26 @@ interface InventoryStats {
     recentlyAdded: { item_id: string; name: string; created_at: string }[];
 }
 
-function StatCard({ label, value, sub, color }: { label: string; value: string | number; sub?: string; color?: string }) {
-    return (
-        <div className="group flex flex-col gap-1 transition-all">
-            <p className="text-[10px] uppercase font-black tracking-[0.3em] text-white/10 group-hover:text-white/30 transition-all">{label}</p>
-            <div className="flex items-baseline gap-3">
-                <p className={`text-4xl font-black tabular-nums tracking-tighter ${color || 'text-white'}`}>
-                    {typeof value === 'number' ? value.toLocaleString() : value}
-                </p>
-                {sub && <p className="text-[10px] font-black text-white/20 uppercase tracking-widest">{sub}</p>}
-            </div>
-            <div className="h-px w-8 bg-white/5 group-hover:w-full group-hover:bg-(--main-color)/20 transition-all duration-700 mt-1" />
-        </div>
-    );
-}
-
-function BreakdownBar({ data, title, icon: Icon }: { data: Record<string, number>; title: string; icon: any }) {
+function Breakdown({ data, title }: { data: Record<string, number>; title: string }) {
     const total = Object.values(data).reduce((a, b) => a + b, 0);
     const sorted = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 8);
     if (sorted.length === 0) return null;
 
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex items-center gap-3">
-                <Icon size={12} className="text-(--main-color)/40" />
-                <p className="text-[10px] font-black uppercase tracking-[0.4em] text-white/20">{title}</p>
-            </div>
-            <div className="flex flex-col gap-4">
-                {sorted.map(([key, count]) => {
-                    const pct = total > 0 ? (count / total) * 100 : 0;
-                    return (
-                        <div key={key} className="group relative flex flex-col gap-1.5 transition-all">
-                            <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-tight">
-                                <span className={`${key ? 'text-white/60' : 'text-white/20'} group-hover:text-white transition-all`}>{key || 'UNDEFINED'}</span>
-                                <span className="text-white/20 group-hover:text-(--main-color) font-mono transition-all">{count}</span>
-                            </div>
-                            <div className="w-full bg-white/2 h-[2px] relative overflow-hidden">
-                                <div
-                                    className="absolute inset-y-0 left-0 bg-(--main-color)/40 group-hover:bg-(--main-color) transition-all duration-1000"
-                                    style={{ width: `${pct}%` }}
-                                />
-                            </div>
+        <section className="gb-card">
+            <div className="gb-head"><h2>{title}</h2></div>
+            <ul className="ctl-breakdown">
+                {sorted.map(([key, count]) => (
+                    <li key={key}>
+                        <span>{key}</span>
+                        <span className="gb-dim gb-num">{count.toLocaleString()}</span>
+                        <div className="ctl-bar" aria-hidden="true">
+                            <i style={{ width: `${total > 0 ? (count / total) * 100 : 0}%` }} />
                         </div>
-                    );
-                })}
-            </div>
-        </div>
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }
 
@@ -137,7 +112,7 @@ export function DatabaseStatsPanel() {
     }, []);
 
     const handleAuthorize = async (id: string, source: 'inventory' | 'production') => {
-        if (!confirm(tr("Expunge this record from core storage permanently?"))) return;
+        if (!confirm(tr('Delete this record permanently?'))) return;
         setIsActing(id);
         try {
             const { error } = await supabase.from(source).delete().eq('id', id);
@@ -168,154 +143,126 @@ export function DatabaseStatsPanel() {
 
     useEffect(() => { fetchStats(); fetchDelRequests(); }, [fetchStats, fetchDelRequests]);
 
-    if (loading) return (
-        <div className="flex items-center justify-center h-64 opacity-20 scale-90">
-            <div className="flex flex-col items-center gap-6">
-                <Database size={40} className="animate-pulse text-(--main-color)" />
-                <span className="text-[10px] font-black uppercase tracking-[0.4em]">{tr("Querying Nexus...")}</span>
-            </div>
-        </div>
-    );
+    if (loading && !stats) return <section className="gb-card"><p className="gb-note">{tr('Loading inventory…')}</p></section>;
 
     if (error) return (
-        <div className="p-10 border border-red-500/20 bg-red-500/5 rounded-2xl">
-            <p className="text-red-400 text-[10px] font-black uppercase tracking-[0.3em] mb-2 flex items-center gap-3">
-                <AlertTriangle size={14} /> {tr("Critical Data Exception")}
-            </p>
-            <p className="text-white/40 text-xs font-mono">{error}</p>
-        </div>
+        <section className="gb-card" role="alert">
+            <div className="gb-head">
+                <h2>{tr('Could not load the inventory')}</h2>
+                <Key busy={loading} onClick={() => { fetchStats(); fetchDelRequests(); }}>{tr('Retry')}</Key>
+            </div>
+            <p className="gb-dim">{error}</p>
+        </section>
     );
 
     if (!stats) return null;
 
-    const activeCount = stats.byStatus['YES'] || stats.byStatus['Active'] || stats.byStatus['active'] || stats.byStatus['Catalog'] || 0;
-    const vendorCount = Object.keys(stats.byVendor).length;
+    // undefined when no row has one of these statuses: shown as "—", not 0.
+    const activeCount: number | undefined = stats.byStatus['YES'] || stats.byStatus['Active'] || stats.byStatus['active'] || stats.byStatus['Catalog'] || undefined;
+    const kpis = [
+        { label: tr('Items'), value: stats.total.toLocaleString() },
+        {
+            label: tr('Active'),
+            value: activeCount?.toLocaleString() ?? '—',
+            sub: activeCount && stats.total > 0 ? `${Math.round(activeCount / stats.total * 100)}%` : undefined,
+        },
+        { label: tr('Vendors'), value: Object.keys(stats.byVendor).length.toLocaleString() },
+        { label: tr('Shapes'), value: Object.keys(stats.byCategory).length.toLocaleString() },
+    ];
 
     return (
-        <div className="flex flex-col gap-20">
-            {/* Minimalist Sub-Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-8">
-                    <div className="flex flex-col">
-                        <span className="text-[8px] font-black uppercase tracking-[0.3em] text-white/20 mb-1">{tr("Nexus Metadata")}</span>
-                        <div className="flex items-center gap-3">
-                            <History size={12} className="text-white/20" />
-                            <span className="text-[11px] font-black text-white uppercase tracking-tighter">
-                                {tr("Last Sync:")} {lastRefreshed?.toLocaleTimeString()}
-                            </span>
-                        </div>
-                    </div>
-                    {isDev && (
-                        <div className="flex flex-col">
-                            <span className="text-[8px] font-black uppercase tracking-[0.3em] text-white/20 mb-1">{tr("Workbook Index")}</span>
-                            <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-black text-(--main-color) uppercase tracking-tighter">{itemData.workbook || 'V000'}</span>
-                                <button onClick={handleSetBook} className="text-white/10 hover:text-white transition-all"><ChevronRight size={12} /></button>
-                            </div>
-                        </div>
-                    )}
+        <>
+            <section className="gb-card">
+                <div className="gb-head">
+                    <h2>{tr('Inventory')}</h2>
+                    {lastRefreshed && <span className="gb-dim gb-num">{trf('Updated {time}', { time: lastRefreshed.toLocaleTimeString() })}</span>}
+                    <Key variant="quiet" iconOnly icon={<RefreshCw size={16} />} label={tr('Refresh')} busy={loading}
+                        onClick={() => { fetchStats(); fetchDelRequests(); }} />
                 </div>
-                <button 
-                    onClick={() => { fetchStats(); fetchDelRequests(); }}
-                    className="flex items-center gap-3 group"
-                >
-                    <span className="text-[9px] font-black uppercase tracking-[0.3em] text-white/20 group-hover:text-white transition-all">{tr("Re-Sync Nexus")}</span>
-                    <div className="w-8 h-8 rounded-full border border-white/5 flex items-center justify-center group-hover:border-(--main-color)/40 transition-all duration-700">
-                        <RefreshCw size={12} className={`text-white/20 group-hover:text-(--main-color) transition-all ${loading && 'animate-spin'}`} />
+                <dl className="ctl-kpis gb-num">
+                    {kpis.map(k => (
+                        <div key={k.label}>
+                            <dt className="gb-dim">{k.label}</dt>
+                            <dd>{k.value}{k.sub && <span className="gb-dim"> {k.sub}</span>}</dd>
+                        </div>
+                    ))}
+                </dl>
+                {isDev && (
+                    <div className="gb-row ctl-split">
+                        <span className="gb-row__main">
+                            <b>{tr('Workbook for sync')}</b>
+                            <span className="gb-dim gb-num">{itemData.workbook || '—'}</span>
+                        </span>
+                        <Key onClick={handleSetBook}>{tr('Change')}</Key>
                     </div>
-                </button>
-            </div>
+                )}
+            </section>
 
-            {/* Frameless KPIs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-16">
-                <StatCard label={tr("Infrastructure Store")} value={stats.total} />
-                <StatCard label={tr("Availability Rate")} value={activeCount} sub={stats.total > 0 ? `${Math.round(activeCount / stats.total * 100)}%` : undefined} color="text-green-500/80" />
-                <StatCard label={tr("Vendor Nodes")} value={vendorCount} color="text-(--main-color)" />
-                <StatCard label={tr("Classification Types")} value={Object.keys(stats.byCategory).length} />
-            </div>
-
-            {/* Pending expungements */}
             {delRequests.length > 0 && (
-                <div className="animate-in slide-in-from-left-4 duration-1000">
-                    <div className="flex items-center gap-4 mb-8">
-                        <AlertTriangle size={14} className="text-orange-500" />
-                        <h3 className="text-[11px] font-black uppercase tracking-[0.4em] text-orange-500/80">{tr("Quarantined records for deletion")}</h3>
-                        <div className="h-px grow bg-linear-to-r from-orange-500/20 to-transparent" />
+                <section className="gb-card">
+                    <div className="gb-head">
+                        <h2>{tr('Waiting for deletion')}</h2>
+                        <span className="gb-dim gb-num">{delRequests.length}</span>
                     </div>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    <ul className="gb-list">
                         {delRequests.map(req => (
-                            <div key={req.id} className="group relative flex items-center justify-between py-4 border-b border-white/3 hover:border-orange-500/30 transition-all">
-                                <div className="flex flex-col gap-1 min-w-0 pr-10">
-                                    <span className="text-[10px] font-black text-white/70 uppercase tracking-tighter truncate">{req.item_id || req.itemId}</span>
-                                    <span className="text-[8px] font-black text-white/20 uppercase tracking-[0.2em]">{req.source} / {req.shape || tr("Unknown")}</span>
-                                </div>
-                                <div className="flex items-center gap-2 opacity-30 group-hover:opacity-100 transition-all scale-90 group-hover:scale-100">
-                                    <button 
-                                        onClick={() => handleRestore(req.id, req.source)}
-                                        className="text-[9px] font-black uppercase tracking-widest text-green-500/50 hover:text-green-400 px-3 py-1 border border-green-500/20 rounded-full hover:bg-green-500/5 transition-all"
-                                    >{tr("Restore")}</button>
-                                    <button 
-                                        onClick={() => handleAuthorize(req.id, req.source)}
-                                        className="text-[9px] font-black uppercase tracking-widest text-red-500/50 hover:text-red-400 px-3 py-1 border border-red-500/20 rounded-full hover:bg-red-500/5 transition-all"
-                                    >{tr("Authorize Purge")}</button>
-                                </div>
-                            </div>
+                            <li key={req.id} className="gb-row">
+                                <span className="gb-row__main">
+                                    <b className="gb-num">{req.item_id || req.itemId}</b>
+                                    <span className="gb-dim">{req.source === 'inventory' ? tr('Inventory') : tr('Production')} · {req.shape || tr('Unknown')}</span>
+                                </span>
+                                <span className="ctl-acts">
+                                    <Key disabled={isActing === req.id} onClick={() => handleRestore(req.id, req.source)}>{tr('Restore')}</Key>
+                                    <Key variant="stop" disabled={isActing === req.id} onClick={() => handleAuthorize(req.id, req.source)}>{tr('Delete permanently')}</Key>
+                                </span>
+                            </li>
                         ))}
-                    </div>
-                </div>
+                    </ul>
+                </section>
             )}
 
-            {/* Distribution Matrices */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-24">
-                <BreakdownBar data={stats.byStatus} title={tr("Status Distribution")} icon={Activity} />
-                <BreakdownBar data={stats.byVendor} title={tr("Node Distribution")} icon={Users} />
-                <BreakdownBar data={stats.byCategory} title={tr("Morphology Grid")} icon={PieChart} />
+            <div className="ctl-grid">
+                <Breakdown data={stats.byStatus} title={tr('By status')} />
+                <Breakdown data={stats.byVendor} title={tr('By vendor')} />
+                <Breakdown data={stats.byCategory} title={tr('By shape')} />
             </div>
 
-            {/* Danger Zone: Extreme Override */}
             {isDev && (
-                <div className="mt-20 pt-20 border-t border-white/3">
-                    <h3 className="text-[10px] font-black uppercase tracking-[0.5em] text-red-500/40 mb-12 flex items-center gap-4">
-                        <AlertTriangle size={14} /> {tr("System Core Override")}
-                    </h3>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                        <div className="group flex flex-col gap-6 p-8 border border-white/3 rounded-3xl hover:border-red-500/30 transition-all duration-700">
-                            <div>
-                                <h4 className="text-[11px] font-black uppercase tracking-[0.3em] text-white mb-2">{tr("Expunge Nexus Cloud")}</h4>
-                                <p className="text-[9px] font-black uppercase tracking-widest text-white/20 leading-relaxed">{tr("Permanently terminate all satellite inventory nodes strictly from central cloud storage. Non-reversible procedure.")}</p>
-                            </div>
-                            <button 
-                                onClick={async () => {
-                                    if (!confirm(tr("EXPUNGE CLOUD?"))) return;
+                <section className="gb-card">
+                    <div className="gb-head"><h2>{tr('Reset data')}</h2></div>
+                    <ul className="gb-list">
+                        <li className="gb-row">
+                            <span className="gb-row__main ctl-wrap">
+                                <b>{tr('Delete cloud inventory')}</b>
+                                <span className="gb-dim">{tr('Removes every inventory item from the cloud. This cannot be undone.')}</span>
+                            </span>
+                            <span className="ctl-acts">
+                                <Key variant="stop" onClick={async () => {
+                                    if (!confirm(tr('Delete every inventory item from the cloud? This cannot be undone.'))) return;
                                     try {
                                         const { error } = await supabase.from('inventory').delete().neq('item_id', 'FORCE');
                                         if (error) throw error;
                                         fetchStats();
                                     } catch (err: any) { alert(err.message); }
-                                }}
-                                className="w-full bg-red-500/5 border border-red-500/10 py-3 rounded-full text-[9px] font-black uppercase tracking-[0.4em] text-red-500/60 hover:bg-red-500 hover:text-black transition-all duration-500"
-                            >{tr("Wipe Satellite Data")}</button>
-                        </div>
-
-                        <div className="group flex flex-col gap-6 p-8 border border-white/3 rounded-3xl hover:border-red-500/30 transition-all duration-700">
-                            <div>
-                                <h4 className="text-[11px] font-black uppercase tracking-[0.3em] text-white mb-2">{tr("Local Nexus Nuke")}</h4>
-                                <p className="text-[9px] font-black uppercase tracking-widest text-white/20 leading-relaxed">{tr("Invalidate all local cached data streams. Forces an immediate core restart and primary nexus re-sync.")}</p>
-                            </div>
-                            <button 
-                                onClick={async () => {
+                                }}>{tr('Delete all')}</Key>
+                            </span>
+                        </li>
+                        <li className="gb-row">
+                            <span className="gb-row__main ctl-wrap">
+                                <b>{tr('Clear data on this device')}</b>
+                                <span className="gb-dim">{tr('Deletes the local copy, reloads the app and syncs again.')}</span>
+                            </span>
+                            <span className="ctl-acts">
+                                <Key variant="stop" onClick={async () => {
                                     const dbs = await window.indexedDB.databases();
                                     await Promise.all(dbs.filter((d: any) => d.name?.startsWith('onyxdb')).map((d: any) => window.indexedDB.deleteDatabase(d.name!)));
                                     window.location.reload();
-                                }}
-                                className="w-full bg-red-500/5 border border-red-500/10 py-3 rounded-full text-[9px] font-black uppercase tracking-[0.4em] text-red-500/60 hover:bg-red-500 hover:text-black transition-all duration-500"
-                            >{tr("Initiate Terminal Wipe")}</button>
-                        </div>
-                    </div>
-                </div>
+                                }}>{tr('Clear and reload')}</Key>
+                            </span>
+                        </li>
+                    </ul>
+                </section>
             )}
-        </div>
+        </>
     );
 }

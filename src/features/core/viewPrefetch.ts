@@ -11,9 +11,7 @@ const viewLoaders: Record<string, () => Promise<unknown>> = {
     warehouse: () => import('../logistics/LogisticsView'),
     trucking: () => import('../logistics/LogisticsView'),
     viewer: () => import('../viewer/ViewerView'),
-    control: () => import('../control/ControlView'),
     workbook: () => import('../archived/ArchivedView'),
-    devices: () => import('../pico/devices/DevicesView'),
     'image-canvas': () => import('../imageCanvas/ImageCanvasView'),
 };
 

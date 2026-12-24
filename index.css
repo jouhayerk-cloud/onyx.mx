@@ -43,6 +43,7 @@
    stop at .ui-root through :where() guards, so it needs no !important. */
 @import "./src/styles/ui.css";
 @import "./src/styles/liquid.css";
+@import "./src/styles/board.css";
 
 html, body {
   height: 100%;

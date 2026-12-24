@@ -1,12 +1,12 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Gamepad2, ScanBarcode, Send, SlidersHorizontal, Smile } from 'lucide-react';
 import { Input, ItemTag, Key, resolveItemTag } from '../../../components/ui';
-import { inventoryAtom, storeInventoryAtom, userAtom } from '../../../lib/atoms';
+import { devicesPanelOpenAtom, inventoryAtom, storeInventoryAtom, userAtom } from '../../../lib/atoms';
 import { findItemByCode } from '../../../lib/companionHardware';
 import { vendors } from '../../../lib/consts';
 import { tr, trf } from '../../../lib/i18n';
-import { canSee } from '../../../lib/navAccess';
+import { hasDevices } from '../../../lib/navAccess';
 import { openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendServo, sendText, undoSave } from '../live/robotLink';
 import { offerKg, pairedRead, scaleOn, settingsOf, stickOf, type Scan, type Status } from '../live/robotModel';
 import { ChanFace } from './ChanFace';
@@ -50,14 +50,20 @@ function DeviceChip({ name, icon, state, dot, onOpen }: { name: string; icon: Re
     : <span className={cls}>{body}</span>;
 }
 
-/** The Devices view is the devices' own screens: Chan's face with the bubble, the stick's beside it, and the one action under them. */
-export const DevicesView: React.FC = () => {
+/**
+ * The devices' own screens: Chan's face with the bubble, the stick's beside it, and the one action under them.
+ * A card on the Dashboard, under that page's title.
+ */
+export const DevicesPanel: React.FC = () => {
   const robot = useAtomValue(robotAtom);
   const [choice, setEnabled] = useAtom(robotEnabledAtom);
   const role = useAtomValue(userAtom)?.role;
   // findItemByCode reads these from the store: subscribe so a tag is found once the inventory arrives.
   useAtomValue(inventoryAtom);
   useAtomValue(storeInventoryAtom);
+
+  const setOnScreen = useSetAtom(devicesPanelOpenAtom);
+  useEffect(() => { setOnScreen(true); return () => setOnScreen(false); }, [setOnScreen]);
 
   const [panel, setPanel] = useState<'robot' | 'stick' | null>(null);
   const [faces, setFaces] = useState(false);
@@ -67,7 +73,7 @@ export const DevicesView: React.FC = () => {
   const joyKey = useRef<HTMLButtonElement>(null);
   const [, tick] = useReducer((n: number) => n + 1, 0);
 
-  const status: Status = !(choice ?? canSee(role, 'devices')) ? 'off' : robot.status === 'off' ? 'connecting' : robot.status;
+  const status: Status = !(choice ?? hasDevices(role)) ? 'off' : robot.status === 'off' ? 'connecting' : robot.status;
   const linked = status === 'linked'; // Chan, the stick or both
   const chanOn = linked && robot.chan;
   const stick = linked ? stickOf(robot) : { online: false };
@@ -147,10 +153,10 @@ export const DevicesView: React.FC = () => {
   };
 
   return (
-    <div className="ui-root dev-root animate-fade-in">
+    <section className="gb-card dev-root">
       <div className="dev-view">
         <header className="dev-head">
-          <h1>{tr('Devices')}</h1>
+          <h2>{tr('Devices')}</h2>
           <div className="dev-chips">
             <DeviceChip name={tr('Chan')} icon={<Bot size={18} aria-hidden="true" />} dot={chan[0]} state={chan[1]} onOpen={() => setPanel('robot')} />
             {linked && (
@@ -214,7 +220,7 @@ export const DevicesView: React.FC = () => {
 
           {empty && (
             <div className="dev-empty">
-              <h2>{empty.title}</h2>
+              <h3>{empty.title}</h3>
               {empty.note && <p>{empty.note}</p>}
               {empty.action}
             </div>
@@ -269,7 +275,7 @@ export const DevicesView: React.FC = () => {
 
         {reads.length > 0 && (
           <aside className="dev-side">
-            <h2>{tr('Read earlier')}</h2>
+            <h3>{tr('Read earlier')}</h3>
             <ul className="dev-reads">
               {reads.map(r => {
                 const found = findItemByCode(r.tag);
@@ -292,8 +298,6 @@ export const DevicesView: React.FC = () => {
       </div>
 
       {panel && <DeviceSettings device={panel} onClose={() => setPanel(null)} />}
-    </div>
+    </section>
   );
 };
-
-export default DevicesView;

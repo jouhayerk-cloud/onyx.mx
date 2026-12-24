@@ -5,7 +5,7 @@ import DashboardView from './DashboardView';
 import { AdminControlCenter } from './AdminControlCenter';
 
 /**
- * Developer and Admin get the Admin Control Center (operators, edge fleet, financials).
+ * Developer and Admin get the staff Dashboard (people, devices, financials, Admin Control Center).
  * ClientBoss and ClientAccounting keep the financial dashboard they had before the Control Center existed:
  * they must never land on the operator / fleet administration screens.
  */

@@ -1,16 +1,14 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import React, { useMemo, useEffect } from 'react';
+import { useAtomValue, useSetAtom } from 'jotai';
 import {
-    exchangeRateAtom, liveExchangeRateAtom, showFinancialsAtom,
-    financeDataAtom, inventoryAtom, storeInventoryAtom, logisticsDataAtom,
-    activeViewAtom, financeTotalsAtom, currencyModeAtom
+    exchangeRateAtom, liveExchangeRateAtom,
+    financeDataAtom, inventoryAtom, logisticsDataAtom,
+    financeTotalsAtom
 } from '../../lib/atoms';
-import { useDatabase } from '../../lib/hooks';
 import { vendors, DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
 import { destinationsConfig } from '../../lib/paymentConfig';
 import { PaymentDestination } from '../../lib/Types';
 import { normalizeInventoryData, toTitleCase } from '../../lib/utils';
-import { Grid, ChevronDown } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 
 // Sections
@@ -20,9 +18,10 @@ import { InventoryStatusSection } from './sections/InventoryStatusSection';
 import { VendorAcquisitionSection } from './sections/VendorAcquisitionSection';
 import { MaterialBreakdownSection } from './sections/MaterialBreakdownSection';
 import { ExpenseSection } from './sections/ExpenseSection';
-import { DeviceFleetTile } from './sections/DeviceFleetTile';
+import './money.css';
 
-export default function DashboardView() {
+/** The financial dashboard. `embedded` returns the sections alone, for a page that already has its root and title. */
+export default function DashboardView({ embedded = false }: { embedded?: boolean }) {
     const exchangeRate = useAtomValue(exchangeRateAtom);
     const liveExchangeRate = useAtomValue(liveExchangeRateAtom);
     const currentExchangeRate = liveExchangeRate || exchangeRate;
@@ -31,13 +30,6 @@ export default function DashboardView() {
     const allInventoryItems = useAtomValue(inventoryAtom);
     const logisticsData = useAtomValue(logisticsDataAtom);
     const setFinanceTotals = useSetAtom(financeTotalsAtom);
-    
-    const [isLoading, setIsLoading] = useState(true);
-
-    useEffect(() => {
-        const t = setTimeout(() => setIsLoading(false), 800);
-        return () => clearTimeout(t);
-    }, []);
 
     const items = useMemo(() => allInventoryItems.filter(i => i.data?.status !== 'Pending Deletion'), [allInventoryItems]);
 
@@ -278,67 +270,48 @@ export default function DashboardView() {
         }));
     }, [requisitions.length, activeDestReqNetMXN, comingPaymentsByVendor, setFinanceTotals]);
 
-    if (isLoading) {
-        return (
-            <div className="h-full flex items-center justify-center">
-                <p className="text-[10px] font-black uppercase tracking-[0.3em] text-(--text-color-secondary)">{tr("Synchronizing Intelligence...")}</p>
-            </div>
-        );
-    }
-
     const totalOpsUsd = Object.values(opsBreakdown).reduce((acc, c) => acc + c.usd, 0);
     const totalOpsMxn = Object.values(opsBreakdown).reduce((acc, c) => acc + c.mxn, 0);
 
-    return (
-        <div className="flex flex-col h-full overflow-hidden relative animate-in fade-in duration-500 bg-(--app-bg)">
-            {/* Header / Global Filter Row */}
-            <div className="px-10 py-6 border-b border-white/5 flex items-center justify-between sticky top-0 bg-(--app-bg) z-20">
-                <div className="flex items-center gap-3">
-                    <Grid className="text-(--text-color)" size={20} />
-                    <h1 className="text-xl font-black uppercase tracking-widest text-(--text-color)">{tr("Dashboard")}</h1>
-                </div>
-            </div>
-
-            <div className="grow min-h-0 overflow-y-auto custom-scrollbar px-10 space-y-12 pt-6 pb-24">
-                {/* KPI Strip */}
-                <KpiStrip 
-                    totalItems={globalTotals.totalItems}
-                    totalAcqUsd={globalTotals.totalAcqValueUsd}
-                    totalAcqMxn={globalTotals.totalAcqValueMxn}
-                    totalLiabilityMxn={globalTotals.totalLiabilityMxn}
-                    totalLiabilityUsd={globalTotals.totalLiabilityMxn / currentExchangeRate}
-                    logisticsSpendMxn={globalTotals.logisticsSpendMxn}
-                    logisticsSpendUsd={globalTotals.logisticsSpendUsd}
-                    opsSpendMxn={totalOpsMxn}
-                    opsSpendUsd={totalOpsUsd}
-                    currentExchangeRate={currentExchangeRate}
-                />
-
-                {/* Finance Summary Section */}
-                <FinanceSummarySection 
+    const sections = (
+        <div className="gb-stack money">
+            <KpiStrip
+                totalItems={globalTotals.totalItems}
+                totalAcqUsd={globalTotals.totalAcqValueUsd}
+                totalAcqMxn={globalTotals.totalAcqValueMxn}
+                totalLiabilityMxn={globalTotals.totalLiabilityMxn}
+                totalLiabilityUsd={globalTotals.totalLiabilityMxn / currentExchangeRate}
+                logisticsSpendMxn={globalTotals.logisticsSpendMxn}
+                logisticsSpendUsd={globalTotals.logisticsSpendUsd}
+                opsSpendMxn={totalOpsMxn}
+                opsSpendUsd={totalOpsUsd}
+                currentExchangeRate={currentExchangeRate}
+            />
+            <div className="money-cols">
+                <FinanceSummarySection
                     globalTotals={globalTotals}
                     currentExchangeRate={currentExchangeRate}
                     requisitions={requisitions}
                     comingPaymentsByVendor={comingPaymentsByVendor}
                     activeDestReqNetMXN={activeDestReqNetMXN}
                 />
-
-                {/* Inventory Status Section */}
                 <InventoryStatusSection groupedLogistics={globalTotals.groupedLogistics} />
-
-                {/* Vendor Acquisition Section */}
                 <VendorAcquisitionSection vendorSummaries={vendorSummaries} currentExchangeRate={currentExchangeRate} />
-
-                {/* Material Breakdown Section */}
                 <MaterialBreakdownSection attributeStats={attributeStats} />
+            </div>
+            <ExpenseSection opsBreakdown={opsBreakdown} />
+        </div>
+    );
 
-                {/* Expense Section */}
-                <ExpenseSection opsBreakdown={opsBreakdown} />
+    if (embedded) return sections;
 
-                {/* Device Fleet Tile */}
-                <div className="flex justify-end mt-12">
-                    <DeviceFleetTile />
-                </div>
+    return (
+        <div className="ui-root gb">
+            <div className="gb__in">
+                <header className="gb-top">
+                    <h1>{tr("Dashboard")}</h1>
+                </header>
+                {sections}
             </div>
         </div>
     );

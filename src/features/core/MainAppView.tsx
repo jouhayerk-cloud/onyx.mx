@@ -4,6 +4,7 @@ import './topbarOverlay.css';
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react';
 import {
     activeViewAtom,
+    adminViewModeAtom,
     createViewActiveTabAtom,
     logisticsSubTabAtom,
     financeSubTabAtom,
@@ -42,7 +43,7 @@ import {
     isPaymentWizardOpenAtom
 } from '../../lib/atoms';
 import { isPrintCenterOpenAtom } from '../print/printState';
-import { viewAllowed, homeViewFor } from '../../lib/navAccess';
+import { DASHBOARD_SECTION, canSee, viewAllowed, homeViewFor } from '../../lib/navAccess';
 import {
     Shield, Upload, Store, CreditCard, Truck, Package, MapPin,
     ChevronRight, ArrowLeft, Zap, Globe, LogOut, Settings, BarChart3, LayoutDashboard, Pipette, Search, Layers, ShoppingBag,
@@ -74,7 +75,6 @@ import { ErrorBoundary } from '../../components/ErrorBoundary';
 // ── Lazy-loaded route views ────────────────────────────────────────────────────
 // These chunks are only downloaded when the user navigates to that view.
 // Saves ~2-3MB of JS parse time on initial load.
-const ControlView        = React.lazy(() => import('../control/ControlView').then(m => ({ default: m.ControlView })));
 const UploadView         = React.lazy(() => import('../upload/UploadView').then(m => ({ default: m.UploadView })));
 // Dev only review board of the Type figures, photos and axonometric icons (activeView 'typeboard'); not in the production bundle.
 const TypeAuditBoard     = import.meta.env.DEV ? React.lazy(() => import('../entry/typeBoard/TypeAuditBoard').then(m => ({ default: m.TypeAuditBoard }))) : null;
@@ -104,7 +104,6 @@ const NFCWizard          = React.lazy(() => import('../logistics/LabelWizard').t
 const PackWizard         = React.lazy(() => import('../logistics/PackWizard').then(m => ({ default: m.PackWizard })));
 const CratePackingManager = React.lazy(() => import('../logistics/CratePackingManager').then(m => ({ default: m.CratePackingManager })));
 const ItemsPayWizard     = React.lazy(() => import('../finance/ItemsPayWizard').then(m => ({ default: m.ItemsPayWizard })));
-const DevicesView        = React.lazy(() => import('../pico/devices/DevicesView').then(m => ({ default: m.DevicesView })));
 const PackagingStudio    = React.lazy(() => import('../packaging/PackagingStudio').then(m => ({ default: m.PackagingStudio })));
 const ImageCanvasView    = React.lazy(() => import('../imageCanvas/ImageCanvasView').then(m => ({ default: m.ImageCanvasView })));
 const GalleryView        = React.lazy(() => import('../gallery/GalleryView').then(m => ({ default: m.GalleryView })));
@@ -118,6 +117,7 @@ export function MainAppView() {
     const initialPackagingSpec = useAtomValue(packagingStudioInitialSpecAtom);
     const [user] = useAtom(userAtom);
     const [activeView, setActiveView] = useAtom(activeViewAtom);
+    const setAdminViewMode = useSetAtom(adminViewModeAtom);
     const setUniversalView = useSetAtom(universalViewAtom);
     const setTagId = useSetAtom(tagIdAtom);
     const workflowStep = useAtomValue(workflowStepAtom);
@@ -247,8 +247,13 @@ export function MainAppView() {
     // (a vendor who last left Finances open, a client boss with no Home) lands on the role's own first entry.
     useEffect(() => {
         const role = user?.role;
-        if (role && !viewAllowed(role, activeView as string)) setActiveView(homeViewFor(role) as any);
-    }, [user?.role, activeView, setActiveView]);
+        if (!role || viewAllowed(role, activeView as string)) return;
+        const section = DASHBOARD_SECTION[activeView as string];
+        if (section && canSee(role, 'dashboard')) {
+            setAdminViewMode(section);
+            setActiveView('dashboard');
+        } else setActiveView(homeViewFor(role) as any);
+    }, [user?.role, activeView, setActiveView, setAdminViewMode]);
 
     useEffect(() => {
         if (typeof document !== 'undefined') {
@@ -316,7 +321,10 @@ export function MainAppView() {
         // Each case is wrapped in Suspense at the switch level — chunk downloads
         // show the ViewSkeleton while the JS is loading.
         switch (activeView as string) {
-            case 'control': return <ControlView />;
+            // Sections of the Dashboard now: the effect above moves there.
+            case 'control':
+            case 'devices':
+            case 'pico-bridge': return null;
             case 'dashboard': return (user?.role === 'Developer' || user?.role === 'Admin' || user?.role === 'ClientBoss' || user?.role === 'ClientAccounting') ? <AdminDashboard /> : <InventoryView />;
             // Overview summarises finances and inventory: Admin and Developer only (never vendors or client roles).
             case 'overview': return (user?.role === 'Developer' || user?.role === 'Admin') ? <AdminDashboard /> : <InventoryView />;
@@ -340,8 +348,6 @@ export function MainAppView() {
                 return <ViewerView onOpenArtifact={(id) => { setUniversalView('tag'); setTagId(id); }} />;
             case 'onyx': return <OnyxAgentPage />;
             case 'onyx-reg': return <RegStorePreview />;
-            case 'pico-bridge': return <DevicesView />;
-            case 'devices': return <DevicesView />;
             case 'image-canvas': return (user?.role === 'Developer' || user?.role === 'Admin') ? <ImageCanvasView /> : <InventoryView />;
             case 'gallery': return (user?.role === 'Developer' || user?.role === 'Admin') ? <GalleryView /> : <InventoryView />;
 

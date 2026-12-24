@@ -1,18 +1,13 @@
-/* Devices view: Chan's screen, the action under it, and the settings panel.
+/* Devices panel: Chan's screen, the action under it, and the settings panel.
    Chrome reads --ui-* / --lq-* so Talan and Aqua follow; the face and bubble keep the device's own colours. */
 
+/* The panel is the query container, so it lays out by its own width. */
 .dev-root {
   container-type: inline-size;
   width: 100%;
   min-width: 0;
-  min-height: 100%;
-  padding: 76px 20px 36px;
   color: var(--ui-ink);
   font: 400 14px/1.4 var(--ui-font-body);
-}
-
-@media (max-width: 768px) {
-  .dev-root { padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 92px); }
 }
 
 .dev-view {
@@ -25,7 +20,7 @@
 }
 
 .dev-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-.dev-head h1 { flex: 1 1 100%; margin: 0; font: 700 22px/1.1 var(--ui-font-display); }
+.dev-head h2 { flex: 1 1 100%; margin: 0; font: 650 17px/1.25 var(--ui-font-body); }
 .dev-chips { display: flex; gap: 8px; width: 100%; }
 
 .dev-chip,
@@ -98,7 +93,7 @@ button.dev-chip { cursor: pointer; }
 .dev-note { margin: 0; color: var(--ui-dim); font-size: 12.5px; text-align: center; }
 
 .dev-empty { display: grid; justify-items: center; gap: 8px; padding: 6px 8px; text-align: center; }
-.dev-empty h2 { margin: 0; font-size: 18px; }
+.dev-empty h3 { margin: 0; font-size: 18px; }
 .dev-empty p { max-width: 44ch; margin: 0; color: var(--ui-dim); }
 
 .dev-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -173,7 +168,7 @@ button.dev-chip { cursor: pointer; }
 .dev-joy__hint { margin: 0; color: var(--ui-dim); font-size: 12px; }
 
 .dev-side { grid-area: side; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; }
-.dev-side h2 { margin: 0; color: var(--ui-dim); font-size: 13px; }
+.dev-side h3 { margin: 0; color: var(--ui-dim); font-size: 13px; }
 .dev-reads { margin: 0; padding: 0; list-style: none; overflow: hidden; border-radius: 14px; background-image: var(--lq-sheen); box-shadow: var(--lq-highlight); }
 .dev-reads li + li { border-top: 1px solid var(--ui-edge); }
 .dev-reads button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -185,7 +180,7 @@ button.dev-chip { cursor: pointer; }
 
 @container (min-width: 760px) {
   .dev-view { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "head head" "main side"; gap: 16px 20px; }
-  .dev-head h1 { flex: 0 0 auto; }
+  .dev-head h2 { flex: 0 0 auto; }
   .dev-chips { width: auto; margin-left: auto; }
   .dev-chip { flex: 0 0 auto; min-width: 148px; }
   .dev-root .dev-act .ui-key--go { flex: 1 1 0; }
@@ -199,6 +194,10 @@ button.dev-chip { cursor: pointer; }
   .dev-chip > svg { display: none; }
   .dev-chip small { overflow: hidden; }
 }
+
+/* Inside a card the card is the one blurred layer: nothing in it blurs again. */
+.dev-root :is(.dev-chip:not(.dev-chip--off), .dev-reads, .dev-pop),
+.dev-root .dev-say .ui-input { background-color: var(--lq-fill-control); backdrop-filter: none; }
 
 /* ── Settings panel (portalled to <body>, so not under .dev-root) ─────── */
 .ui-root.ui-drawer.dev-sheet { width: min(392px, 100vw); }
@@ -235,7 +234,6 @@ html .ui-root.dev-sheet input[type="checkbox"].dev-switch:checked::after { left:
 
 @media (prefers-reduced-motion: reduce) {
   .dev-root .ui-key, .ui-root.dev-sheet, .ui-root.dev-sheet :is(.ui-key, .ui-seg__opt) { animation: none; transition: none; }
-  .dev-root.animate-fade-in { animation: none; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

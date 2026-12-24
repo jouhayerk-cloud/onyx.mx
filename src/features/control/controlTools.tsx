@@ -1,11 +1,9 @@
 import React from 'react';
-import { useAtom, useAtomValue } from 'jotai';
-import { Download, Shield, Users, Cpu, BarChart3, Radio } from 'lucide-react';
+import { useAtomValue } from 'jotai';
+import { Download } from 'lucide-react';
 import { tr } from '../../lib/i18n';
-import { userAtom, adminViewModeAtom, localStatusOpenAtom } from '../../lib/atoms';
-import { ONYX_MESH_TOPOLOGY } from '../../lib/network/localMeshMap';
+import { adminViewModeAtom, userAtom } from '../../lib/atoms';
 import { useRegisterTools, type ToolDescriptor, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
-import { isStaffRole, isFinanceRole } from '../core/miscViewTools';
 
 export interface ControlHandlers {
   handleShopifyExportXLSX: () => void;
@@ -16,68 +14,9 @@ export interface ControlHandlers {
   handleMasterExportXLSX_V3: () => void;
 }
 
-/** Builds the command tool entries for the Control view, wired to the given handlers. */
+/** Builds the command tool entries for the Admin Control Center section, wired to the given handlers. */
 export function useControlTools(handlers: ControlHandlers): ToolDescriptor[] {
-  const [adminViewMode, setAdminViewMode] = useAtom(adminViewModeAtom);
-  const [localStatusOpen, setLocalStatusOpen] = useAtom(localStatusOpenAtom);
-  const user = useAtomValue(userAtom);
-  const staff = isStaffRole(user?.role);
-  const finance = isFinanceRole(user?.role);
   const tools: ToolDescriptor[] = [];
-
-  // 1. People & Devices Tab Selector (Docked Left of Face)
-  if (staff) tools.push({
-    id: 'control.tab.operators',
-    moduleId: 'control',
-    label: tr('People & Devices'),
-    short: 'People',
-    title: tr('Connected Operators, Registered Operatives & Edge Fleet'),
-    icon: Users,
-    kind: 'toggle',
-    group: tr('Navigation'),
-    dock: 'left',
-    order: 10,
-    pinned: true,
-    essential: true,
-    pressed: adminViewMode === 'active_devices',
-    run: () => setAdminViewMode('active_devices')
-  });
-
-  // 2. Financials Tab Selector (Docked Right of Face)
-  if (finance) tools.push({
-    id: 'control.tab.financials',
-    moduleId: 'control',
-    label: tr('Financials'),
-    short: 'Finances',
-    title: tr('KPI & Financial Intelligence Core'),
-    icon: BarChart3,
-    kind: 'toggle',
-    group: tr('Navigation'),
-    dock: 'right',
-    order: 20,
-    pinned: true,
-    essential: true,
-    pressed: adminViewMode === 'financials',
-    run: () => setAdminViewMode('financials')
-  });
-
-  // 3. Local AI & Mesh Status Toggle (Docked Right of Face)
-  if (staff) tools.push({
-    id: 'control.local-status',
-    moduleId: 'control',
-    label: tr('Local AI & Mesh'),
-    short: 'Local',
-    title: tr('Local Colibrì Models & LAN Mesh Status'),
-    icon: Radio,
-    kind: 'toggle',
-    group: tr('Presence'),
-    dock: 'right',
-    order: 30,
-    pinned: true,
-    essential: true,
-    pressed: localStatusOpen,
-    run: () => setLocalStatusOpen(v => !v)
-  });
 
   // Export actions in expanded surface
   tools.push({
@@ -136,7 +75,8 @@ export function useControlTools(handlers: ControlHandlers): ToolDescriptor[] {
 export const ControlToolsRegistrar: React.FC<{ handlers: ControlHandlers }> = ({ handlers }) => {
   const user = useAtomValue(userAtom);
   const islandEnabled = useAtomValue(islandCommandsEnabledAtom);
-  const allowed = (user?.role === 'Developer' || user?.role === 'Admin' || user?.role === 'ClientBoss') && islandEnabled;
+  const open = useAtomValue(adminViewModeAtom) === 'control';
+  const allowed = open && (user?.role === 'Developer' || user?.role === 'Admin') && islandEnabled;
   const tools = useControlTools(handlers);
 
   useRegisterTools('control', tools, allowed);

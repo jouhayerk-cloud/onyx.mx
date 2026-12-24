@@ -14,7 +14,7 @@ import {
 } from '../../lib/atoms';
 import { vendors } from '../../lib/consts';
 import { NON_VENDOR_CODES } from '../entry/entryModel';
-import { viewAllowed } from '../../lib/navAccess';
+import { DASHBOARD_SECTION, viewAllowed } from '../../lib/navAccess';
 import { tr } from '../../lib/i18n';
 import { onyxAgentActivityAtom } from '../onyxAgent/agentState';
 import {
@@ -305,7 +305,7 @@ export const HomeView: React.FC = () => {
                     focusStage('search');
                     break;
                 case 'navigate_view':
-                    if (viewAllowed(role, action.view)) setActiveView(action.view as any);
+                    if (viewAllowed(role, action.view) || DASHBOARD_SECTION[action.view]) setActiveView(action.view as any);
                     break;
                 case 'open_payments':
                     setPaymentsConfig({

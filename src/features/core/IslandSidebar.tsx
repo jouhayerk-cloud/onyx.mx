@@ -13,7 +13,7 @@ import {
 import {
     Shield, CreditCard, Truck, Package, MapPin,
     ChevronRight, Zap, BarChart3, LayoutDashboard, Pipette, Layers,
-    Box, Cuboid, BadgeDollarSign, Rotate3d, Cpu, Shapes, Album, Printer,
+    Box, Cuboid, BadgeDollarSign, Rotate3d, Shapes, Album, Printer,
     ChevronsLeft, ChevronsRight, House, FilePlus2, Store,
     Settings,
 } from 'lucide-react';
@@ -687,18 +687,7 @@ export const IslandSidebar: React.FC = () => {
                             isHoverPeek={isHoverPeek}
                         />
                     )}
-                    {see('showroom') && (
-                        <NavItem
-                            icon={Store}
-                            label={tr("Showroom")}
-                            isActive={activeView === 'showroom' || activeView === 'store'}
-                            view="showroom"
-                            action={() => { switchView('showroom'); handleMobileHide(); }}
-                            isCompact={isCompact}
-                            isRail={isRail}
-                            isHoverPeek={isHoverPeek}
-                        />
-                    )}
+                    {/* Showroom is hidden from the sidebar for now (24 Dec 2026). The view stays, and Home still opens it. */}
                     {see('inventory') && (
                         <NavItem
                             icon={Album}
@@ -739,19 +728,7 @@ export const IslandSidebar: React.FC = () => {
                 </SidebarSection>
 
                 {/* Developer only. Labs (Process, 3D and AR) is hidden: those views stay in the code as legacy examples. */}
-                <SidebarSection title={tr("Developer")} show={see('control') || see('archived') || see('devices')} isCompact={isCompact} isRail={isRail} isHoverPeek={isHoverPeek}>
-                    {see('control') && (
-                        <NavItem
-                            icon={Shield}
-                            label={tr("Admin Control Center")}
-                            isActive={activeView === 'control'}
-                            view="control"
-                            action={() => { switchView('control'); handleMobileHide(); }}
-                            isCompact={isCompact}
-                            isRail={isRail}
-                            isHoverPeek={isHoverPeek}
-                        />
-                    )}
+                <SidebarSection title={tr("Developer")} show={see('archived')} isCompact={isCompact} isRail={isRail} isHoverPeek={isHoverPeek}>
                     {see('archived') && (
                         <NavItem
                             icon={Layers}
@@ -764,20 +741,8 @@ export const IslandSidebar: React.FC = () => {
                             isHoverPeek={isHoverPeek}
                         />
                     )}
-                    {see('devices') && (
-                        <NavItem
-                            icon={Cpu}
-                            label={tr("Devices")}
-                            isActive={activeView === 'devices'}
-                            view="devices"
-                            action={() => { switchView('devices'); handleMobileHide(); }}
-                            isCompact={isCompact}
-                            isRail={isRail}
-                            isHoverPeek={isHoverPeek}
-                        />
-                    )}
                     {/* Type Audit Board (826 prompts, axo icons, hairline figures): dev server only, Developer section */}
-                    {import.meta.env.DEV && see('devices') && (
+                    {import.meta.env.DEV && see('archived') && (
                         <NavItem
                             icon={Shapes}
                             label={tr("Type Board")}

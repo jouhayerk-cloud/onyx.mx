@@ -3,7 +3,7 @@ import { useAtom, useAtomValue } from 'jotai';
 import { Drawer, Field, Input, Segmented, Select } from '../../../components/ui';
 import { userAtom } from '../../../lib/atoms';
 import { tr, trf } from '../../../lib/i18n';
-import { canSee } from '../../../lib/navAccess';
+import { hasDevices } from '../../../lib/navAccess';
 import { robotAddressAtom, robotAtom, robotEnabledAtom, sendSetting } from '../live/robotLink';
 import { settingsOf } from '../live/robotModel';
 import { STONE_NAMES, STONE_RGB } from './stones';
@@ -50,7 +50,7 @@ export const DeviceSettings: React.FC<{ device: 'robot' | 'stick'; onClose: () =
   const [address, setAddress] = useAtom(robotAddressAtom);
   const [choice, setEnabled] = useAtom(robotEnabledAtom);
   const role = useAtomValue(userAtom)?.role;
-  const enabled = choice ?? canSee(role, 'devices');
+  const enabled = choice ?? hasDevices(role);
 
   const chan = device === 'robot';
   const name = tr(chan ? 'Chan' : 'Stick');

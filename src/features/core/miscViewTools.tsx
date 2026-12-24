@@ -1,8 +1,8 @@
 import React from 'react';
 import { useAtom, useAtomValue } from 'jotai/react';
-import { DollarSign, Download, Shield, Users, Cpu, BarChart3, Radio } from 'lucide-react';
+import { DollarSign, Download, Shield, Users, Cpu, BarChart3 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
-import { currencyModeAtom, adminViewModeAtom, userAtom, localStatusOpenAtom } from '../../lib/atoms';
+import { currencyModeAtom, adminViewModeAtom, userAtom } from '../../lib/atoms';
 import { ONYX_MESH_TOPOLOGY } from '../../lib/network/localMeshMap';
 import { useRegisterTools, type ToolDescriptor, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 
@@ -51,7 +51,6 @@ export function useOverviewTools(handlers: MiscViewHandlers): ToolDescriptor[] {
 
 export function useDashboardTools(): ToolDescriptor[] {
   const [adminViewMode, setAdminViewMode] = useAtom(adminViewModeAtom);
-  const [localStatusOpen, setLocalStatusOpen] = useAtom(localStatusOpenAtom);
   const user = useAtomValue(userAtom);
   const staff = isStaffRole(user?.role);
   const finance = isFinanceRole(user?.role);
@@ -63,7 +62,7 @@ export function useDashboardTools(): ToolDescriptor[] {
     moduleId: 'dashboard',
     label: tr('People & Devices'),
     short: 'People',
-    title: tr('Connected Operators, Registered Operatives & Edge Fleet'),
+    title: tr('People, sessions and devices'),
     icon: Users,
     kind: 'toggle',
     group: tr('Navigation'),
@@ -81,7 +80,7 @@ export function useDashboardTools(): ToolDescriptor[] {
     moduleId: 'dashboard',
     label: tr('Financials'),
     short: 'Finances',
-    title: tr('KPI & Financial Intelligence Core'),
+    title: tr('Money, stock and expenses'),
     icon: BarChart3,
     kind: 'toggle',
     group: tr('Navigation'),
@@ -93,22 +92,22 @@ export function useDashboardTools(): ToolDescriptor[] {
     run: () => setAdminViewMode('financials')
   });
 
-  // 3. Local AI & Mesh Status Toggle (Docked Right of Face)
+  // 3. Admin Control Center Tab Selector (Docked Right of Face): Developer and Admin only
   if (staff) tools.push({
-    id: 'dashboard.local-status',
+    id: 'dashboard.tab.control',
     moduleId: 'dashboard',
-    label: tr('Local AI & Mesh'),
-    short: 'Local',
-    title: tr('Local Colibrì Models & LAN Mesh Status'),
-    icon: Radio,
+    label: tr('Admin Control Center'),
+    short: 'Admin',
+    title: tr('Database and store'),
+    icon: Shield,
     kind: 'toggle',
-    group: tr('Presence'),
+    group: tr('Navigation'),
     dock: 'right',
     order: 30,
     pinned: true,
     essential: true,
-    pressed: localStatusOpen,
-    run: () => setLocalStatusOpen(v => !v)
+    pressed: adminViewMode === 'control',
+    run: () => setAdminViewMode('control')
   });
 
   return tools;

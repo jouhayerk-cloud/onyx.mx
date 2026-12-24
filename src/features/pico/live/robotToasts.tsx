@@ -3,7 +3,7 @@
  * The toast updates in place and is not kept in the notification history.
  */
 import { getDefaultStore } from 'jotai';
-import { activeViewAtom, userAtom } from '../../../lib/atoms';
+import { devicesPanelOpenAtom, userAtom } from '../../../lib/atoms';
 import { findItemByCode } from '../../../lib/companionHardware';
 import { vendors } from '../../../lib/consts';
 import { tr, trf } from '../../../lib/i18n';
@@ -18,9 +18,9 @@ const ID = 'robot-live';
 const store = getDefaultStore();
 let lastShown: number | null = null; // last weight in the toast since the scale was clear
 
-// The Devices view shows the bubble itself.
-const inView = () => ['devices', 'pico-bridge'].includes(store.get(activeViewAtom));
-store.sub(activeViewAtom, () => {
+// The Devices panel shows the bubble itself.
+const inView = () => store.get(devicesPanelOpenAtom);
+store.sub(devicesPanelOpenAtom, () => {
   if (!inView()) return;
   dismissNotification(ID);
   lastShown = null;

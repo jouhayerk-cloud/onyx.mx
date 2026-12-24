@@ -170,7 +170,6 @@ import { UploadToolsRegistrar } from '../upload/uploadTools';
 import { ControlToolsRegistrar } from '../control/controlTools';
 import { MiscViewToolsRouter } from './miscViewTools';
 import { PrintToolsRegistrar } from '../print/printTools';
-import { ONYX_MESH_TOPOLOGY } from '../../lib/network/localMeshMap';
 import { trackDocumentJob, saveExportFile } from '../print/jobTracking';
 import { isWorkbookV3Item, isWorkbookV3LedgerEntry, compareLedgerNewestFirst, ledgerCellDate } from '../workbook/workbookV3';
 
@@ -727,22 +726,6 @@ const InfoNotch: React.FC<{ part?: 'stats' | 'user' | 'both' }> = ({ part = 'bot
         </div>
     );
 };
-
-const ControlInfoNotch: React.FC = () => {
-    return (
-        <div
-            role="group"
-            aria-label={tr("Control Center Telemetry")}
-            className="info-notch-stats flex items-center gap-2.5 px-3 py-1 font-mono text-[11px]"
-        >
-            <span className="acc-dot acc-dot-cyan acc-pulse-cyan shrink-0" />
-            <span className="font-bold text-(--main-color)">{ONYX_MESH_TOPOLOGY.g7.ip}</span>
-            <span className="text-(--text-color-secondary) opacity-40">·</span>
-            <span className="text-emerald-400 font-semibold text-[10px] uppercase tracking-wider">MoE Live</span>
-        </div>
-    );
-};
-
 
 /**
  * One switch per season workbook. This replaced a single "hide archive"
@@ -1419,15 +1402,6 @@ const UploadBar: React.FC = () => {
         </div>
     );
 };
-
-const ControlBar: React.FC = () => (
-    <>
-        <ModuleBadge icon="shield" label={tr("Control")} color="var(--color-control)" />
-        <div className="ml-auto">
-            <span className="text-[11px] font-black text-(--text-color)/15 uppercase tracking-widest">{tr("Developer Only")}</span>
-        </div>
-    </>
-);
 
 
 export function MainHeader() {
@@ -4601,7 +4575,7 @@ export function MainHeader() {
             {activeView === 'packing' && <PackingToolsRegistrar widgets={{ DeployableSearch }} />}
             {activeView === 'process' && <ProcessToolsRegistrar />}
             {activeView === 'upload' && <UploadToolsRegistrar />}
-            {activeView === 'control' && (
+            {activeView === 'dashboard' && (
                 <ControlToolsRegistrar handlers={{ handleShopifyExportXLSX, isShopifyExporting, handleMasterExportXLSX, isExporting, handleMasterExportXLSX_V2, handleMasterExportXLSX_V3 }} />
             )}
             <MiscViewToolsRouter activeView={activeView} handlers={{ handleMasterExportXLSX, isExporting }} />
@@ -4614,9 +4588,7 @@ export function MainHeader() {
                         ? { left: <ArchivedReadout part="stats" />, right: <ArchivedReadout part="scope" /> }
                         : (activeView === 'logistics' || activeView === 'warehouse' || activeView === 'trucking')
                             ? { left: <LogisticsReadoutSide side="left" />, right: <LogisticsReadoutSide side="right" /> }
-                            : activeView === 'control'
-                                ? { left: <ControlInfoNotch />, right: null }
-                                : null}
+                            : null}
             />
 
             {!migratedView && (
@@ -4647,7 +4619,6 @@ export function MainHeader() {
                         {!islandOn && activeView === 'packing' && <PackingBar />}
                         {!islandOn && activeView === 'upload' && <UploadBar />}
                         {!islandOn && activeView === 'process' && <ProcessBar />}
-                        {!islandOn && activeView === 'control' && <ControlBar />}
                         {activeView === 'onyx' && <OnyxBar />}
                         {isArchived && !islandOn && <ArchivedBar />}
                         {activeView === 'overview' && (

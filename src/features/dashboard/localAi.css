@@ -1,0 +1,35 @@
+/* The Local AI drawer: only what board.css does not have. */
+
+.fleet-state { display: block; color: var(--ui-ink); font-weight: 600; }
+
+/* The drawer is portalled to <body>, outside .gb, so it sizes its own kit parts.
+   .ui-root.lai-drawer out-ranks the kit whatever order the stylesheets load in. */
+.ui-root.lai-drawer .ui-drawer__title { font: 650 17px/1.25 var(--ui-font-body); letter-spacing: 0; }
+.ui-root.lai-drawer .ui-drawer__body { gap: 16px; padding: 4px 16px 20px; font-size: 14px; }
+.ui-root.lai-drawer .ui-drawer__body > * { flex: none; }
+.ui-root.lai-drawer .ui-drawer__foot { gap: 8px; padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 12px); }
+.ui-root.lai-drawer .ui-drawer__foot .ui-key { flex: 1 1 0; }
+.ui-root.lai-drawer .ui-key { height: 36px; padding: 0 14px; border-radius: 12px; font-size: 13px; letter-spacing: 0; text-transform: none; }
+.ui-root.lai-drawer .ui-key--icon { width: 36px; padding: 0; }
+.ui-root.lai-drawer .gb-row__main > * { white-space: normal; overflow-wrap: anywhere; }
+
+.lai-notice { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--lq-rim-subtle); }
+.lai-notice > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+.lai-editor summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-top: 1px solid var(--lq-rim-subtle); font-weight: 600; cursor: pointer; }
+.lai-editor summary::after { content: "+"; color: var(--ui-dim); font-size: 18px; font-weight: 400; }
+.lai-editor[open] summary::after { content: "\2212"; }
+.lai-editor summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.lai-editor fieldset { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 10px; min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
+.lai-editor fieldset > .ui-field:first-of-type { grid-column: 1 / -1; }
+.lai-editor legend { padding: 0; margin-bottom: 8px; }
+.ui-root.lai-drawer .ui-field__label { color: var(--ui-dim); font: 600 12px/1.3 var(--ui-font-body); letter-spacing: 0; text-transform: none; }
+.ui-root.lai-drawer .ui-input { height: 36px; padding: 0 10px; border-radius: 10px; font-size: 14px; font-weight: 400; }
+.ui-root.lai-drawer .lai-editor > .ui-key { width: 100%; margin-top: 16px; }
+
+@media (pointer: coarse) {
+  .ui-root.lai-drawer .ui-key, .ui-root.lai-drawer .ui-input { height: 44px; }
+  .ui-root.lai-drawer .ui-key--icon { width: 44px; }
+  /* under 16px iOS zooms the page on focus */
+  .ui-root.lai-drawer .ui-input { font-size: 16px; }
+}

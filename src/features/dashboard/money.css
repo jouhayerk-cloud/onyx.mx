@@ -1,0 +1,38 @@
+/* Money: the financial sections. Page, card and row come from styles/board.css. */
+.money { container: money / inline-size; }
+.money-cols { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; }
+
+/* Figure large, label dim under it. */
+.money-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; margin: 0; padding: 0; list-style: none; }
+.money-figs > li { min-width: 0; }
+.money-figs > li:last-child { grid-column: 1 / -1; }
+.money-figs b { display: block; font: 600 clamp(19px, 2.6cqi, 28px)/1.15 var(--ui-font-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.money-figs span { color: var(--ui-dim); font-size: 13px; }
+
+.money-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: 99px; background: var(--lq-rim-subtle); }
+.money-bar > i { display: block; height: 100%; }
+.money-bar--thin { height: 4px; margin-top: 6px; }
+.money-key { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+
+button.gb-row { cursor: pointer; }
+.money button.gb-row > svg { flex: none; color: var(--ui-dim); }
+.money-end b { display: block; color: var(--ui-ink); font-size: 14px; font-weight: 600; }
+.money-end span { display: block; }
+.gb-list.money-docs { margin-left: 52px; border-top: 1px solid var(--lq-rim-subtle); }
+.money-docs .gb-row, .money-compact .gb-row { min-height: 44px; }
+.money-icon { flex: none; width: 40px; height: 28px; object-fit: contain; }
+.money-crate { flex: none; display: flex; align-items: center; justify-content: center; width: 56px; color: var(--ui-dim); }
+.money-crate[data-packed] { color: var(--ui-accent); }
+.money-scroll { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+.money-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); align-items: start; gap: 0 24px; }
+.money-pair .gb-sub { margin-top: 4px; }
+
+@container money (min-width: 880px) {
+  .money-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .money-figs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .money-figs > li:last-child { grid-column: auto; }
+}
+@media (max-width: 768px) {
+  .money-cols { gap: 14px; }
+  .gb-list.money-docs { margin-left: 12px; }
+}

@@ -5,7 +5,7 @@
  * (MainAppView), so the three can never drift apart. Owner direction, 11 Oct 2026:
  *
  *   Admin            Home, Dashboard, Finances, Inventory (Add entry, Print Center), Showroom, Warehouse, Trucking, Viewer
- *   Developer        everything Admin has, plus Admin Control Center, Archived, Devices
+ *   Developer        everything Admin has, plus Archived
  *   Client Boss      Home (role-scoped), Dashboard, Finances, Inventory, Showroom
  *   Client Accounting Home (role-scoped), Dashboard, Finances, Inventory, Showroom
  *   Client           Home (limited), Inventory, Showroom, Viewer
@@ -14,6 +14,8 @@
  * Labs (Process, 3D and AR) is no longer in the sidebar: those views stay in the code as legacy examples only.
  * This table is visibility, not data access: what a role can read is still decided by its own rules (RLS, FINANCE_ROLES).
  */
+import type { AdminViewMode } from './atoms';
+
 export type NavId =
     | 'home' | 'dashboard' | 'finance' | 'inventory' | 'showroom' | 'add-entry'
     | 'warehouse' | 'trucking' | 'viewer'
@@ -37,7 +39,8 @@ export const NAV_VIEW: Record<NavId, string | null> = {
 };
 
 const ADMIN_NAV: readonly NavId[] = ['home', 'dashboard', 'finance', 'inventory', 'showroom', 'add-entry', 'warehouse', 'trucking', 'viewer', 'image-canvas'];
-const DEV_ONLY_NAV: readonly NavId[] = ['control', 'archived', 'devices'];
+/** 'control' and 'devices' are in no role's list since 24 Dec 2026: both are sections of the Dashboard (DASHBOARD_SECTION). */
+const DEV_ONLY_NAV: readonly NavId[] = ['archived'];
 const CLIENT_FINANCE_NAV: readonly NavId[] = ['home', 'dashboard', 'finance', 'inventory', 'showroom'];
 const CLIENT_NAV: readonly NavId[] = ['home', 'inventory', 'showroom', 'viewer'];
 
@@ -55,6 +58,9 @@ export const NAV_BY_ROLE: Readonly<Record<string, readonly NavId[]>> = {
 /** Does this role see this sidebar entry? An unknown or missing role sees nothing. */
 export const canSee = (role: string | null | undefined, id: NavId): boolean =>
     !!role && (NAV_BY_ROLE[role] ?? []).includes(id);
+
+/** Who gets the Devices panel on the Dashboard and, by default, the live link to Chan and the Stick. */
+export const hasDevices = (role: string | null | undefined): boolean => role === 'Developer';
 
 /** The views that belong to a sidebar entry and so are only open to the roles that see it. */
 const GUARDED: Record<string, NavId> = {
@@ -74,6 +80,13 @@ const GUARDED: Record<string, NavId> = {
     devices: 'devices',
     'pico-bridge': 'devices',
     'image-canvas': 'image-canvas',
+};
+
+/** Old pages that are now sections of the Dashboard: a stored view, a link or the assistant that asks for one lands there. */
+export const DASHBOARD_SECTION: Readonly<Record<string, AdminViewMode>> = {
+    control: 'control',
+    devices: 'active_devices',
+    'pico-bridge': 'active_devices',
 };
 
 /** False when the view has a sidebar entry the role does not see. Views with no entry (Add entry flows, tags...) stay open as before. */

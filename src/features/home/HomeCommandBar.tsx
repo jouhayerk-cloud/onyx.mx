@@ -37,7 +37,6 @@ import {
     LayoutDashboard,
     Store,
     Printer,
-    Sliders,
     Archive,
     Search,
     Eye,
@@ -284,9 +283,7 @@ export const HomeCommandBar: React.FC<HomeCommandBarProps> = ({
         { id: 'dashboard', label: tr('Dashboard'), icon: LayoutDashboard, visible: canSee(role, 'dashboard'), onClick: () => navigateTo('dashboard') },
         { id: 'showroom', label: tr('Showroom'), icon: Store, visible: canSee(role, 'showroom'), onClick: () => navigateTo('showroom') },
         { id: 'print', label: tr('Print Center'), icon: Printer, visible: canSee(role, 'inventory'), onClick: () => { onOpenPanelChange('none'); setPrintCenterOpen(true); } },
-        { id: 'control', label: tr('Control'), icon: Sliders, visible: canSee(role, 'control'), onClick: () => navigateTo('control') },
         { id: 'archived', label: tr('Archived'), icon: Archive, visible: canSee(role, 'archived'), onClick: () => navigateTo('workbook') },
-        { id: 'devices', label: tr('Devices'), icon: Cpu, visible: canSee(role, 'devices'), onClick: () => navigateTo('devices') },
     ].filter((item) => item.visible);
 
     const selectedRobot = robot.selectedId ? robot.devices.find((d) => d.id === robot.selectedId) : null;

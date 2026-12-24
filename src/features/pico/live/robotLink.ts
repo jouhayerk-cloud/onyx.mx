@@ -8,11 +8,11 @@
 import { useEffect, useRef } from 'react';
 import { atom, getDefaultStore, useAtomValue } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import { activeViewAtom, userAtom } from '../../../lib/atoms';
+import { devicesPanelOpenAtom, userAtom } from '../../../lib/atoms';
 import { supabase } from '../../../lib/supabase';
 import { findItemByCode } from '../../../lib/companionHardware';
 import { loadInventoryRow, updateInventoryItem } from '../../../lib/inventoryCreate';
-import { canSee } from '../../../lib/navAccess';
+import { hasDevices } from '../../../lib/navAccess';
 import { tr, trf } from '../../../lib/i18n';
 import toast from '../../onyxIsland/notify/toast';
 import { dismissNotification } from '../../onyxIsland/notify/store';
@@ -89,7 +89,7 @@ export const robotAddressAtom = atom(
 
 let ws: WebSocket | null = null;
 let active = false;   // the hook wants a link
-let viewOpen = false; // the Devices view is on screen: ping and retry fast
+let viewOpen = false; // the Devices panel is on screen: ping and retry fast
 let email = '';
 let failures = 0;     // attempts in a row that never opened
 const silent = { link: 0, chan: 0, stick: 0 }; // pings without any message back, in all and from each device
@@ -292,14 +292,13 @@ export function useRobotLink(): void {
   const user = useAtomValue(userAtom);
   const choice = useAtomValue(robotEnabledAtom);
   const saved = useAtomValue(robotAddressAtom);
-  const view = useAtomValue(activeViewAtom);
   const userId = user?.id;
   const userEmail = user?.email ?? '';
   // Developers' apps look for the devices by themselves; anyone who pressed Connect (or switched it off) keeps that.
   // A stored choice from an older app must not open a socket for a client or vendor account.
-  const enabled = !!userId && !/^(Client|Vendor)/.test(user?.role ?? '') && (choice ?? canSee(user?.role, 'devices'));
+  const enabled = !!userId && !/^(Client|Vendor)/.test(user?.role ?? '') && (choice ?? hasDevices(user?.role));
   const { address } = pickRobotAddress(saved.lan, saved.tailnet);
-  const onView = view === 'devices' || view === 'pico-bridge';
+  const onView = useAtomValue(devicesPanelOpenAtom);
   const lastAddress = useRef(address);
 
   useEffect(() => setViewOpen(onView), [onView]);
