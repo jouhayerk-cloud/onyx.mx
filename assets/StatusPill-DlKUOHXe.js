@@ -1,0 +1,1 @@
+import{j as i}from"./vendor-react-DL2YX3fa.js";import{i as r,c as e}from"./ItemTag-Drk6NT4r.js";function o({state:t,label:a,className:s}){return i.jsx("span",{className:e("ui-pill",s),"data-state":t,children:a??r(t)})}export{o as S};
