@@ -5,6 +5,7 @@ import { userAtom } from '../../../lib/atoms';
 import { tr, trf } from '../../../lib/i18n';
 import { canSee } from '../../../lib/navAccess';
 import { robotAddressAtom, robotAtom, robotEnabledAtom, sendSetting } from '../live/robotLink';
+import { settingsOf } from '../live/robotModel';
 import { STONE_NAMES, STONE_RGB } from './stones';
 
 const VOICES = ['Leda', 'Kore', 'Aoede', 'Zephyr', 'Puck', 'Charon', 'Fenrir'];
@@ -55,7 +56,7 @@ export const DeviceSettings: React.FC<{ device: 'robot' | 'stick'; onClose: () =
   const name = tr(chan ? 'Chan' : 'Stick');
   const linked = robot.status === 'linked';
   const old = robot.devices === 'old';
-  const values = linked ? robot.settings?.[device] : undefined;
+  const values = linked ? settingsOf(robot, device) : undefined;
   const busy = robot.pending?.device === device;
 
   // The value just sent stays on screen until the device reports again; an error brings the old one back.
@@ -129,9 +130,9 @@ export const DeviceSettings: React.FC<{ device: 'robot' | 'stick'; onClose: () =
 
   return (
     <Drawer variant="overlay" className="dev-sheet" title={name} label={trf('{name} settings', { name })} onClose={onClose}>
-      {robot.status === 'lost' && <p role="status">{tr('Lost Chan. Trying again')}</p>}
+      {robot.status === 'lost' && <p role="status">{tr('Connection lost. Trying again')}</p>}
       {controls && <div className="dev-controls" data-busy={busy || undefined}>{controls}</div>}
-      {!chan && linked && robot.settings && !robot.settings.stick && <p>{tr('The Stick is off')}</p>}
+      {!chan && linked && values === null && <p>{tr('The Stick is off')}</p>}
       {chan && old && <p>{tr('Update Chan to change settings here.')}</p>}
       {!(chan && old) && (
         <div className="dev-how">

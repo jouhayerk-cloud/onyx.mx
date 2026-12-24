@@ -1,6 +1,6 @@
 /**
- * The one link to the OnyxChan robot (firmware live API, port 8080), shared by the Devices view, the island toasts and
- * every screen. `useRobotLink` is mounted once; a hidden tab holds no socket. Telemetry is never asked for (?t=0).
+ * The one link to Chan and the stick, shared by the Devices view, the island toasts and every screen. Through the relay
+ * each device has its own connection; on the LAN it is Chan's live API (port 8080), which also speaks for the stick. `useRobotLink` is mounted once; a hidden tab holds no socket. Telemetry is never asked for (?t=0).
  *
  * <address> is "host:8080" on the LAN (http pages and localhost dev only: browsers block ws:// from https), or a full
  * "wss://..." URL when the robot is published with `tailscale serve`.
@@ -20,7 +20,7 @@ import { islandItemAtom, islandModeAtom, islandPaneAtom } from '../../onyxIsland
 import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, RobotState, savableKg } from './robotModel';
 import { showRobotToast } from './robotToasts';
 
-/** Cloud relay (Cloudflare Workers + Durable Object) joined by Chan and its owner's app from any network. */
+/** Cloud relay (Cloudflare Workers + Durable Object) joined by Chan, the stick and their owner's app from any network. */
 export const ONYXCHAN_RELAY_URL = 'wss://onyxchan-relay.onyxchan-relay.workers.dev/app';
 
 /** Legacy tailnet URL migrated to ONYXCHAN_RELAY_URL when stored unchanged. */
@@ -92,7 +92,7 @@ let active = false;   // the hook wants a link
 let viewOpen = false; // the Devices view is on screen: ping and retry fast
 let email = '';
 let failures = 0;     // attempts in a row that never opened
-let silent = 0;       // pings without any message back
+const silent = { link: 0, chan: 0, stick: 0 }; // pings without any message back, in all and from each device
 let setId = Math.floor(Math.random() * 1e6); // replies are broadcast to every client
 let openSeq = 0; // guards async relay session lookup against stale close/reopen
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -136,15 +136,41 @@ function fail(opened: boolean) {
   retryTimer = setTimeout(open, wait);
 }
 
-// A robot that loses power never closes the socket: two silent pings mean it is gone.
-function startPing() {
+// A device that loses power never closes its socket: two silent pings mean it is gone. The relay itself answers too.
+function startPing(relay: boolean) {
   clearInterval(pingTimer);
-  silent = 0;
+  silent.link = silent.chan = silent.stick = 0;
   pingTimer = setInterval(() => {
-    if (silent >= 2) { fail(true); return; }
-    silent++;
+    const s = store.get(robotAtom);
+    const gone = { chan: s.chan && silent.chan >= 2, stick: !!s.stick && silent.stick >= 2 };
+    if (silent.link >= 2 || (gone.chan && !relay)) { fail(true); return; }
+    if (gone.chan || gone.stick) take({ type: 'here', robot: s.chan && !gone.chan, stick: !!s.stick && !gone.stick });
+    silent.link++;
+    silent.chan++;
+    silent.stick++;
     send({ type: 'ping' });
   }, viewOpen ? 3000 : 25_000);
+}
+
+/** Asks Chan for everything; it sends scans and weight only to the app of the person whose email it has. */
+function hello() {
+  send({ type: 'user', email });
+  send({ type: 'devices' });
+  send({ type: 'weight' }); // the current reading; later changes are pushed
+}
+
+/** One message into the state, and its toast. */
+function take(msg: any) {
+  const before = store.get(robotAtom);
+  const next = applyMessage(before, msg, Date.now());
+  if (next !== before) {
+    store.set(robotAtom, next);
+    if (!next.weight && (before.weight || msg.type === 'weight')) showRobotToast('clear', next);
+    else if (msg.type === 'scan') showRobotToast('scan', next);
+    else if (msg.type === 'weight' && next.weight) showRobotToast('weight', next);
+    if (before.pending && !next.pending) clearTimeout(setTimer);
+  }
+  return next;
 }
 
 async function open() {
@@ -167,7 +193,7 @@ async function open() {
       const { data } = await supabase.auth.getSession();
       if (seq !== openSeq || !active || ws || document.hidden) return;
       const token = data.session?.access_token;
-      if (!token) { patch({ status: 'offline' }); return; }
+      if (!token) { fail(false); return; }
       sock = new WebSocket(urls.ws, ['onyx', token]);
     } else {
       sock = new WebSocket(`${urls.ws}/ws?t=0`);
@@ -184,16 +210,15 @@ async function open() {
     opened = true;
     failures = 0;
     clearTimeout(connectTimer);
-    // A robot with a user email sends scans and weight only to that person's app.
-    send({ type: 'user', email });
-    send({ type: 'devices' });
-    send({ type: 'weight' }); // the current reading; later changes are pushed
-    startPing();
+    hello();
+    startPing(relay);
   };
   sock.onclose = ev => {
     if (ev.code === 4401 && relay) {
-      close();
-      const retrySeq = openSeq;
+      // The sign-in ran out, about once an hour. The devices are still there: keep the read and weight on screen.
+      clearInterval(pingTimer);
+      ws = null;
+      const retrySeq = ++openSeq;
       void supabase.auth.refreshSession().catch(() => {}).then(() => {
         if (active && retrySeq === openSeq) retryTimer = setTimeout(open, 500);
       });
@@ -203,24 +228,19 @@ async function open() {
   };
   sock.onerror = () => fail(opened);
   sock.onmessage = ev => {
-    silent = 0;
     let msg: any;
     try {
       msg = JSON.parse(ev.data);
     } catch {
       return;
     }
+    silent.link = 0;
+    if (msg?.type !== 'here') silent[msg?.from === 'stick' ? 'stick' : 'chan'] = 0;
     const before = store.get(robotAtom);
-    const next = applyMessage(before, msg, Date.now());
-    if (next === before) return;
-    store.set(robotAtom, next);
-    if (msg.type === 'scan') {
-      showRobotToast('scan', next);
-    } else if (msg.type === 'weight') {
-      showRobotToast(next.weight ? 'weight' : 'clear', next);
-    } else if (msg.type === 'set') {
-      clearTimeout(setTimer);
-    } else if (msg.type === 'user') {
+    const next = take(msg);
+    if (msg?.type === 'here') {
+      if (msg.robot && !next.chan) hello(); // it just came, or has not answered yet
+    } else if (msg?.type === 'user' && next !== before) {
       if (next.status === 'other') { // another person's robot: tried again only on a reset
         close();
         patch({ status: 'other' });
@@ -228,7 +248,7 @@ async function open() {
       }
       if (viewOpen) send({ type: 'settings' });
       clearTimeout(oldTimer);
-      oldTimer = setTimeout(() => { if (!store.get(robotAtom).devices) patch({ devices: 'old' }); }, 2000);
+      oldTimer = setTimeout(() => { const s = store.get(robotAtom); if (s.chan && !s.devices) patch({ devices: 'old' }); }, 2000);
     }
   };
 }
@@ -238,8 +258,8 @@ function setViewOpen(value: boolean) {
   viewOpen = value;
   if (!active) return;
   if (ws?.readyState === WebSocket.OPEN) {
-    startPing();
-    if (value && store.get(robotAtom).status === 'linked') send({ type: 'settings' });
+    startPing(isRelayUrl(ws.url));
+    if (value && store.get(robotAtom).chan) send({ type: 'settings' });
   } else if (value && !ws && ['offline', 'lost', 'other'].includes(store.get(robotAtom).status)) {
     open();
   }

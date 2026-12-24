@@ -8,7 +8,7 @@ import { vendors } from '../../../lib/consts';
 import { tr, trf } from '../../../lib/i18n';
 import { canSee } from '../../../lib/navAccess';
 import { openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendServo, sendText, undoSave } from '../live/robotLink';
-import { offerKg, pairedRead, savableKg, type Scan, type Status } from '../live/robotModel';
+import { offerKg, pairedRead, scaleOn, settingsOf, stickOf, type Scan, type Status } from '../live/robotModel';
 import { ChanFace } from './ChanFace';
 import type { Look } from './DeviceFace';
 import { DeviceBubble, ScaleGlyph } from './DeviceBubble';
@@ -68,7 +68,9 @@ export const DevicesView: React.FC = () => {
   const [, tick] = useReducer((n: number) => n + 1, 0);
 
   const status: Status = !(choice ?? canSee(role, 'devices')) ? 'off' : robot.status === 'off' ? 'connecting' : robot.status;
-  const linked = status === 'linked';
+  const linked = status === 'linked'; // Chan, the stick or both
+  const chanOn = linked && robot.chan;
+  const stick = linked ? stickOf(robot) : { online: false };
   const mayEdit = role === 'Developer' || role === 'Admin';
 
   const now = Date.now();
@@ -93,7 +95,7 @@ export const DevicesView: React.FC = () => {
   const canSave = !saved && !!paired && !!item && mayEdit;
 
   let bubble: React.ReactNode = null;
-  let stickBubble: React.ReactNode = null; // only on the screen that read it, without the note
+  let stickBubble: React.ReactNode = null; // the tag on the screen that read it; all of it while Chan is off
   let mood = status === 'connecting' || linked ? 'neutral' : 'sleepy';
   let label = tr('Nothing read yet');
   if (scan) {
@@ -101,7 +103,7 @@ export const DevicesView: React.FC = () => {
     const found = findItemByCode(scan.tag);
     const note = [byOf(scan), found ? nameOf(found) : tr('not in the list')].filter(Boolean).join(' · ');
     bubble = <DeviceBubble kind="scan" title={scan.tag} note={note} color={vendor?.color ?? 'var(--dev-scan)'} ink={vendor?.ink ?? INK} ring={!!vendor} />;
-    if (scan.source === 'stick') stickBubble = <DeviceBubble kind="scan" title={scan.tag} color={vendor?.color ?? 'var(--dev-scan)'} ink={vendor?.ink ?? INK} ring={!!vendor} />;
+    if (scan.source === 'stick') stickBubble = <DeviceBubble kind="scan" title={scan.tag} note={chanOn ? undefined : note} color={vendor?.color ?? 'var(--dev-scan)'} ink={vendor?.ink ?? INK} ring={!!vendor} />;
     mood = 'happy';
     label = `${scan.tag}, ${note}`;
   } else if (message) {
@@ -111,6 +113,7 @@ export const DevicesView: React.FC = () => {
   } else if (weight) {
     const note = tr(weight.stable ? 'Stable weight' : 'Weighing...');
     bubble = <DeviceBubble kind="weight" title={weight.text} note={note} color={weight.stable ? 'var(--dev-ok)' : 'var(--dev-warn)'} ink={INK} />;
+    if (!chanOn) stickBubble = bubble;
     mood = weight.stable ? 'happy' : 'curious';
     label = `${weight.text}, ${note}`;
   }
@@ -119,18 +122,19 @@ export const DevicesView: React.FC = () => {
   let empty: { title: string; note?: string; action?: React.ReactNode } | null = null;
   const connection = <Key onClick={() => setPanel('robot')}>{tr('Connection')}</Key>;
   if (status === 'off') empty = { title: tr('Connection is off'), action: <Key variant="go" onClick={() => setEnabled(true)}>{tr('Connect')}</Key> };
-  else if (status === 'connecting') empty = { title: tr('Connecting to Chan') };
-  else if (status === 'offline') empty = { title: tr('Chan is off or asleep'), note: tr('Turn it on, on the same network. If it stays off, check its address.'), action: connection };
+  else if (status === 'connecting') empty = { title: tr('Connecting') };
+  else if (status === 'offline') empty = { title: tr('No device is on'), note: tr('Turn on Chan or the Stick. If they stay off here, check their internet.'), action: connection };
   else if (status === 'blocked') empty = { title: tr('This page needs the secure address'), note: tr("Set Chan's relay address."), action: connection };
-  else if (status === 'lost') empty = { title: tr('Lost Chan. Trying again'), note: tr('The last weight is cleared so it cannot be saved by mistake.'), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
+  else if (status === 'lost') empty = { title: tr('Connection lost. Trying again'), note: tr('The last weight is cleared so it cannot be saved by mistake.'), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
   else if (status === 'other') empty = { title: tr('Chan is linked to another account'), note: tr("Its reads and weights go to that person. To use it, change the email on Chan's setup page."), action: <Key onClick={retryNow}>{tr('Try now')}</Key> };
   if (empty) label = empty.title;
   else if (!weight && !ctxTag) empty = { title: tr('Nothing read yet'), note: tr('Scan a tag or put a piece on the scale.') };
 
-  const devices = linked && robot.devices !== 'old' ? robot.devices : null;
+  const devices = chanOn && robot.devices !== 'old' ? robot.devices : null;
   const own: Look = { face: mood, at: [0, 0] }; // until the device says what its face shows
+  const asleep: Look = { face: 'sleepy', at: [0, 0] };
   const chan: [Dot, string] =
-    linked ? ['on', devices ? `${devices.robot.bat} %` : tr('On')]
+    chanOn ? ['on', devices ? `${devices.robot.bat} %` : tr('On')]
     : status === 'connecting' ? ['wait', tr('Connecting')]
     : status === 'lost' ? ['wait', tr('Lost')]
     : ['off', tr(status === 'other' ? 'Not yours' : 'Off')];
@@ -149,33 +153,39 @@ export const DevicesView: React.FC = () => {
           <h1>{tr('Devices')}</h1>
           <div className="dev-chips">
             <DeviceChip name={tr('Chan')} icon={<Bot size={18} aria-hidden="true" />} dot={chan[0]} state={chan[1]} onOpen={() => setPanel('robot')} />
-            {devices && (
+            {linked && (
               <>
                 <DeviceChip
                   name={tr('Stick')}
                   icon={<ScanBarcode size={18} aria-hidden="true" />}
-                  dot={devices.stick.online ? 'on' : 'off'}
-                  state={!devices.stick.online ? tr('Off') : devices.stick.bat === undefined ? tr('On') : `${devices.stick.bat} %`}
-                  onOpen={devices.stick.online ? () => setPanel('stick') : undefined}
+                  dot={stick.online ? 'on' : 'off'}
+                  state={!stick.online ? tr('Off') : stick.bat === undefined ? tr('On') : `${stick.bat} %`}
+                  onOpen={stick.online ? () => setPanel('stick') : undefined}
                 />
-                <DeviceChip name={tr('Scales')} icon={<ScaleGlyph size={18} />} dot={devices.scale.online ? 'on' : 'off'} state={tr(devices.scale.online ? 'On' : 'Off')} />
+                <DeviceChip name={tr('Scales')} icon={<ScaleGlyph size={18} />} dot={scaleOn(robot) ? 'on' : 'off'} state={tr(scaleOn(robot) ? 'On' : 'Off')} />
               </>
             )}
           </div>
         </header>
 
         <div className="dev-main">
-          <div className={`dev-stage${devices ? '' : ' dev-stage--one'}`}>
-            <ChanFace look={devices?.robot.look ?? own} stone={robot.settings?.robot.stone ?? 1} dim={!linked} still={!!panel} label={label}>{bubble}</ChanFace>
-            {devices && (
+          <div className={`dev-stage${linked ? '' : ' dev-stage--one'}`}>
+            <ChanFace
+              look={linked && !chanOn ? asleep : devices?.robot.look ?? own}
+              stone={settingsOf(robot, 'robot')?.stone ?? 1}
+              dim={!chanOn}
+              still={!!panel}
+              label={linked && !chanOn ? `${tr('Chan')}, ${tr('Off')}` : label}
+            >{(chanOn || !linked) && bubble}</ChanFace>
+            {linked && (
               <ChanFace
                 device="stick"
-                look={devices.stick.online ? devices.stick.look ?? own : { face: 'sleepy', at: [0, 0] }}
-                stone={robot.settings?.stick?.stone ?? 1}
-                dim={!devices.stick.online}
+                look={stick.online ? stick.look ?? own : asleep}
+                stone={settingsOf(robot, 'stick')?.stone ?? 1}
+                dim={!stick.online}
                 still={!!panel}
-                label={`${tr('Stick')}, ${stickBubble && scan ? scan.tag : tr(devices.stick.online ? 'On' : 'Off')}`}
-              >{devices.stick.online && stickBubble}</ChanFace>
+                label={`${tr('Stick')}, ${stickBubble ? (chanOn && scan ? scan.tag : label) : tr(stick.online ? 'On' : 'Off')}`}
+              >{stick.online && stickBubble}</ChanFace>
             )}
           </div>
           {/* A new tag and a stable weight are announced; weighing ticks are not. */}
@@ -210,7 +220,7 @@ export const DevicesView: React.FC = () => {
             </div>
           )}
 
-          {linked && (
+          {chanOn && (
             <div className="dev-talk" onKeyDown={e => {
               if (e.key !== 'Escape') return;
               if (joy) { setJoy(false); joyKey.current?.focus(); }

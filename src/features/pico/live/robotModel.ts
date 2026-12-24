@@ -1,4 +1,5 @@
-// Pure state of the link to the OnyxChan robot: what each message changes. No imports, so robotModel.check.mjs can load it.
+// Pure state of the link to Chan and the stick: what each message changes. No imports, so robotModel.check.mjs can load it.
+// The stick has its own link through the relay (its messages say from: 'stick'); without one, Chan reports it by radio.
 
 export type Status = 'off' | 'connecting' | 'linked' | 'offline' | 'lost' | 'other' | 'blocked';
 export interface Scan { tag: string; source: 'robot' | 'stick' | ''; at: number; weighed?: boolean }
@@ -13,8 +14,11 @@ export interface DeviceSettingsValues {
   volume: number; brightness: number; stone: number; pattern: number; voice: string;
   idle_motion?: number; wake_word?: boolean;
 }
+export interface StickState { bat?: number; charging: boolean; scale: boolean; look?: Look; settings: DeviceSettingsValues }
 export interface RobotState {
-  status: Status;
+  status: Status;                         // 'linked' = Chan or the stick answers
+  chan: boolean;                          // Chan itself answers
+  stick: StickState | null;               // the stick's own link, null without one
   devices: Devices | 'old' | null;        // 'old' = no answer in 2 s
   settings: { robot: DeviceSettingsValues; stick: DeviceSettingsValues | null } | null;
   weight: Weight | null;                  // null when unknown, lost or scale clear
@@ -28,11 +32,12 @@ export interface RobotState {
 }
 
 export const initialRobotState: RobotState = {
-  status: 'off', devices: null, settings: null, weight: null, read: null, saved: null, used: null, reads: [],
+  status: 'off', chan: false, stick: null, devices: null, settings: null, weight: null, read: null, saved: null, used: null, reads: [],
   message: null, pending: null, setError: null,
 };
 
 const PAIR_MS = 120_000; // a weight belongs to the item read at most this long before
+const ECHO_MS = 2000; // the stick's reads also come through Chan; the stick itself drops repeats within this time
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -60,23 +65,31 @@ function parseValues(v: any): DeviceSettingsValues | null {
   };
 }
 
-/** One message from the robot's socket. Unknown or malformed messages return `s` itself. */
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const chanHasScale = (s: RobotState) => s.devices !== null && s.devices !== 'old' && s.devices.scale.online;
+
+/** One message from the devices' socket. Unknown or malformed messages return `s` itself. */
 export function applyMessage(s: RobotState, msg: unknown, now: number): RobotState {
   const m = msg as any;
   switch (m?.type) {
     case 'scan': {
       const tag = typeof m.tagId === 'string' ? m.tagId.trim().toUpperCase() : '';
       if (!tag) return s;
+      const last = s.reads[0];
+      if (m.source === 'stick' && last?.source === 'stick' && last.tag === tag && now - last.at < ECHO_MS) return s;
       const scan: Scan = { tag, source: m.source === 'robot' || m.source === 'stick' ? m.source : '', at: now };
       return { ...s, read: { ...scan, weighed: offerKg(s) !== null }, saved: null, reads: [scan, ...s.reads].slice(0, 5) };
     }
     case 'weight': {
       if (typeof m.text !== 'string' || !num(m.value)) return s;
+      if (m.from === 'stick' && chanHasScale(s)) return s; // both hear the scale: Chan's reading counts
       if (!m.text || m.value === 0) { // scale clear: the next piece needs its own read
+        if (!s.weight && !s.saved && s.used === null && !s.read?.weighed) return s; // said again
         return { ...s, weight: null, saved: null, used: null, read: s.read?.weighed ? null : s.read };
       }
       if (typeof m.unit !== 'string' || !bool(m.stable)) return s;
       const weight: Weight = { text: m.text, value: m.value, unit: m.unit, stable: m.stable };
+      if (same(weight, s.weight)) return s; // said again
       const kg = savableKg(weight);
       const moved = (from: number) => weight.stable && Math.abs((kg ?? weight.value) - from) > Math.abs(from) * 0.02;
       const used = s.used !== null && moved(s.used) ? null : s.used;
@@ -84,7 +97,28 @@ export function applyMessage(s: RobotState, msg: unknown, now: number): RobotSta
       return { ...s, weight, used, read, saved: s.saved && moved(s.saved.kg) ? null : s.saved };
     }
     case 'user':
-      return bool(m.linked) ? { ...s, status: m.linked ? 'linked' : 'other' } : s;
+      return bool(m.linked) ? { ...s, chan: m.linked, status: m.linked || s.stick ? 'linked' : 'other' } : s;
+    case 'stick': {
+      const settings = parseValues(m);
+      if (!settings || !bool(m.charging) || !bool(m.scale)) return s;
+      const stick: StickState = {
+        charging: m.charging, scale: m.scale, ...(num(m.bat) && { bat: m.bat }), ...parseLook(m),
+        settings: s.stick && same(settings, s.stick.settings) ? s.stick.settings : settings, // an open slider watches it
+      };
+      return s.stick && s.status === 'linked' && same(stick, s.stick) ? s : { ...s, status: 'linked', stick };
+    }
+    case 'here': { // from the relay: which devices have a link to it
+      if (!bool(m.robot) || !bool(m.stick)) return s;
+      let next = s;
+      if (!m.robot && s.chan) next = { ...dropLink(s), stick: s.stick };
+      if (!m.stick && next.stick) {
+        next = { ...next, stick: null, ...(!chanHasScale(next) && { weight: null, saved: null }) }; // the scale came through it
+      }
+      if (next.chan || next.stick) return next;
+      const waiting = (m.robot || m.stick) && next.status !== 'offline' && next.status !== 'lost';
+      const status = waiting ? 'connecting' : 'offline';
+      return next === s && s.status === status ? s : { ...next, status };
+    }
     case 'devices': {
       const devices = parseDevices(m);
       return devices ? { ...s, devices } : s;
@@ -104,6 +138,18 @@ export function applyMessage(s: RobotState, msg: unknown, now: number): RobotSta
       return s;
   }
 }
+
+/** The stick as the app shows it: its own link first, else what Chan hears of it. */
+export function stickOf(s: RobotState): { online: boolean; bat?: number; look?: Look } {
+  if (s.stick) return { online: true, ...s.stick };
+  return s.devices && s.devices !== 'old' ? s.devices.stick : { online: false };
+}
+
+export const scaleOn = (s: RobotState): boolean => chanHasScale(s) || !!s.stick?.scale;
+
+/** Settings of a device, null when it is off, undefined before it has sent them. */
+export const settingsOf = (s: RobotState, device: 'robot' | 'stick'): DeviceSettingsValues | null | undefined =>
+  device === 'stick' ? s.stick?.settings ?? (s.chan ? s.settings?.stick : null) : s.chan ? s.settings?.robot : null;
 
 /** The link ended: nothing read from the robot is current any more, except the list of reads. */
 export function dropLink(s: RobotState): RobotState {

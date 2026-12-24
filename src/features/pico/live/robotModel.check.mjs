@@ -1,6 +1,6 @@
 // node features/pico/live/robotModel.check.mjs  (Node 22.6+)
 import assert from 'node:assert/strict';
-import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, savableKg } from './robotModel.ts';
+import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, savableKg, scaleOn, settingsOf, stickOf } from './robotModel.ts';
 
 const weight = (value, stable = true, unit = 'kg') => ({ type: 'weight', text: value ? `${value} ${unit}` : '', value, unit, stable });
 const run = (s, ...msgs) => msgs.reduce((a, m) => applyMessage(a, m, 1000), s);
@@ -54,5 +54,46 @@ let reads = initialRobotState;
 for (let i = 0; i < 8; i++) reads = run(reads, { type: 'scan', tagId: `T${i}` });
 assert.equal(reads.reads.length, 5);
 assert.equal(reads.reads[0].tag, 'T7');
+
+// Chan and the stick, each with its own link
+const values = { volume: 60, brightness: 100, stone: 1, pattern: 3, voice: 'Leda' };
+const stickMsg = (over = {}) => ({ type: 'stick', from: 'stick', bat: 80, charging: false, scale: true, face: 'happy', look: [1, 2], ...values, ...over });
+const here = (robot, stick) => ({ type: 'here', robot, stick });
+const chanMsgs = scale => [{ type: 'user', linked: true }, { type: 'devices', robot: { bat: 90, charging: false }, stick: { online: true, bat: 79 }, scale: { online: scale } },
+  { type: 'settings', robot: values, stick: { ...values, volume: 10 } }];
+const start = { ...initialRobotState, status: 'connecting' };
+
+assert.equal(run(start, here(false, false)).status, 'offline');
+assert.equal(run(start, here(false, true)).status, 'connecting');
+assert.equal(run(start, here(false, false), here(true, false)).status, 'offline', 'until it answers');
+const alone = run(start, here(false, true), stickMsg());
+assert.equal(alone.status, 'linked');
+assert.equal(alone.chan, false);
+assert.deepEqual(stickOf(alone).look, { face: 'happy', at: [1, 2] });
+assert.equal(scaleOn(alone), true);
+assert.equal(settingsOf(alone, 'stick').volume, 60);
+assert.equal(settingsOf(alone, 'robot'), null);
+assert.equal(run(alone, stickMsg()), alone, 'said again');
+assert.equal(run(alone, stickMsg({ bat: 79 })).stick.settings, alone.stick.settings, 'an open slider is left alone');
+assert.equal(run(alone, stickMsg({ volume: 'x' })), alone);
+const weighed = run(alone, { type: 'scan', from: 'stick', source: 'stick', tagId: 'A1' }, { ...weight(5), from: 'stick' });
+assert.equal(offerKg(weighed), 5);
+assert.equal(run(weighed, { ...weight(5), from: 'stick' }), weighed, 'weight said again');
+assert.equal(run(weighed, here(false, false)).weight, null);
+assert.equal(run(weighed, here(false, false)).status, 'offline');
+
+const both = run(alone, here(true, true), ...chanMsgs(true), weight(3));
+assert.equal(settingsOf(both, 'stick').volume, 60, 'its own word before what Chan hears');
+assert.equal(run(both, { ...weight(4), from: 'stick' }), both, 'one scale, one reading');
+const echoed = run(both, { type: 'scan', from: 'stick', source: 'stick', tagId: 'B2' }, { type: 'scan', source: 'stick', tagId: 'B2' });
+assert.equal(echoed.reads.length, 1, 'the same read through Chan');
+const chanLeft = run(both, here(false, true));
+assert.deepEqual([chanLeft.status, chanLeft.chan, chanLeft.weight, chanLeft.devices], ['linked', false, null, null]);
+assert.equal(stickOf(chanLeft).online, true);
+assert.equal(offerKg(run(chanLeft, { ...weight(4), from: 'stick' })), 4, 'the stick takes over');
+const stickLeft = run(both, here(true, false));
+assert.deepEqual([stickLeft.status, stickLeft.chan, stickLeft.weight?.value], ['linked', true, 3]);
+assert.deepEqual([stickOf(stickLeft).bat, settingsOf(stickLeft, 'stick').volume], [79, 10], 'Chan still hears it by radio');
+assert.equal(run(run(both, here(false, true)), here(false, false)).status, 'offline');
 
 console.log('robotModel: ok');

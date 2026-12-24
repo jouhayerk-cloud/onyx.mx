@@ -59,12 +59,14 @@
     .dbub--message { height: auto; min-height: 44px; padding: 6px 9px 6px 7px; }
     .dbub--message .dbub-title { font-size: 12px; }
 }
-/* The stick's screen: the tag only */
+/* The stick's screen: the tag only, with its note while Chan is off */
 .dchan--stick .dbub { height: 34px; bottom: 6px; gap: 6px; padding: 0 11px 0 6px; border-radius: 11px; max-width: calc(100% - 10px); }
 .dchan--stick .dbub::before { display: none; }
 .dchan--stick .dbub-badge { width: 22px; height: 22px; }
 .dchan--stick .dbub-badge > svg { width: 60%; height: 60%; }
 .dchan--stick .dbub-title { font-size: 14px; }
+.dchan--stick .dbub:has(.dbub-note) { height: 44px; }
+.dchan--stick .dbub--weight .dbub-title { font-size: 20px; }
 
 @media (prefers-reduced-motion: no-preference) {
     .dbub { animation: dbub-in .18s ease-out; }
