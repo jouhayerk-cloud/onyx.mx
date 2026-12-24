@@ -286,8 +286,8 @@ private struct LivingOnyxLogoMap: Sendable {
     }
 
     func renderFrame(elapsed: Double) -> CGImage? {
-        let shift = (elapsed * 4.8).truncatingRemainder(dividingBy: Double(steps))
-        let light = (elapsed * 9.3).truncatingRemainder(dividingBy: Double(steps))
+        let shift = (elapsed * 4.8).truncatingRemainder(dividingBy: Double(Self.steps))
+        let light = (elapsed * 9.3).truncatingRemainder(dividingBy: Double(Self.steps))
         let shade: [Double] = [1.0, 0.94, 0.80]
         let frost: [Double] = [240, 234, 228]
 
