@@ -26,6 +26,9 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
     /// Maximum size for a local chat `.litertlm` model compatible with iOS free-profile mmap limits (~1.2 GB).
     private static let maximumCompatibleChatModelBytes: Int64 = 1_200_000_000
 
+    /// Allowed over the limit: its file is 2.5 GB, but LiteRT-LM maps it in sections and keeps about 1.5 GB in memory.
+    private static let largeChatModelName = "gemma-4-e2b"
+
     /// Returns rounded file size in megabytes for display in status indicators.
     public func fileSizeMB(for url: URL) -> Int? {
         guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
@@ -162,14 +165,14 @@ public final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDel
               !name.contains("embed"),
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map({ Int64($0) }),
               size > Self.minimumModelSizeBytes,
-              size <= Self.maximumCompatibleChatModelBytes else {
+              size <= Self.maximumCompatibleChatModelBytes || name.contains(Self.largeChatModelName) else {
             return false
         }
         return true
     }
 
     private func findChatInDocuments() -> URL? {
-        return pickLargestValidModel(from: findAllChatModelFiles(), maxSizeBytes: Self.maximumCompatibleChatModelBytes)
+        return pickLargestValidModel(from: findAllChatModelFiles())
     }
 
     private func findAllChatModelFiles() -> [URL] {

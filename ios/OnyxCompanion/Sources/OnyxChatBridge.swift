@@ -124,6 +124,11 @@ actor ChatWorker {
         if requestedModel == OnyxAppleModel.modelId {
             return true
         }
+        // "auto" stays on Apple's model: a large local model is used only when picked in Settings.
+        let requested = requestedModel?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if (requested.isEmpty || requested == "auto") && OnyxAppleModel.isAvailable {
+            return true
+        }
         let currentURL = await modelStore.currentChatModelURL()
         return currentURL == nil && OnyxAppleModel.isAvailable
     }
