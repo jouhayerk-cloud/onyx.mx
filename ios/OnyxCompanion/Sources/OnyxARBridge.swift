@@ -8,9 +8,10 @@ import WebKit
 /// Bridges `window.webkit.messageHandlers.onyxAR.postMessage(...)` to AR Quick Look.
 ///
 /// Ops:
-/// - `preview` `{ url, title?, canonicalUrl? }` -> `{ ok: true }` once Quick Look is on screen.
+/// - `preview` `{ url?, tag?, scriptUrl?, version?, title?, canonicalUrl? }` -> `{ ok: true }` once Quick Look is on screen.
 ///   `url` is an https `.usdz` (Google Drive file links are rewritten to the direct download host).
-///   The file is cached in `Caches/onyx-ar/<sha256-of-url>.usdz`, so each asset downloads once.
+///   Without `url`, the model of `tag` comes from the private Drive folder through the Apps Script at `scriptUrl`.
+///   The file is cached in `Caches/onyx-ar/<sha256 of source and version>.usdz`, so each version downloads once.
 /// - `isSupported` -> `{ supported }` (ARKit world tracking)
 ///
 /// Quick Look ignores transmission and emissiveIntensity; the usdz must be baked for it upstream.
@@ -50,12 +51,17 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
 
     @MainActor
     private func preview(_ body: [String: Any]) async throws {
-        guard let urlString = body["url"] as? String,
-              let remote = Self.directURL(urlString) else {
-            throw BridgeError.invalidPayload("preview needs an https 'url'")
+        let version = body["version"] as? String ?? ""
+        let file: URL
+        if let urlString = body["url"] as? String, let remote = Self.directURL(urlString) {
+            file = try await cachedFile(key: remote.absoluteString + version) { try await Self.download(remote) }
+        } else if let tag = body["tag"] as? String, !tag.isEmpty,
+                  let script = (body["scriptUrl"] as? String).flatMap(URL.init(string:)),
+                  script.scheme == "https", script.host == "script.google.com" {
+            file = try await cachedFile(key: "drive:\(tag):\(version)") { try await Self.downloadFromDrive(tag: tag, script: script) }
+        } else {
+            throw BridgeError.invalidPayload("preview needs an https 'url', or a 'tag' and 'scriptUrl'")
         }
-
-        let file = try await cachedFile(for: remote)
         let previewItem = ARQuickLookPreviewItem(fileAt: file)
         previewItem.allowsContentScaling = true
         if let canonical = body["canonicalUrl"] as? String, let url = URL(string: canonical), url.scheme == "https" {
@@ -71,20 +77,17 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
         presenter.present(controller, animated: true)
     }
 
-    private func cachedFile(for remote: URL) async throws -> URL {
+    private func cachedFile(key: String, download: () async throws -> URL) async throws -> URL {
         let caches = try FileManager.default.url(
             for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         ).appendingPathComponent("onyx-ar", isDirectory: true)
         try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
 
-        let hash = SHA256.hash(data: Data(remote.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let target = caches.appendingPathComponent("\(hash).usdz")
         if FileManager.default.fileExists(atPath: target.path) { return target }
 
-        let (tmp, response) = try await URLSession.shared.download(from: remote)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw BridgeError.engineFailed("AR model download failed")
-        }
+        let tmp = try await download()
         // A USDZ is a zip ("PK"); Drive answers 200 with an HTML page for unshared or scan-gated files.
         let head = try FileHandle(forReadingFrom: tmp).read(upToCount: 2) ?? Data()
         guard head == Data([0x50, 0x4B]) else {
@@ -93,6 +96,36 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
         }
         try FileManager.default.moveItem(at: tmp, to: target)
         return target
+    }
+
+    private static func download(_ remote: URL) async throws -> URL {
+        let (tmp, response) = try await URLSession.shared.download(from: remote)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw BridgeError.engineFailed("AR model download failed")
+        }
+        return tmp
+    }
+
+    private struct DriveReply: Decodable {
+        let status: String
+        let base64: String?
+        let message: String?
+    }
+
+    /// Action `arModel` of apps-script/Ar.gs. Off the main actor: the reply is about 15 MB of base64.
+    nonisolated private static func downloadFromDrive(tag: String, script: URL) async throws -> URL {
+        var request = URLRequest(url: script)
+        request.httpMethod = "POST"
+        request.setValue("text/plain;charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["action": "arModel", "tag": tag, "kind": "usdz"])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let reply = try JSONDecoder().decode(DriveReply.self, from: data)
+        guard reply.status == "success", let base64 = reply.base64, let bytes = Data(base64Encoded: base64) else {
+            throw BridgeError.engineFailed(reply.message ?? "No AR model in Drive")
+        }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).usdz")
+        try bytes.write(to: tmp)
+        return tmp
     }
 
     /// https only; Google Drive file links become the direct-download URL (no CORS, no Supabase egress).

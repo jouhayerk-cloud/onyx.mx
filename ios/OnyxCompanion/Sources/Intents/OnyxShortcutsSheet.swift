@@ -64,7 +64,7 @@ struct OnyxShortcutsSheet: View {
                 } header: {
                     Text("One-tap Shortcuts")
                 } footer: {
-                    Text("If Apple Shortcuts opens \"All Shortcuts\" empty on a sideloaded install, tap Back and check App Shortcuts -> Onyx Companion, or delete the app, reboot your iPhone, and reinstall the IPA so iOS re-indexes Metadata.appintents.")
+                    Text("If Apple Shortcuts opens \"All Shortcuts\" empty on a sideloaded install, tap Back and check App Shortcuts -> Onyx Companion. If it is still empty, restart your iPhone and install the IPA again over the app. Do not delete the app: that also deletes the AI models saved in it.")
                 }
 
                 Section("Included Shortcuts") {

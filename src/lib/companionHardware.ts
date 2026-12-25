@@ -8,8 +8,9 @@ import {
     SelectedItemRowAtom,
     selectedCrateIdAtom,
     storeInventoryAtom,
+    userAtom,
 } from './atoms';
-import { DEFAULT_EXCHANGE_RATE } from './consts';
+import { DEFAULT_EXCHANGE_RATE, SCRIPT_URL } from './consts';
 import { calculateCodesAndPrices } from './utils';
 import { syncSiriNow } from './companionSiri';
 import { syncWidgetNow } from './companionWidget';
@@ -401,12 +402,28 @@ export function isNativeArAvailable(): boolean {
     return Boolean(getMessageHandlers()?.onyxAR);
 }
 
-/** Opens a .usdz in native AR Quick Look (Drive links allowed). Returns false outside the companion or on failure. */
-export async function arPreview(url: string, title?: string, canonicalUrl?: string): Promise<boolean> {
+/**
+ * Opens a .usdz in native AR Quick Look (Drive links allowed). Returns false outside the companion or on failure.
+ * Without a `url`, the app gets the model of `model.tag` from the private Drive folder. A new `model.version` makes it
+ * download the file again.
+ */
+export async function arPreview(
+    url: string | null,
+    title?: string,
+    canonicalUrl?: string,
+    model?: { tag: string; version: string | null }
+): Promise<boolean> {
     const handler = getMessageHandlers()?.onyxAR;
     if (!handler) return false;
     try {
-        const res = await handler.postMessage({ op: 'preview', url, title, canonicalUrl });
+        const res = await handler.postMessage({
+            op: 'preview',
+            title,
+            canonicalUrl,
+            // The app downloads the file itself, so a path on this site must become a full address.
+            ...(url && { url: new URL(url, window.location.href).href }),
+            ...(model && { ...model, scriptUrl: SCRIPT_URL }),
+        });
         return !res?.error;
     } catch {
         return false;
@@ -454,6 +471,7 @@ export function installHardwareBridge(): () => void {
             routeDockScan(detail.payload);
         } else if (detail.type === 'requestNativeSync') {
             const store = getDefaultStore();
+            if (!store.get(userAtom)) return; // signed out: the phone must stay empty
             const all = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)];
             void syncSiriNow(all);
             void syncWidgetNow(all);

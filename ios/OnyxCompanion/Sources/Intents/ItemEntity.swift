@@ -26,12 +26,12 @@ enum ItemIndexStore {
 
     static func load() -> [ItemEntity] { loadSnapshot().items }
 
-    static func save(_ snapshot: Snapshot) {
-        guard let url = indexFile else { return }
+    static func save(_ snapshot: Snapshot) -> Bool {
+        guard let url = indexFile else { return false }
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        try? data.write(to: url, options: .atomic)
+        guard let data = try? JSONEncoder().encode(snapshot) else { return false }
+        return (try? data.write(to: url, options: .atomic)) != nil
     }
 
     static func clear() {

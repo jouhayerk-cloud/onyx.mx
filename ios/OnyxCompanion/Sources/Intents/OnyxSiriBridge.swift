@@ -7,7 +7,6 @@ import WidgetKit
 /// Receives inventory item summaries and cloud Siri auto-config commands from the web app (`onyxSiri` handler).
 final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var spotlightTask: Task<Void, Never>?
-    private static let diskQueue = DispatchQueue(label: "com.onyx.siri.disk")
 
     private struct IncomingItem: Decodable {
         let id: String?
@@ -88,15 +87,14 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "clear":
             OnyxSiriCloudStore.clear()
             spotlightTask?.cancel()
-            Self.diskQueue.async { [weak self] in
+            OnyxWidgetBridge.diskQueue.async { [weak self] in
                 let previousIds = ItemIndexStore.load().map(\.id)
                 ItemIndexStore.clear()
                 WidgetSnapshot.clear()
                 WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
-                Task { @MainActor in
-                    OnyxHardwareHub.shared.notifySyncUpdated()
-                }
                 Task { @MainActor [weak self] in
+                    OnyxHardwareHub.shared.notifySyncUpdated()
+                    replyHandler(["ok": true], nil)
                     guard let self else { return }
                     self.spotlightTask?.cancel()
                     self.spotlightTask = Task.detached(priority: .utility) {
@@ -104,7 +102,6 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
                     }
                 }
             }
-            replyHandler(["ok": true], nil)
             return
 
         case "index":
@@ -135,16 +132,17 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             let syncedAt = body["syncedAt"] as? String
 
-            Self.diskQueue.async { [weak self] in
+            OnyxWidgetBridge.diskQueue.async { [weak self] in
                 let previousIds = Set(ItemIndexStore.load().map(\.id))
-                ItemIndexStore.save(.init(syncedAt: syncedAt, items: entities))
-                let savedCount = ItemIndexStore.load().count
-                Task { @MainActor in
-                    OnyxHardwareHub.shared.notifySyncUpdated()
-                }
-                replyHandler(["ok": true, "saved": savedCount, "queued": entities.count], nil)
-
+                let saved = ItemIndexStore.save(.init(syncedAt: syncedAt, items: entities))
+                // WebKit's reply handler may only be called on the main thread.
                 Task { @MainActor [weak self] in
+                    OnyxHardwareHub.shared.notifySyncUpdated()
+                    guard saved else {
+                        replyHandler(["ok": false, "error": "The phone could not save the Siri index"], nil)
+                        return
+                    }
+                    replyHandler(["ok": true, "saved": entities.count, "queued": entities.count], nil)
                     guard let self else { return }
                     self.spotlightTask?.cancel()
                     self.spotlightTask = Task.detached(priority: .utility) {

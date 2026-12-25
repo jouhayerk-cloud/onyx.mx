@@ -120,7 +120,7 @@ struct StepWidgetCardIntent: AppIntent {
         let cards = WidgetSnapshot.load()
         if !cards.isEmpty {
             let nextIdx = WidgetSnapshot.stepSelectedIndex(delta: delta, count: cards.count)
-            await WidgetFeedFetcher.fetchThumbnailIfNeeded(for: cards[nextIdx])
+            await WidgetFeedFetcher.fetchThumbnailIfNeeded(for: cards[nextIdx], waitingAtMost: 1)
         }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
         return .result()
@@ -147,7 +147,7 @@ struct SelectWidgetCardIntent: AppIntent {
         if !cards.isEmpty {
             let safe = ((index % cards.count) + cards.count) % cards.count
             WidgetSnapshot.setSelectedIndex(safe)
-            await WidgetFeedFetcher.fetchThumbnailIfNeeded(for: cards[safe])
+            await WidgetFeedFetcher.fetchThumbnailIfNeeded(for: cards[safe], waitingAtMost: 1)
         }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
         return .result()
@@ -238,7 +238,17 @@ private enum WidgetFeedFetcher {
         try? jpeg.write(to: file, options: .atomic)
     }
 
-    static func fetchAndCache(selectedIndex: Int = 0, maxThumbnails: Int = 6) async -> [WidgetCard] {
+    /// For taps: the card must turn at once, so a slow photo is left for the next refresh.
+    static func fetchThumbnailIfNeeded(for card: WidgetCard, waitingAtMost seconds: Double) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await fetchThumbnailIfNeeded(for: card) }
+            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    static func fetchAndCache(selectedIndex: Int = 0, maxThumbnails: Int = 24) async -> [WidgetCard] {
         var req = URLRequest(url: endpoint, timeoutInterval: 8)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -276,25 +286,23 @@ private enum WidgetFeedFetcher {
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
 
         // Persist cards.json immediately so WidgetKit never loses text data to image timeouts or memory limits.
-        if let json = try? JSONEncoder().encode(cards) {
+        // A gallery preview has only some photos: saved, it would count as fresh and leave the rest blank.
+        if maxThumbnails >= cards.count, let json = try? JSONEncoder().encode(cards) {
             try? json.write(to: cardsFile, options: .atomic)
         }
 
-        // Prioritize thumbnails around the active card, max 2 concurrent fetches.
-        let safeSelected = cards.isEmpty ? 0 : ((selectedIndex % cards.count) + cards.count) % cards.count
-        var orderedIndices: [Int] = []
-        var seen = Set<Int>()
-        for offset in [0, 1, -1, 2, -2, 3] {
-            guard orderedIndices.count < maxThumbnails else { break }
-            let idx = ((safeSelected + offset) % cards.count + cards.count) % cards.count
-            if seen.insert(idx).inserted {
-                orderedIndices.append(idx)
-            }
+        // Every photo the grid can show, nearest to the active card first, max 3 concurrent fetches.
+        // shortcut: no new batch after 10 s (WidgetKit stops slow widgets); what is missing comes with the next refresh.
+        let safeSelected = ((selectedIndex % cards.count) + cards.count) % cards.count
+        func distance(_ index: Int) -> Int {
+            let steps = abs(index - safeSelected)
+            return min(steps, cards.count - steps)
         }
-        let targetCards = orderedIndices.map { cards[$0] }
-        for start in stride(from: 0, to: targetCards.count, by: 2) {
+        let targetCards = cards.indices.sorted { distance($0) < distance($1) }.prefix(maxThumbnails).map { cards[$0] }
+        let deadline = Date().addingTimeInterval(10)
+        for start in stride(from: 0, to: targetCards.count, by: 3) where Date() < deadline {
             await withTaskGroup(of: Void.self) { group in
-                for card in targetCards[start..<min(start + 2, targetCards.count)] {
+                for card in targetCards[start..<min(start + 3, targetCards.count)] {
                     group.addTask {
                         await fetchThumbnailIfNeeded(for: card)
                     }
@@ -325,7 +333,7 @@ struct LatestProvider: TimelineProvider {
             return
         }
         Task {
-            let cards = await WidgetFeedFetcher.fetchAndCache(selectedIndex: 0, maxThumbnails: context.isPreview ? 3 : 6)
+            let cards = await WidgetFeedFetcher.fetchAndCache(selectedIndex: 0, maxThumbnails: context.isPreview ? 3 : 24)
             completion(LatestEntry(date: .now, cards: cards, selectedIndex: WidgetSnapshot.loadSelectedIndex(count: cards.count)))
         }
     }
@@ -343,7 +351,7 @@ struct LatestProvider: TimelineProvider {
 
         let selectedIdx = WidgetSnapshot.loadSelectedIndex(count: max(1, cached.count))
         Task {
-            let cards = await WidgetFeedFetcher.fetchAndCache(selectedIndex: selectedIdx, maxThumbnails: 6)
+            let cards = await WidgetFeedFetcher.fetchAndCache(selectedIndex: selectedIdx)
             let idx = WidgetSnapshot.loadSelectedIndex(count: cards.count)
             let retryAfter = cards.isEmpty ? Date().addingTimeInterval(120) : nextRefresh
             completion(Timeline(entries: [LatestEntry(date: .now, cards: cards, selectedIndex: idx)], policy: .after(retryAfter)))

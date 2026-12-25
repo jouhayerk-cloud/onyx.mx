@@ -7,6 +7,7 @@ import {
     selectedCrateIdAtom,
     storeInventoryAtom,
 } from './atoms';
+import { resetWidgetSync } from './companionWidget';
 import { DEFAULT_EXCHANGE_RATE } from './consts';
 import { calculateCodesAndPrices, formatDimensionsMetricOnly } from './utils';
 
@@ -89,8 +90,10 @@ export function pushSiriIndex(records: any[]): void {
         if (json === lastSent) return;
         lastSent = json;
         const syncedAt = new Date().toISOString();
-        lastSiriSync = { count: items.length, syncedAt };
-        Promise.resolve(handler.postMessage({ op: 'index', items, syncedAt })).catch(() => {
+        Promise.resolve(handler.postMessage({ op: 'index', items, syncedAt })).then((res: any) => {
+            if (res?.ok === false) throw new Error(res.error || 'Siri index not saved');
+            if (lastSent === json) lastSiriSync = { count: items.length, syncedAt };
+        }).catch(() => {
             // allow next retry if bridge call failed
             lastSent = '';
         });
@@ -124,6 +127,7 @@ export async function syncSiriNow(
 /** Tells the iOS companion to delete the Siri / Spotlight index and the widget cache. Call when the user signs out. */
 export function clearSiriIndex(): void {
     if (typeof window === 'undefined') return;
+    resetWidgetSync();
     const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
     if (!handler) return;
     clearTimeout(timer);

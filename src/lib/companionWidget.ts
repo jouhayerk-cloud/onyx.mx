@@ -64,11 +64,23 @@ export function pushLatestToWidget(records: any[]): void {
         const json = JSON.stringify(cards);
         if (json === lastSent) return;
         lastSent = json;
-        lastWidgetSync = { count: cards.length, syncedAt: new Date().toISOString() };
-        Promise.resolve(handler.postMessage({ items: cards })).catch(() => {
+        // An older app replies nothing, which counts as saved.
+        Promise.resolve(handler.postMessage({ items: cards })).then((res: any) => {
+            if (res?.ok === false) throw new Error(res.error || 'Widget cards not saved');
+            // A sign-out while the phone was saving has already reset the status.
+            if (lastSent === json) lastWidgetSync = { count: cards.length, syncedAt: new Date().toISOString() };
+        }).catch(() => {
+            // allow the next push to retry
             lastSent = '';
         });
     }, delayMs);
+}
+
+/** Sign-out: drops a push that is still waiting and forgets the last one, so the next sign-in sends the cards again. */
+export function resetWidgetSync(): void {
+    clearTimeout(timer);
+    lastSent = '';
+    lastWidgetSync = { count: 0, syncedAt: null };
 }
 
 /** Immediately pushes the newest cards to the native Home Screen widget, bypassing debounce and dedupe. */

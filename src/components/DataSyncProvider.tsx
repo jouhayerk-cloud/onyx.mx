@@ -1,6 +1,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useSetAtom, useAtomValue } from 'jotai';
+import { useSetAtom, useAtomValue, useStore } from 'jotai';
 import { 
     inventoryAtom, 
     storeInventoryAtom,
@@ -53,6 +53,9 @@ export const DataSyncProvider: React.FC = () => {
     const setIsSyncing = useSetAtom(isSyncingAtom);
     const inventoryVersion = useAtomValue(InventoryVersionAtom);
     const lastPollRef = useRef<string | null>(null);
+    const store = useStore();
+    /** False until the session is restored, and again after sign-out. */
+    const wasSignedIn = useRef(false);
     const paymentsVersion = useAtomValue(paymentsVersionAtom);
 
     const [isInitialSyncComplete, setIsInitialSyncComplete] = useState(false);
@@ -112,8 +115,11 @@ export const DataSyncProvider: React.FC = () => {
 
             setInventory(wipItems);
             setStoreInventory(storeItems);
-            pushLatestToWidget(allRecords);
-            pushSiriIndex(allRecords);
+            // The local copy outlives the session: signed out, it must not refill the widget and Siri.
+            if (wasSignedIn.current) {
+                pushLatestToWidget(allRecords);
+                pushSiriIndex(allRecords);
+            }
         };
 
         subscriptions.push(
@@ -309,7 +315,6 @@ export const DataSyncProvider: React.FC = () => {
 
     // On sign-out the companion must not keep inventory snapshots, Spotlight entries or captured media. The ref skips the
     // logged-out state at launch, before the session is restored.
-    const wasSignedIn = useRef(false);
     useEffect(() => {
         if (wasSignedIn.current && !signedIn) {
             clearSiriIndex();
@@ -317,6 +322,9 @@ export const DataSyncProvider: React.FC = () => {
             clearVendorNames();
         }
         if (signedIn) {
+            const records = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)];
+            pushLatestToWidget(records);
+            pushSiriIndex(records);
             if (userRole && VENDOR_NAME_ROLES.has(userRole)) {
                 loadVendorNames().catch(err => console.warn('[DataSync] Vendor names not loaded:', err));
             } else {
@@ -324,7 +332,7 @@ export const DataSyncProvider: React.FC = () => {
             }
         }
         wasSignedIn.current = signedIn;
-    }, [signedIn, userRole]);
+    }, [signedIn, userRole, store]);
 
     // Heartbeat lifecycle follows the login only (not every view change): no heartbeat for the logged-out screen,
     // so anonymous visitors never write presence rows. The public Realtime channel carries no identity (see

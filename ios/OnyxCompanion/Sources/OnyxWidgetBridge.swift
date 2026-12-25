@@ -7,7 +7,8 @@ import WidgetKit
 /// immediately before replying, and fetches compact thumbnails in the background.
 final class OnyxWidgetBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var thumbnailTask: Task<Void, Never>?
-    private static let diskQueue = DispatchQueue(label: "com.onyx.widget.disk")
+    /// Shared with OnyxSiriBridge, so a sign-out wipe always runs after the saves that came before it.
+    static let diskQueue = DispatchQueue(label: "com.onyx.snapshot.disk")
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -36,12 +37,10 @@ final class OnyxWidgetBridge: NSObject, WKScriptMessageHandlerWithReply {
         Self.diskQueue.async { [weak self] in
             let saved = Self.persistCards(cards)
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
-            Task { @MainActor in
-                OnyxHardwareHub.shared.notifySyncUpdated()
-            }
-            replyHandler(["ok": saved > 0 || cards.isEmpty, "saved": saved], nil)
-
+            // WebKit's reply handler may only be called on the main thread.
             Task { @MainActor [weak self] in
+                OnyxHardwareHub.shared.notifySyncUpdated()
+                replyHandler(["ok": saved > 0 || cards.isEmpty, "saved": saved], nil)
                 guard let self else { return }
                 self.thumbnailTask?.cancel()
                 self.thumbnailTask = Task.detached(priority: .utility) {
@@ -83,8 +82,7 @@ final class OnyxWidgetBridge: NSObject, WKScriptMessageHandlerWithReply {
     private static func syncThumbnails(for cards: [WidgetCard]) async {
         guard let folder = WidgetSnapshot.folder else { return }
         let fm = FileManager.default
-        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-
+        // persistCards made the folder. Do not make it here: after a sign-out wipe the late photos must have nowhere to go.
         var wroteAny = false
         for start in stride(from: 0, to: cards.count, by: 3) {
             guard !Task.isCancelled else { return }

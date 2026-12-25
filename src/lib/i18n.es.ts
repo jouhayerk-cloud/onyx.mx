@@ -4699,6 +4699,7 @@ export const esCatalog: Record<string, string> = {
   'Point the camera at the whole card.': 'Apunta la cámara a la tarjeta completa.',
   'See it in your room': 'Verla en tu espacio',
   'Preparing AR…': 'Preparando la RA…',
+  'AR could not open. Check the connection and try again.': 'No se pudo abrir la RA. Revisa la conexión e inténtalo de nuevo.',
   'Show it on the card': 'Verla sobre la tarjeta',
   'Card is standing': 'La tarjeta está de pie',
   'Card is lying flat': 'La tarjeta está acostada',
