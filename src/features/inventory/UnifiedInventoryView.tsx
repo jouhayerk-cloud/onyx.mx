@@ -84,10 +84,11 @@ import { WireframeIcon } from './InventoryArtifact';
 import { PackedCrateBadge } from './PackedCrateBadge';
 import { validateCopy } from '../../lib/copyValidation';
 import { COLOR_PALETTE, ALLOWED_SHOPIFY_COLORS } from '../../lib/colorExtractor';
-import { X, Edit2, ChevronDown, Menu, Filter, Upload, Video, Pencil, Maximize2, Trash2, ChevronLeft, ChevronRight, CheckCircle, ArrowUpDown, ArrowUp, ArrowDown, Layers, Box, View, Tag, FileText, CloudUpload, Check, Share2, Copy, LayoutList, LayoutGrid, Layout, QrCode, ScanBarcode, Printer, Nfc, Package, Truck, CreditCard, Link } from 'lucide-react';
+import { X, Edit2, ChevronDown, Menu, Filter, Upload, Video, Pencil, Maximize2, Trash2, ChevronLeft, ChevronRight, CheckCircle, ArrowUpDown, ArrowUp, ArrowDown, Layers, Tag, FileText, CloudUpload, Check, Share2, Copy, LayoutList, LayoutGrid, Layout, QrCode, ScanBarcode, Printer, Nfc, Package, Truck, CreditCard, Link } from 'lucide-react';
 import { getItem3DInfo } from '../../lib/artifactUtils';
-import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
 import { Model3DModal } from '../../components/Model3DModal';
+import { ArKey } from './ArKey';
+import { ArQrModal } from './ArQrModal';
 import { tr } from '../../lib/i18n';
 import { Key } from '../../components/ui';
 import { ItemDetailsModal } from './ItemDetailsModal';
@@ -443,6 +444,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
     const [isCutoutModalOpen, setIsCutoutModalOpen] = useState(false);
     const [is3dModalOpen, setIs3dModalOpen] = useState(false);
     const [isRoom3dModalOpen, setIsRoom3dModalOpen] = useState(false);
+    const [isArQrOpen, setIsArQrOpen] = useState(false);
     // Each drawer photo's width / height, read on load, so the gallery rows keep every photo's true shape.
     const [photoRatios, setPhotoRatios] = useState<Record<number, number>>({});
 
@@ -486,22 +488,8 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
 
     const calculated = useMemo(() => calculateCodesAndPrices(norm, exchangeRate, '326'), [norm, exchangeRate]);
     const model3dInfo = useMemo(() => getItem3DInfo(norm), [norm]);
-    const model3dBadge = model3dInfo ? (
-        <button
-            type="button"
-            onClick={(e) => {
-                e.stopPropagation();
-                if (model3dInfo.viewerUrl) setIsRoom3dModalOpen(true);
-            }}
-            title={model3dInfo.arReady ? tr("3D & AR Ready") : tr("View in 3D")}
-            aria-label={model3dInfo.arReady ? tr("3D & AR Ready") : tr("View in 3D")}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-black/55 backdrop-blur-md text-sky-200 border border-white/15 hover:bg-black/75 transition-colors cursor-pointer shrink-0"
-        >
-            <Box size={10} strokeWidth={2.25} aria-hidden="true" />
-            <span>{model3dInfo.webUsdzUrl || model3dInfo.arReady ? 'AR' : '3D'}</span>
-        </button>
-    ) : null;
     const model3dTitle = calculated.bookBarcode || [norm.shape, norm.shortDescription].filter(Boolean).join(' ') || tr("3D Model");
+    const arKey = <ArKey info={model3dInfo} title={model3dTitle} onRoom={() => setIsRoom3dModalOpen(true)} />;
     const room3dModal = model3dInfo?.viewerUrl ? (
         <Model3DModal
             isOpen={isRoom3dModalOpen}
@@ -601,6 +589,13 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
     const invoiceTitle = String(norm.invoiceTitle || norm.invoice_title || item.invoice_title || item.invoiceTitle || item.data?.invoice_title || item.data?.invoiceTitle || '').trim();
     const cardName = [norm.shape || tr("OBJ"), norm.shortDescription].filter(Boolean).join(' ');
     const aiTitle = shopifyTitle || invoiceTitle || String(norm.detailedDescription || '').trim();
+    const arQrModal = isArQrOpen && calculated.bookBarcode ? (
+        <ArQrModal
+            tag={calculated.bookBarcode}
+            item={item?.data || item}
+            onClose={() => setIsArQrOpen(false)}
+        />
+    ) : null;
     const aiBodyText = useMemo(() => (isContentExpanded ? htmlToText(norm.generatedDescription || '') : ''), [isContentExpanded, norm.generatedDescription]);
     const rawAiColors = String(norm.generatedColor || '').split(',').map(c => c.trim()).filter(Boolean);
     const isAquaOrTeal = String(norm.color || '').toLowerCase().includes('aqua') ||
@@ -1034,39 +1029,14 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             title={tr("View PNG cutouts & 3D axo")}>
             <Layers size={15} strokeWidth={2.25} aria-hidden="true" /><span>{tr("Cutouts")}</span>
         </button>
-        {model3dInfo?.viewerUrl && (
+        {(user?.role === 'Developer' || user?.role === 'Admin') && (model3dInfo?.webGlbUrl || model3dInfo?.driveGlb) && calculated.bookBarcode && (
             <button type="button"
                 onClick={(e) => {
                     e.stopPropagation();
-                    setIsRoom3dModalOpen(true);
+                    setIsArQrOpen(true);
                 }}
-                title={tr("Open baked 3D room viewer")}>
-                <Box size={15} strokeWidth={2.25} aria-hidden="true" /><span>{tr("View in 3D")}</span>
-            </button>
-        )}
-        {model3dInfo?.webUsdzUrl && (
-            <a
-                rel="ar"
-                href={model3dInfo.webUsdzUrl}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    if (!isNativeArAvailable()) return;
-                    e.preventDefault();
-                    void arPreview(model3dInfo.webUsdzUrl!, model3dTitle);
-                }}
-                title={model3dInfo.arReady ? tr("Open in AR Quick Look (AR Ready)") : tr("Open in AR Quick Look")}
-            >
-                <View size={15} strokeWidth={2.25} aria-hidden="true" /><span>{model3dInfo.arReady ? tr("AR Ready") : tr("AR")}</span>
-            </a>
-        )}
-        {IS_LOCAL_3D_VIEWER_ENABLED && (
-            <button type="button"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    setIs3dModalOpen(true);
-                }}
-                title={tr("Open Interactive 3D Onyx Model")}>
-                <Box size={15} strokeWidth={2.25} aria-hidden="true" /><span>{tr("3D Model")}</span>
+                title={tr("Design a printed card with an AR QR code")}>
+                <QrCode size={15} strokeWidth={2.25} aria-hidden="true" /><span>{tr("AR card")}</span>
             </button>
         )}
         {isEditable && (
@@ -1185,7 +1155,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     {/* TAG */}
                     <div className="inv-c-tag flex items-center gap-1.5">
                         {tagKey}
-                        {model3dBadge}
+                        {arKey}
                     </div>
 
                     {/* TITLE — quantity, shape type, colour material, sizes and weight as one
@@ -1312,7 +1282,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                         item={item}
                     />
                 )}
-                {room3dModal}
+                {room3dModal}{arQrModal}
             </div>
         );
     }
@@ -1448,6 +1418,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     <div className="inv-sheet-grab" aria-hidden="true" />
                     <div className="inv-sheet-id">
                         {tagKey}
+                        {arKey}
                         {qtyChip}
                         <span className="inv-badge" data-tone={payTone} style={payStatus === 'PURPLE' ? { '--tone': col } as React.CSSProperties : undefined}>{payLabel}</span>
                         {deployedInfo && (
@@ -1551,7 +1522,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                             <div className="inv-xl-head">
                                 <div className="inv-xl-id">
                                     {tagKey}
-                                    {model3dBadge}
+                                    {arKey}
                                     {qtyChip}
                                     {payLed}
                                     {cardCodes(false)}
@@ -1590,7 +1561,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                         item={item}
                     />
                 )}
-                {room3dModal}
+                {room3dModal}{arQrModal}
             </>
         );
     }
@@ -1635,7 +1606,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                 <div className="inv-card-body">
                     <div className="inv-card-id">
                         {tagKey}
-                        {model3dBadge}
+                        {arKey}
                         {qtyChip}
                         {payLed}
                         {mxnPrice}
@@ -1665,7 +1636,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     item={item}
                 />
             )}
-            {room3dModal}
+            {room3dModal}{arQrModal}
         </>
     );
 });

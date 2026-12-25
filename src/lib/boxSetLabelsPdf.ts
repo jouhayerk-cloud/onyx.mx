@@ -1,11 +1,11 @@
 import { jsPDF } from 'jspdf';
-import QRCode from 'qrcode';
 import { drawAxoContain, drawContain, drawStoneBand, getAdvancedAxoDataUrl, getHairlineIconDataUrl, loadCutout, loadLogoData, yieldToUi } from './pdfExport';
 import { preloadItemsHexMaps } from './hexMapStorage';
 import { cmToImperial, getCleanImageUrl, normalizeBrandTerms, normalizeInventoryData } from './utils';
 import { resolveItemTag } from '../components/ui/ItemTag';
 import { LIVE_APP_URL, buildCleanBarcodeDataUrl, buildFullTagLine } from './crateCatalogPdf';
 import { PDF_QR_BLOCK } from '../features/print/design/pdfDesignSystem';
+import { drawStyledQr, qrModules } from './styledQr';
 import { buildInvoiceTitle826 } from './taxonomy/onyx826';
 import { trackDocumentJob } from '../features/print/jobTracking';
 
@@ -157,39 +157,14 @@ export function boxCountsTemplate(items: any[]): string {
  */
 function styledQrDataUrl(data: string): string | null {
     try {
-        const qr = QRCode.create(data, { errorCorrectionLevel: 'H' });
-        const n = qr.modules.size;
         const q = PDF_QR_BLOCK.quietZone;
         const px = 16;
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = (n + q * 2) * px;
+        canvas.width = canvas.height = (qrModules(data) + q * 2) * px;
         const ctx = canvas.getContext('2d')!;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#0f172a';
-        const eye = (r: number, c: number) => r < 7 && c < 7 ? [0, 0] : r < 7 && c >= n - 7 ? [0, n - 7] : r >= n - 7 && c < 7 ? [n - 7, 0] : null;
-        const rr = (x: number, y: number, w: number, rad: number) => {
-            ctx.beginPath();
-            ctx.roundRect(x, y, w, w, rad);
-            ctx.fill();
-        };
-        for (let r = 0; r < n; r++) {
-            for (let c = 0; c < n; c++) {
-                if (!qr.modules.get(r, c) || eye(r, c)) continue;
-                ctx.beginPath();
-                ctx.arc((c + q + 0.5) * px, (r + q + 0.5) * px, px * 0.46, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-        for (const [er, ec] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
-            const x = (ec + q) * px;
-            const y = (er + q) * px;
-            rr(x, y, 7 * px, 2.2 * px);
-            ctx.fillStyle = '#ffffff';
-            rr(x + px, y + px, 5 * px, 1.6 * px);
-            ctx.fillStyle = '#0f172a';
-            rr(x + 2 * px, y + 2 * px, 3 * px, 1 * px);
-        }
+        drawStyledQr(ctx, data, q * px, q * px, px, { ink: '#0f172a', dots: 'round' });
         return canvas.toDataURL('image/png');
     } catch {
         return null;

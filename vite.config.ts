@@ -79,6 +79,8 @@ export default defineConfig(({ mode }) => {
                     'phomemo-designer/**',
                     // 3D room pages and assets (HTML, GLB, USDZ, MP4): optional and large, never precache on mobile install.
                     'models/3d/**',
+                    // MindAR (2.2 MB): only the camera view of ar.html loads it.
+                    'assets/mindar-image-*.js',
                     // The 512 px icons are fetched by the installer through the manifest.
                     'icon-512.png',
                     'icon-maskable-512.png',
@@ -144,7 +146,7 @@ export default defineConfig(({ mode }) => {
                 navigateFallback: 'index.html',
                 navigateFallbackAllowlist: [/^(?!\/__).*/],
                 // The Phomemo designer, the public crate manifest and the public catalog are their own pages: never answer them with the app shell.
-                navigateFallbackDenylist: [/\/phomemo-designer\//, /\/crate\.html/, /\/catalog\.html/],
+                navigateFallbackDenylist: [/\/phomemo-designer\//, /\/crate\.html/, /\/catalog\.html/, /\/ar\.html/],
             },
             // Every path here is RELATIVE, and that is the whole point. The site
             // is served from /onyx.mx/, not from the domain root, so a leading
@@ -191,13 +193,13 @@ export default defineConfig(({ mode }) => {
             },
         }),
         {
-            // VitePWA tags every HTML entry. A catalog visitor must not register the app's service worker (it
+            // VitePWA tags every HTML entry. A visitor of the public pages (catalog, AR card) must not register the app's service worker (it
             // precaches the whole staff app) nor be offered to install it.
-            name: 'onyx-catalog-no-pwa',
+            name: 'onyx-public-no-pwa',
             enforce: 'post' as const,
             transformIndexHtml: {
                 order: 'post' as const,
-                handler: (html: string, ctx: { filename: string }) => ctx.filename.endsWith('catalog.html')
+                handler: (html: string, ctx: { filename: string }) => /\b(catalog|ar)\.html$/.test(ctx.filename)
                     ? html.replace(/<link rel="manifest"[^>]*>|<script id="vite-plugin-pwa:[^>]*><\/script>/g, '')
                     : html,
             },
@@ -234,6 +236,7 @@ export default defineConfig(({ mode }) => {
           viewer: fileURLToPath(new URL('./iFrameViewer.html', import.meta.url)),
           crate: fileURLToPath(new URL('./crate.html', import.meta.url)),
           catalog: fileURLToPath(new URL('./catalog.html', import.meta.url)),
+          ar: fileURLToPath(new URL('./ar.html', import.meta.url)),
         },
         output: {
           // Function form: same vendor groups as before, plus Vite's own preload helper in a chunk of its

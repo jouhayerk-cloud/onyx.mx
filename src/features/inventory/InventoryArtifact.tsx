@@ -38,13 +38,12 @@ import {
     ExternalLink,
     Box,
     Layers,
-    View,
     HardDrive,
     Image as ImageIcon,
     Sparkles
 } from 'lucide-react';
 import { getItem3DInfo, type Item3DInfo } from '../../lib/artifactUtils';
-import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
+import { ArKey } from './ArKey';
 import { Model3DModal } from '../../components/Model3DModal';
 import { describeAxoIcon, getAxoIcon, peekAxoIcon } from '../../lib/axoIconCache';
 import { tr } from '../../lib/i18n';
@@ -646,33 +645,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
 
                     {/* Action strip */}
                     <div className="flex items-center gap-1.5 flex-wrap">
-                        {model3d?.viewerUrl && (
-                            <button
-                                type="button"
-                                onClick={() => setActive3dModel({ info: model3d, title: displayTag })}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
-                                style={{ background: 'var(--ui-raise)', color: 'var(--ui-ink)', border: '1px solid var(--ui-edge)' }}
-                            >
-                                <Box size={13} aria-hidden="true" />
-                                <span>{tr('View in 3D')}</span>
-                            </button>
-                        )}
-                        {model3d?.webUsdzUrl && (
-                            <a
-                                rel="ar"
-                                href={model3d.webUsdzUrl}
-                                onClick={(e) => {
-                                    if (!isNativeArAvailable()) return;
-                                    e.preventDefault();
-                                    void arPreview(model3d.webUsdzUrl!, displayTag);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold"
-                                style={{ background: 'var(--ui-raise)', color: 'var(--ui-accent-text)', border: '1px solid var(--ui-edge)' }}
-                            >
-                                <View size={13} aria-hidden="true" />
-                                <span>{model3d.arReady ? tr('AR Ready') : tr('AR')}</span>
-                            </a>
-                        )}
+                        <ArKey info={model3d} title={displayTag} onRoom={() => setActive3dModel({ info: model3d!, title: displayTag })} />
                         {onStageForPrint && (
                             <button
                                 type="button"
@@ -702,8 +675,8 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
                                 style={{ background: 'var(--ui-raise)', color: 'var(--ui-ink)', border: '1px solid var(--ui-edge)' }}
                             >
-                                <Box size={13} />
-                                <span>{tr('3D / Details')}</span>
+                                <Maximize2 size={13} />
+                                <span>{tr('Details')}</span>
                             </button>
                         )}
                         {onOpenPublicTag && displayTag && (
@@ -886,20 +859,14 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                             style={{ backgroundColor: accentColor }}
                                             title={getStatusLabel(payStatus || '')}
                                         />
-                                        {row3d && (
-                                            <span
-                                                className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-black/65 backdrop-blur-md text-sky-200 border border-white/15"
-                                                title={row3d.arReady ? tr('3D & AR Ready') : tr('3D Model Available')}
-                                            >
-                                                <Box size={9} aria-hidden="true" />
-                                                {row3d.webUsdzUrl || row3d.arReady ? 'AR' : '3D'}
-                                            </span>
-                                        )}
                                     </div>
                                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                                         <div className="flex items-center justify-between gap-2">
                                             {!isLog ? (
-                                                <ItemTag item={data} exchangeRate={exchangeRate} workbook={book} hideCode={isPublicLike} />
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <ItemTag item={data} exchangeRate={exchangeRate} workbook={book} hideCode={isPublicLike} />
+                                                    <ArKey info={row3d} title={calculated.bookBarcode} onRoom={() => setActive3dModel({ info: row3d!, title: calculated.bookBarcode })} />
+                                                </div>
                                             ) : (
                                                 <span className="text-xs font-bold truncate" style={{ color: 'var(--ui-ink)' }}>{calculated.bookBarcode}</span>
                                             )}
@@ -1022,12 +989,6 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                     <div className="absolute top-6 left-8 flex items-center gap-2">
                                         <div className={`rounded-full ${displayMode === 'gallery' ? 'w-3 h-3' : 'w-2 h-2'}`} style={{ backgroundColor: accentColor, boxShadow: `0 0 10px ${accentColor}` }} />
                                         <span className={`${displayMode === 'gallery' ? 'text-xs' : 'text-[9px]'} font-black uppercase tracking-widest text-white/50 group-hover:text-white/80`}>{getStatusLabel(payStatus || '')}</span>
-                                        {card3d && (
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-black/55 backdrop-blur-md text-sky-200 border border-white/15">
-                                                <Box size={10} aria-hidden="true" />
-                                                <span>{card3d.webUsdzUrl || card3d.arReady ? 'AR' : '3D'}</span>
-                                            </span>
-                                        )}
                                     </div>
                                 </div>
                                 <div className="p-4 flex flex-col gap-4">
@@ -1047,7 +1008,10 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                         <div className="flex flex-col border-l border-white/10 pl-6">
                                             <span className="text-[9px] font-bold text-white/40 uppercase">{isLog ? tr('Unit ID') : tr('Tag')}</span>
                                             {!isLog ? (
-                                                <ItemTag item={data} exchangeRate={exchangeRate} workbook={book} hideCode={isPublicLike} />
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <ItemTag item={data} exchangeRate={exchangeRate} workbook={book} hideCode={isPublicLike} />
+                                                    <ArKey info={card3d} title={calculated.bookBarcode} onRoom={() => setActive3dModel({ info: card3d!, title: calculated.bookBarcode })} />
+                                                </div>
                                             ) : (
                                                 <span className="text-xs font-black text-(--main-color)">{calculated.bookBarcode}</span>
                                             )}
