@@ -11,6 +11,8 @@ import {
 } from './atoms';
 import { DEFAULT_EXCHANGE_RATE } from './consts';
 import { calculateCodesAndPrices } from './utils';
+import { syncSiriNow } from './companionSiri';
+import { syncWidgetNow } from './companionWidget';
 
 export interface NativeScannerAvailability {
     supported: boolean;
@@ -384,6 +386,16 @@ export function setNativeTheme(theme: 'light' | 'dark'): void {
     getMessageHandlers()?.onyxChrome?.postMessage({ op: 'setTheme', theme });
 }
 
+/** Triggers a subtle native iOS haptic pulse via onyxChrome. No-op outside the companion app. */
+export function triggerNativeHaptic(style: 'light' | 'medium' = 'light'): void {
+    if (typeof window === 'undefined') return;
+    try {
+        (window as any).webkit?.messageHandlers?.onyxChrome?.postMessage({ op: 'haptic', style });
+    } catch {
+        // No-op outside iOS companion.
+    }
+}
+
 /** Returns true when the native iOS Onyx Companion AR Quick Look handler (`onyxAR`) is registered. */
 export function isNativeArAvailable(): boolean {
     return Boolean(getMessageHandlers()?.onyxAR);
@@ -440,6 +452,11 @@ export function installHardwareBridge(): () => void {
         window.dispatchEvent(new CustomEvent('onyx:hardware', { detail }));
         if (detail.type === 'dockScan' && typeof detail.payload === 'string') {
             routeDockScan(detail.payload);
+        } else if (detail.type === 'requestNativeSync') {
+            const store = getDefaultStore();
+            const all = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)];
+            void syncSiriNow(all);
+            syncWidgetNow(all);
         }
     };
 

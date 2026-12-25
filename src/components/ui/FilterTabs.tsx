@@ -1,4 +1,6 @@
 import React, { useRef } from 'react';
+import { triggerNativeHaptic } from '../../lib/companionHardware';
+import { useStickyRowPress } from '../../lib/materialGlass';
 import { cx } from './types';
 
 export interface FilterTab<T extends string> {
@@ -29,6 +31,7 @@ export interface FilterTabsProps<T extends string> {
  */
 export function FilterTabs<T extends string>({ tabs, value, onChange, label, controls, end, className }: FilterTabsProps<T>) {
     const refs = useRef<Array<HTMLButtonElement | null>>([]);
+    const { pressedIndex, getItemProps, rowProps, neighborOffset } = useStickyRowPress(() => triggerNativeHaptic('light'));
     const enabled = tabs.map((t, i) => (t.disabled ? -1 : i)).filter(i => i >= 0);
 
     const onKeyDown = (e: React.KeyboardEvent, i: number) => {
@@ -46,18 +49,20 @@ export function FilterTabs<T extends string>({ tabs, value, onChange, label, con
 
     return (
         <div className={cx('ui-ftabs', className)}>
-            <div className="ui-ftabs__list" role="tablist" aria-label={label}>
+            <div className="ui-ftabs__list" role="tablist" aria-label={label} {...rowProps}>
                 {tabs.map((t, i) => (
                     <button
                         key={t.id}
                         ref={el => { refs.current[i] = el; }}
                         type="button"
                         role="tab"
-                        className="ui-ftab"
+                        className={cx('ui-ftab', pressedIndex === i && !t.disabled && 'is-pressed')}
+                        style={{ '--mg-shift': `${neighborOffset(i, 3)}px` } as React.CSSProperties}
                         aria-selected={t.id === value}
                         aria-controls={controls}
                         tabIndex={t.id === value ? 0 : -1}
                         disabled={t.disabled}
+                        {...getItemProps(i, t.disabled)}
                         onClick={() => onChange(t.id)}
                         onKeyDown={(e) => onKeyDown(e, i)}
                     >

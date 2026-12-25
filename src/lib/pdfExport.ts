@@ -693,7 +693,6 @@ function drawHeaderCompact(doc: any, item: CatalogArtifact, M: number, PW: numbe
 }
 
 import { ART_OF_DECOR_LOGO } from './artOfDecorLogo';
-import { RARE_EARTH_LOGO } from './rareEarthLogo';
 import { buildTypeFigure } from '../features/entry/hairline/typeFigures';
 import { buildMotifFigure } from '../features/entry/hairline/figures/motifFigures';
 import { buildFamilyFigure } from '../features/entry/hairline/figures/familyFigures';
@@ -4918,7 +4917,7 @@ export async function exportCatalogPdf(
     // No Onyx-mx logo in exported PDFs (2026-12-03): the footer carries Rare Earth Gallery and Art of Decor only
     let [artOfDecorLogo, rareEarthLogo] = await Promise.all([
         loadLogoData(ART_OF_DECOR_LOGO),
-        loadLogoData(RARE_EARTH_LOGO)
+        import('./rareEarthLogo').then(({ RARE_EARTH_LOGO }) => loadLogoData(RARE_EARTH_LOGO))
     ]);
     let logoData = artOfDecorLogo;
     

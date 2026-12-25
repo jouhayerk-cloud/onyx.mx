@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, startTransition } from 'react';
 import { useAtom, useSetAtom } from 'jotai/react';
-import { m, AnimatePresence, LazyMotion, domAnimation } from 'framer-motion';
+import { m, AnimatePresence, LazyMotion, domMax, useReducedMotion } from 'framer-motion';
 import {
     activeViewAtom,
     activeSubMenuAtom,
@@ -21,6 +21,7 @@ import { OnyxLogo, OnyxMiniLogo } from '../../components/OnyxLogo';
 import { SyncStatusBadge } from '../../components/SyncStatusBadge';
 import { tr } from '../../lib/i18n';
 import { canSee } from '../../lib/navAccess';
+import { MG_SPRING_ACTOR } from '../../lib/materialGlass';
 import { prefetchView } from './viewPrefetch';
 import './islandSidebar.css';
 import './islandSidebarRail.css';
@@ -62,6 +63,7 @@ interface NavItemProps {
 
 const NavItem: React.FC<NavItemProps> = ({ icon: Icon, label, isActive, action, view, isCompact, isRail, isHoverPeek }) => {
     const [isHovered, setIsHovered] = useState(false);
+    const reduced = useReducedMotion();
     
     const showExpanded = (!isCompact && !isRail) || isHoverPeek;
     const showRail = isRail && !isHoverPeek;
@@ -79,7 +81,24 @@ const NavItem: React.FC<NavItemProps> = ({ icon: Icon, label, isActive, action, 
             aria-current={isActive ? 'page' : undefined}
             role="button"
         >
-            <div className={`isb-item-main ${showRail ? 'isb-item-main-rail' : ''}`}>
+            {isActive && (
+                <m.span
+                    layoutId="isb-active-pill"
+                    className="isb-active-pill"
+                    aria-hidden="true"
+                    transition={reduced ? { duration: 0 } : MG_SPRING_ACTOR}
+                    style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 'inherit',
+                        pointerEvents: 'none',
+                        zIndex: 0,
+                        backgroundColor: 'color-mix(in srgb, var(--main-color, #00aeef) 18%, rgba(255, 255, 255, 0.14))',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)',
+                    }}
+                />
+            )}
+            <div className={`isb-item-main ${showRail ? 'isb-item-main-rail' : ''}`} style={{ position: 'relative', zIndex: 1 }}>
                 <div className="isb-item-icon">
                     <Icon size={22} strokeWidth={isActive ? 2 : 1.75} />
                 </div>
@@ -590,7 +609,7 @@ export const IslandSidebar: React.FC = () => {
                 aria-hidden="true"
             />
         )}
-        <LazyMotion features={domAnimation}>
+        <LazyMotion features={domMax}>
         <div 
             ref={panelRef}
             // spread: React 19 knows `inert`, the installed @types/react 18 does not

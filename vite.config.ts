@@ -253,6 +253,7 @@ export default defineConfig(({ mode }) => {
               'vendor-gsap': ['gsap'],
               'vendor-excel': ['xlsx', 'exceljs', 'jszip'],
               'vendor-pdf': ['jspdf', 'jspdf-autotable', 'html2canvas'],
+              'vendor-heic': ['heic2any'],
               'vendor-3d': ['three'],
               'vendor-ai': ['@google/genai', '@google/generative-ai'],
               'vendor-supabase': ['@supabase'],

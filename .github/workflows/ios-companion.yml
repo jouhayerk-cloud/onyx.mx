@@ -14,8 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - flavor: standard
-            artifact_name: OnyxCompanion-unsigned-ipa
           - flavor: siri-tools
             artifact_name: OnyxCompanion-siri-tools-unsigned-ipa
 

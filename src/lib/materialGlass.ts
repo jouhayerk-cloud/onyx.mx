@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type React from 'react';
 
 /**
@@ -53,10 +53,16 @@ export function mgMergeBell(t: number): number {
  * Pressing a piece and sliding across gaps smoothly transfers press + neighbor shove
  * without flickering. Keeps native click and keyboard accessibility untouched.
  */
-export function useStickyRowPress() {
+export function useStickyRowPress(onStepChange?: () => void) {
   const [pressedIndex, setPressedIndex] = useState<number | null>(null);
+  const pressedRef = useRef<number | null>(null);
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
 
-  const release = useCallback(() => setPressedIndex(null), []);
+  const release = useCallback(() => {
+    pressedRef.current = null;
+    setPressedIndex(null);
+  }, []);
 
   const rowProps = {
     onPointerLeave: release,
@@ -67,11 +73,16 @@ export function useStickyRowPress() {
   const getItemProps = useCallback((index: number, disabled?: boolean) => ({
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (disabled || e.button !== 0) return;
+      pressedRef.current = index;
       setPressedIndex(index);
     },
     onPointerEnter: () => {
       if (disabled) return;
-      setPressedIndex(prev => (prev !== null ? index : prev));
+      if (pressedRef.current !== null && pressedRef.current !== index) {
+        pressedRef.current = index;
+        setPressedIndex(index);
+        onStepChangeRef.current?.();
+      }
     },
     onPointerUp: release,
     onPointerCancel: release,

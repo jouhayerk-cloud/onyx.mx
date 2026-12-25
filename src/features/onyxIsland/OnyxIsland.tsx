@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState, useMemo, useCallback, useLayoutEffect } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { m, LazyMotion, domMax, useReducedMotion } from 'framer-motion';
+import { m, AnimatePresence, LazyMotion, domMax, useReducedMotion } from 'framer-motion';
 import { ChevronDown, ChevronUp, MessageCircle, Bell, Package } from 'lucide-react';
 import { OnyxFace } from '../onyxAgent/face/OnyxFace';
 import { useGaze } from '../onyxAgent/face/useGaze';
@@ -553,15 +553,25 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
               />
             ) : (
             <div className={docked || isShelfVisible ? 'flex flex-col' : 'w-full h-full'}>
-              {docked && subRow.length > 0 && (
-                <div className="isl-subrow">
-                  <div className="isl-subrow-track">
-                    {subRow.some(t => t.dock !== 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock !== 'right')} onRun={runTool} showLabels emerge />}
-                    {subRow.some(t => t.dock !== 'right') && subRow.some(t => t.dock === 'right') && <span className="isl-subrow-sep" aria-hidden="true" />}
-                    {subRow.some(t => t.dock === 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock === 'right')} onRun={runTool} showLabels emerge />}
-                  </div>
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {docked && subRow.length > 0 && (
+                  <m.div
+                    key="isl-subrow"
+                    className="isl-subrow"
+                    style={{ overflowY: 'hidden' }}
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={isReduced ? { duration: 0 } : SPRING_COLLAPSE}
+                  >
+                    <div className="isl-subrow-track">
+                      {subRow.some(t => t.dock !== 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock !== 'right')} onRun={runTool} showLabels emerge />}
+                      {subRow.some(t => t.dock !== 'right') && subRow.some(t => t.dock === 'right') && <span className="isl-subrow-sep" aria-hidden="true" />}
+                      {subRow.some(t => t.dock === 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock === 'right')} onRun={runTool} showLabels emerge />}
+                    </div>
+                  </m.div>
+                )}
+              </AnimatePresence>
               <div className={docked ? 'onyx-island-dock' : 'w-full h-full'}>
                 {docked && (
                   <div className="onyx-island-dock-side onyx-island-dock-side--left">

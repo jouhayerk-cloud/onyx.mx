@@ -5,10 +5,12 @@ import SwiftUI
 /// can open and use all auto-installed Onyx shortcuts with zero copy-pasting.
 struct OnyxShortcutsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var hardwareHub = OnyxHardwareHub.shared
 
-    private let indexedCount = ItemIndexStore.load().count
-    private let widgetCount = WidgetSnapshot.load().count
-    private let cloudConfigured = OnyxSiriCloudStore.isConfigured
+    @State private var indexedCount = ItemIndexStore.load().count
+    @State private var widgetCount = WidgetSnapshot.load().count
+    @State private var cloudConfigured = OnyxSiriCloudStore.isConfigured
+    @State private var requestedAutoSync = false
 
     private let shortcutsList: [(icon: String, title: String, phrase: String)] = [
         ("waveform.and.magnifyingglass", "Ask Onyx", "Ask Onyx Companion"),
@@ -29,6 +31,12 @@ struct OnyxShortcutsSheet: View {
                     LabeledContent("Siri & Spotlight index", value: "\(indexedCount) items")
                     LabeledContent("Home Screen Widget", value: "\(widgetCount) cards")
                     LabeledContent("Cloud Shortcuts", value: cloudConfigured ? "Auto-configured" : "Not linked")
+                    Button {
+                        hardwareHub.requestNativeSync()
+                    } label: {
+                        Label("Sync Inventory Now", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.weight(.medium))
+                    }
                 }
 
                 Section {
@@ -76,5 +84,26 @@ struct OnyxShortcutsSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            refreshStatus()
+            if !requestedAutoSync && (indexedCount == 0 || widgetCount == 0) {
+                requestedAutoSync = true
+                hardwareHub.requestNativeSync()
+            }
+        }
+        .onChange(of: hardwareHub.syncRevision) { _, _ in
+            refreshStatus()
+        }
+    }
+
+    private func refreshStatus() {
+        indexedCount = ItemIndexStore.load().count
+        widgetCount = WidgetSnapshot.load().count
+        cloudConfigured = OnyxSiriCloudStore.isConfigured
+        #if compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            OnyxShortcuts.updateAppShortcutParameters()
+        }
+        #endif
     }
 }

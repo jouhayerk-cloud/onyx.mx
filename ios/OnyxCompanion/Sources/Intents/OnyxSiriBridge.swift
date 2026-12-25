@@ -147,6 +147,7 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
             try? await spotlightIndex.deleteAllSearchableItems()
         }
         #endif
+        await MainActor.run { OnyxHardwareHub.shared.notifySyncUpdated() }
     }
 
     private static func persistAndIndex(_ entities: [ItemEntity], syncedAt: String?) async {
@@ -177,5 +178,6 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
             OnyxShortcuts.updateAppShortcutParameters()
         }
         #endif
+        await MainActor.run { OnyxHardwareHub.shared.notifySyncUpdated() }
     }
 }

@@ -51,5 +51,6 @@ final class OnyxWidgetBridge: NSObject, WKScriptMessageHandler {
             try? fm.removeItem(at: folder.appendingPathComponent(name))
         }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
+        await MainActor.run { OnyxHardwareHub.shared.notifySyncUpdated() }
     }
 }

@@ -13,6 +13,7 @@ final class OnyxChromeBridge: NSObject, WKScriptMessageHandler {
         }
         let visible = body["visible"] as? Bool
         let theme = body["theme"] as? String
+        let style = body["style"] as? String
 
         Task { @MainActor in
             switch op {
@@ -23,6 +24,8 @@ final class OnyxChromeBridge: NSObject, WKScriptMessageHandler {
             case "setTheme":
                 // The whole window follows the app's own theme, not the iPhone's: glass controls, status bar and keyboard.
                 message.webView?.window?.overrideUserInterfaceStyle = theme == "light" ? .light : .dark
+            case "haptic":
+                UIImpactFeedbackGenerator(style: style == "medium" ? .medium : .light).impactOccurred()
             default:
                 break
             }
@@ -60,6 +63,7 @@ struct OnyxStatusIndicatorDock: View {
     @ObservedObject var modelStore: ModelStore
     @ObservedObject var hardwareHub: OnyxHardwareHub
     @State private var isExpanded = false
+    @GestureState private var isPillPressed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var glassNS
 
@@ -132,6 +136,11 @@ struct OnyxStatusIndicatorDock: View {
         .padding(.horizontal, 8)
         .frame(height: 14)
         .onyxDockPillChrome(id: "status-pill", namespace: glassNS)
+        .scaleEffect(!reduceMotion && isPillPressed ? 1.08 : 1.0)
+        .animation(
+            reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.72),
+            value: isPillPressed
+        )
         // Invisible hit area below the pill, kept short so the web header stays tappable.
         .padding(.horizontal, 12)
         .frame(height: isExpanded ? 20 : 30, alignment: .top)
@@ -147,6 +156,12 @@ struct OnyxStatusIndicatorDock: View {
                     }
                 }
                 .exclusively(before: TapGesture().onEnded { setExpanded(!isExpanded) })
+        )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .updating($isPillPressed) { _, state, _ in
+                    state = true
+                }
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isExpanded ? "Collapse Local Model Status" : "Expand Local Model Status")
@@ -329,7 +344,8 @@ struct OnyxCameraDock: View {
                 id: "camera-reader",
                 icon: "barcode.viewfinder",
                 title: "Reader",
-                accessibilityLabel: "Open Barcode and QR Reader"
+                accessibilityLabel: "Open Barcode and QR Reader",
+                staggerDelay: isExpanded ? 0.04 : 0
             ) {
                 setExpanded(false)
                 hardwareHub.openQuickScan()
@@ -339,7 +355,8 @@ struct OnyxCameraDock: View {
                 id: "camera-capture",
                 icon: "camera.fill",
                 title: "Camera",
-                accessibilityLabel: "Open Camera"
+                accessibilityLabel: "Open Camera",
+                staggerDelay: 0
             ) {
                 setExpanded(false)
                 hardwareHub.openQuickCamera()
@@ -367,9 +384,15 @@ struct OnyxCameraDock: View {
         icon: String,
         title: String,
         accessibilityLabel: String,
+        staggerDelay: Double = 0,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let baseTransition = AnyTransition.scale(scale: 0.55, anchor: .bottomTrailing).combined(with: .opacity)
+        let capsuleTransition: AnyTransition = (!reduceMotion && staggerDelay > 0)
+            ? baseTransition.animation(onyxDockExpandSpring(false)?.delay(staggerDelay))
+            : baseTransition
+
+        return Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 18, weight: .semibold))
@@ -383,7 +406,7 @@ struct OnyxCameraDock: View {
         }
         .buttonStyle(OnyxGlassPressStyle())
         .onyxDockPillChrome(id: id, namespace: glassNS)
-        .transition(.scale(scale: 0.55, anchor: .bottomTrailing).combined(with: .opacity))
+        .transition(capsuleTransition)
         .accessibilityLabel(accessibilityLabel)
     }
 

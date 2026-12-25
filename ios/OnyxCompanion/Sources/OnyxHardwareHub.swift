@@ -60,10 +60,19 @@ final class OnyxHardwareHub: ObservableObject {
     @Published var isCameraTriggerVisible: Bool = true
     @Published var showShortcutsSheet: Bool = false
     @Published var isInitialPageLoaded: Bool = false
+    @Published var syncRevision: Int = 0
 
     private weak var webView: WKWebView?
 
     private init() {}
+
+    func notifySyncUpdated() {
+        syncRevision &+= 1
+    }
+
+    func requestNativeSync() {
+        emitEvent(["type": "requestNativeSync"])
+    }
 
     func markInitialPageLoaded() {
         if !isInitialPageLoaded {

@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { m, useReducedMotion } from 'framer-motion';
 import type { ToolDescriptor } from '../../lib/toolRegistry';
 import { tr } from '../../lib/i18n';
+import { triggerNativeHaptic } from '../../lib/companionHardware';
 import { MoreHorizontal } from 'lucide-react';
 import {
   MG_ACTIVE_RADIUS,
@@ -33,7 +34,7 @@ interface IslandLaunchersProps {
 export const IslandLaunchers: React.FC<IslandLaunchersProps> = ({ tools, onRun, showLabels, overflow, onMore, reverse, emerge }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
-  const { pressedIndex, getItemProps, rowProps, neighborOffset } = useStickyRowPress();
+  const { pressedIndex, getItemProps, rowProps, neighborOffset } = useStickyRowPress(() => triggerNativeHaptic('light'));
 
   const total = tools.length + (overflow ? 1 : 0);
 

@@ -1,4 +1,6 @@
 import React, { useRef } from 'react';
+import { triggerNativeHaptic } from '../../lib/companionHardware';
+import { useStickyRowPress } from '../../lib/materialGlass';
 import { cx } from './types';
 
 export interface SegmentedOption<T extends string> {
@@ -27,6 +29,7 @@ export interface SegmentedProps<T extends string> {
  */
 export function Segmented<T extends string>({ options, value, onChange, label, size = 'md', disabled = false, className }: SegmentedProps<T>) {
     const refs = useRef<Array<HTMLButtonElement | null>>([]);
+    const { pressedIndex, getItemProps, rowProps, neighborOffset } = useStickyRowPress(() => triggerNativeHaptic('light'));
     const enabled = options.map((o, i) => (!o.disabled && !disabled ? i : -1)).filter(i => i >= 0);
     const checkedIndex = Math.max(0, options.findIndex(o => o.value === value));
     // The tab stop is the checked option, or the first enabled one when the
@@ -55,25 +58,30 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
 
     return (
         <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}
-            className={cx('ui-seg', size === 'sm' && 'ui-seg--sm', className)}>
-            {options.map((o, i) => (
-                <button
-                    key={o.value}
-                    ref={el => { refs.current[i] = el; }}
-                    type="button"
-                    role="radio"
-                    aria-checked={o.value === value}
-                    tabIndex={i === tabStop ? 0 : -1}
-                    disabled={disabled || o.disabled}
-                    title={o.title}
-                    className="ui-seg__opt"
-                    onClick={() => onChange(o.value)}
-                    onKeyDown={(e) => onKeyDown(e, i)}
-                >
-                    {o.icon}
-                    {o.label}
-                </button>
-            ))}
+            className={cx('ui-seg', size === 'sm' && 'ui-seg--sm', className)} {...rowProps}>
+            {options.map((o, i) => {
+                const isDisabled = disabled || o.disabled;
+                return (
+                    <button
+                        key={o.value}
+                        ref={el => { refs.current[i] = el; }}
+                        type="button"
+                        role="radio"
+                        aria-checked={o.value === value}
+                        tabIndex={i === tabStop ? 0 : -1}
+                        disabled={isDisabled}
+                        title={o.title}
+                        className={cx('ui-seg__opt', pressedIndex === i && !isDisabled && 'is-pressed')}
+                        style={{ '--mg-shift': `${neighborOffset(i, 3)}px` } as React.CSSProperties}
+                        {...getItemProps(i, isDisabled)}
+                        onClick={() => onChange(o.value)}
+                        onKeyDown={(e) => onKeyDown(e, i)}
+                    >
+                        {o.icon}
+                        {o.label}
+                    </button>
+                );
+            })}
         </div>
     );
 }
