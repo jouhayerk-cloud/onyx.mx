@@ -1,0 +1,1950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>JM82638OFM Canoe | Onyx.mx 3D</title>
+<style>
+  :root {
+    --ground: #0b0c0e;
+    --ink: #ece9e4;
+    --ink-2: #a8a49d;
+    --lq-fill: rgba(24, 26, 30, 0.52);
+    --lq-rim: rgba(255, 255, 255, 0.12);
+    --lq-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --lq-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    --lq-filter: blur(22px) saturate(1.9) brightness(1.08);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); font: 14px/1.4 var(--font); -webkit-font-smoothing: antialiased; }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; touch-action: none; }
+
+  .status {
+    position: fixed; z-index: 2;
+    top: max(16px, env(safe-area-inset-top)); left: max(20px, env(safe-area-inset-left));
+    font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .bar {
+    position: fixed; z-index: 2;
+    left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px; padding: 6px;
+    max-width: calc(100vw - 24px);
+    background: var(--lq-fill);
+    -webkit-backdrop-filter: var(--lq-filter); backdrop-filter: var(--lq-filter);
+    border: 1px solid var(--lq-rim); border-radius: 18px;
+    box-shadow: var(--lq-highlight), var(--lq-shadow);
+  }
+  .seg { display: flex; gap: 2px; padding: 2px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+  .bar button,
+  .bar a.icon {
+    height: 32px; min-width: 32px; padding: 0 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 500 13px/1 var(--font); color: var(--ink-2);
+    background: transparent; border: 0; border-radius: 10px; cursor: pointer;
+    text-decoration: none;
+    transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+  }
+  .bar button:hover,
+  .bar a.icon:hover { color: var(--ink); background: rgba(255, 255, 255, 0.07); }
+  .bar button:active,
+  .bar a.icon:active { transform: scale(0.96); }
+  .bar button[aria-pressed="true"] { color: #111214; background: var(--ink); }
+  .bar button:focus-visible,
+  .bar a.icon:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .bar .icon { width: 36px; padding: 0; }
+  .bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .gap { width: 6px; }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 520px) {
+    .bar { gap: 4px; }
+    .bar button,
+    .bar a.icon { height: 44px; min-width: 44px; padding: 0 10px; }
+    .bar .icon { width: 44px; }
+    .gap { display: none; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .bar { background: #17181b; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar button,
+    .bar a.icon { transition: none; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.167.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.167.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage" aria-hidden="true"></div>
+<p class="status" id="status" role="status" aria-live="polite">Loading model</p>
+
+<nav class="bar" aria-label="Viewer controls">
+  <div class="seg" role="group" aria-label="Angle">
+    <button type="button" data-view="home" aria-pressed="true">3/4</button>
+    <button type="button" data-view="top" aria-pressed="false">Top</button>
+    <button type="button" data-view="side" aria-pressed="false">Side</button>
+    <button type="button" data-view="end" aria-pressed="false">End</button>
+  </div>
+  <button type="button" class="icon" id="btn-rotate" aria-pressed="true" aria-label="Spin" title="Spin">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+  </button>
+  <button type="button" class="icon" id="btn-reset" aria-label="Reset view" title="Reset view">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/></svg>
+  </button>
+  <button type="button" class="icon" id="btn-fullscreen" aria-label="Full screen" title="Full screen">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+  </button>
+  <a class="icon" id="btn-ar" rel="ar" href="./usdz/JM82638OFM.usdz" aria-label="View in AR" title="View in AR">
+    <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="1" height="1" style="display:none" />
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 7 7.5 9.5v5L12 17l4.5-2.5v-5L12 7Z"/><path d="m7.5 9.5 4.5 2.5 4.5-2.5"/><path d="M12 12v5"/></svg>
+  </a>
+</nav>
+
+<section class="sr-only" id="sr-data" aria-label="Item details"></section>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+
+const ITEM = {"id": "0b6d1348-f742-4f55-bb4f-caa1f1dea171", "barcode": "JM82638OFM", "item_id": "JM-038", "workbook": "v826", "title": "Canoe", "short_description": "Canoe", "shopify_title": "Smoky Grey Black Onyx Canoe Tray Speckled White Ring Patterns", "body": "Medium Pearlescent Onyx Canoe Tray measuring 85 x 24 x 10 cm with undulating elongated borders. Smoky grey and black speckled formations concentrate within the interior, encircled by slender white banding and granular crystalline texturing, while concentric charcoal, grey, and white rings continue outward toward paler, smoothly polished exterior surfaces. Smoothly polished throughout. Balanced as an architectural display accent across dining tables, hallway consoles, bookcases, coffee tables, or low sideboards, complementing natural timber surfaces and understated contemporary furnishings.", "shape": "Medium", "material": "Onyx", "color": "Pearlescent", "archetype": "canoe", "width_cm": 85.0, "height_cm": 10.0, "length_cm": 24.0, "weight_kg": null, "vein_colors": ["#333333", "#676767", "#414141", "#4c4c4b", "#868584", "#c5c4c3"], "cutout_url": null, "plan_cutout_url": null, "profile_cutout_url": null, "vein_svg_url": null, "plan_vein_svg_url": null, "angle_views": {}, "mask_attractions": null, "outline_svg_url": null, "pixel_map_hex": "", "hex_dimensions": "60x45", "generated_at": "2026-12-25T06:13:00Z"};
+window.ONYX_ITEM_3D = ITEM;
+const MASK_ATTR = ITEM.mask_attractions || {};
+
+// 1. Build Procedural Banded Onyx Albedo + Vein Bump Canvas from 60x60 Hex Map & Vein Palette
+function buildProceduralOnyxTextures() {
+  const size = 1024;
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = size; albedoCanvas.height = size;
+  const ctx = albedoCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size; bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  const palette = (ITEM.vein_colors && ITEM.vein_colors.length)
+    ? ITEM.vein_colors
+    : ['#e8dcc8', '#d4a359', '#9c6234', '#5c3a21', '#f3ede2'];
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  palette.forEach((col, idx) => {
+    grad.addColorStop(idx / Math.max(1, palette.length - 1), col);
+  });
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  if (ITEM.pixel_map_hex) {
+    const rawHex = ITEM.pixel_map_hex.replace(/^\d+x\d+:/, '');
+    const hexes = rawHex.split(',');
+    const dims = (ITEM.hex_dimensions || '60x60').split('x');
+    const cols = parseInt(dims[0], 10) || 60;
+    const rows = parseInt(dims[1], 10) || 60;
+    let rMin = rows, rMax = 0, cMin = cols, cMax = 0, hasStone = false;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const hx = (hexes[r * cols + c] || '').trim().toUpperCase();
+        if (hx && hx !== '#FFFFFF' && hx !== '#FEFEFE') {
+          if (r < rMin) rMin = r;
+          if (r > rMax) rMax = r;
+          if (c < cMin) cMin = c;
+          if (c > cMax) cMax = c;
+          hasStone = true;
+        }
+      }
+    }
+    if (!hasStone) { rMin = 0; rMax = rows - 1; cMin = 0; cMax = cols - 1; }
+    const spanC = Math.max(1, cMax - cMin + 1);
+    const spanR = Math.max(1, rMax - rMin + 1);
+    const cw = size / spanC;
+    const ch = size / spanR;
+    ctx.save();
+    ctx.globalAlpha = 1.0;
+    for (let r = rMin; r <= rMax; r++) {
+      for (let c = cMin; c <= cMax; c++) {
+        const hx = (hexes[r * cols + c] || '').trim();
+        if (hx && hx.toUpperCase() !== '#FFFFFF') {
+          ctx.fillStyle = hx;
+          ctx.fillRect((c - cMin) * cw - 1, (r - rMin) * ch - 1, cw + 2, ch + 2);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  for (let band = 0; band < 38; band++) {
+    const col = palette[band % palette.length];
+    const lw = 4 + (band % 7) * 5;
+    bctx.strokeStyle = (band % 2 === 0) ? '#ffffff' : '#2a2a2a';
+    bctx.lineWidth = lw * 0.8;
+    bctx.globalAlpha = 0.28;
+
+    const baseY = (band / 38) * size;
+    const freq = 0.004 + (band % 5) * 0.0018;
+    const amp = 22 + (band % 6) * 14;
+    const phase = band * 1.37;
+
+    if (!ITEM.pixel_map_hex) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.globalAlpha = 0.24;
+      ctx.beginPath();
+    }
+    bctx.beginPath();
+    for (let x = 0; x <= size; x += 16) {
+      const y = baseY + Math.sin(x * freq + phase) * amp + Math.cos(x * freq * 2.3 - phase) * (amp * 0.4);
+      if (x === 0) {
+        if (!ITEM.pixel_map_hex) ctx.moveTo(x, y);
+        bctx.moveTo(x, y);
+      } else {
+        if (!ITEM.pixel_map_hex) ctx.lineTo(x, y);
+        bctx.lineTo(x, y);
+      }
+    }
+    if (!ITEM.pixel_map_hex) ctx.stroke();
+    bctx.stroke();
+  }
+
+  const colorTex = new THREE.CanvasTexture(albedoCanvas);
+  colorTex.wrapS = colorTex.wrapT = THREE.ClampToEdgeWrapping;
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+  bumpTex.wrapS = bumpTex.wrapT = THREE.ClampToEdgeWrapping;
+
+  return { colorTex, bumpTex, albedoCanvas, bumpCanvas };
+}
+
+/**
+ * Maps mesh UVs into a specific normalized image bounding box [uMin, vMinTop, uMax, vMaxTop].
+ */
+function applyBoxUVsInSubregion(geom, bboxUv = [0, 0, 1, 1]) {
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  if (!bb) return;
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
+  const spanX = Math.max(0.001, bb.max.x - bb.min.x);
+  const spanY = Math.max(0.001, bb.max.y - bb.min.y);
+  const spanZ = Math.max(0.001, bb.max.z - bb.min.z);
+
+  const u0 = bboxUv[0] ?? 0;
+  const v0Top = bboxUv[1] ?? 0;
+  const u1 = bboxUv[2] ?? 1;
+  const v1Top = bboxUv[3] ?? 1;
+  const vMinGL = 1.0 - v1Top;
+  const vMaxGL = 1.0 - v0Top;
+
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = norm ? Math.abs(norm.getX(i)) : 0;
+    const ny = norm ? Math.abs(norm.getY(i)) : 0;
+    const nz = norm ? Math.abs(norm.getZ(i)) : 1;
+
+    let lu = 0, lv = 0;
+    if (ny > nx && ny > nz) {
+      lu = (x - bb.min.x) / spanX;
+      lv = 1.0 - (z - bb.min.z) / spanZ;
+    } else if (nx > nz) {
+      lu = (z - bb.min.z) / spanZ;
+      lv = (y - bb.min.y) / spanY;
+    } else {
+      lu = (x - bb.min.x) / spanX;
+      lv = (y - bb.min.y) / spanY;
+    }
+    uvs[i * 2] = u0 + lu * (u1 - u0);
+    uvs[i * 2 + 1] = vMinGL + lv * (vMaxGL - vMinGL);
+  }
+  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+/**
+ * Unwraps a 4-sided Tower/Floor Lamp column shot from a side corner:
+ * - Left-Front face (+Z, x in [-hw, +hw]) maps u in [uMin, uCorner]
+ * - Right-Front face (+X, z in [+hd, -hd]) maps u in [uCorner, uMax]
+ * - Rear faces (-Z and -X) mirror-wrap continuously so all 4 vertical corners have seamless stone veins.
+ */
+function applyCornerLampUVs(geom, cornerSpec) {
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  if (!bb) return;
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
+  const spanX = Math.max(0.001, bb.max.x - bb.min.x);
+  const spanY = Math.max(0.001, bb.max.y - bb.min.y);
+  const spanZ = Math.max(0.001, bb.max.z - bb.min.z);
+
+  const bbox = [0.02, 0.02, 0.98, 0.98];
+  const uMin = bbox[0], vMinTop = bbox[1], uMax = bbox[2], vMaxTop = bbox[3];
+  const uCornerFrac = (cornerSpec && cornerSpec.u_corner_frac) || 0.5;
+  const uCorner = uMin + uCornerFrac * (uMax - uMin);
+  const vMinGL = 1.0 - vMaxTop;
+  const vMaxGL = 1.0 - vMinTop;
+
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = norm ? norm.getX(i) : 0;
+    const ny = norm ? norm.getY(i) : 0;
+    const nz = norm ? norm.getZ(i) : 1;
+
+    const tx = (x - bb.min.x) / spanX; // 0 at -hw, 1 at +hw (corner)
+    const ty = (y - bb.min.y) / spanY; // 0 at bottom, 1 at top
+    const tz = (z - bb.min.z) / spanZ; // 0 at -hd, 1 at +hd (corner)
+
+    let u = uCorner;
+    let v = vMinGL + ty * (vMaxGL - vMinGL);
+
+    if (Math.abs(ny) > 0.75) {
+      u = uMin + tx * (uMax - uMin);
+      v = vMinGL + (0.2 + 0.6 * tz) * (vMaxGL - vMinGL);
+    } else if (Math.abs(nz) >= Math.abs(nx)) {
+      if (nz >= 0) {
+        // Left-Front face (+Z): x goes from -hw (tx=0 -> uMin) to +hw corner (tx=1 -> uCorner)
+        u = uMin + tx * (uCorner - uMin);
+      } else {
+        // Back-Right face (-Z): x goes from +hw (tx=1 -> uMax) to -hw (tx=0 -> uCorner)
+        u = uCorner + tx * (uMax - uCorner);
+      }
+    } else {
+      if (nx >= 0) {
+        // Right-Front face (+X): z goes from +hd corner (tz=1 -> uCorner) to -hd (tz=0 -> uMax)
+        u = uCorner + (1.0 - tz) * (uMax - uCorner);
+      } else {
+        // Back-Left face (-X): z goes from -hd (tz=0 -> uCorner) to +hd (tz=1 -> uMin)
+        u = uCorner - tz * (uCorner - uMin);
+      }
+    }
+    uvs[i * 2] = u;
+    uvs[i * 2 + 1] = v;
+  }
+  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+// ---------- Renderer, clean room, light ----------
+// World units are metres: the canoe and the room share one true scale.
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wrap = document.getElementById('stage');
+const scene = new THREE.Scene();
+const GROUND = 0x0b0c0e;
+scene.background = new THREE.Color(GROUND);
+scene.fog = new THREE.Fog(GROUND, 5.5, 11);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.02, 30);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+wrap.appendChild(renderer.domElement);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+// Soft studio reflections for the clearcoat and the floor, kept dim for a dark room.
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.22;
+RectAreaLightUniformsLib.init();
+
+// Room: the canoe sits at the origin; the corner is behind-left of it.
+const ROOM = { backZ: -1.3, leftX: -1.7, height: 3.2, far: 6 };
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.94, metalness: 0 });
+// Dark tinted glass over a mirror: the room and the canoe reflect in the floor.
+const floorMat = new THREE.MeshBasicMaterial({ color: 0x050607, transparent: true, opacity: 0.72 }); // unlit, so no light source shows on it
+
+const floorW = ROOM.far - ROOM.leftX;
+const floorD = ROOM.far - ROOM.backZ;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorW, floorD), floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(ROOM.leftX + floorW / 2, 0, ROOM.backZ + floorD / 2);
+floor.receiveShadow = true;
+floor.position.y = 0.0008; // glass sheet just above the mirror
+scene.add(floor);
+const floorMirror = new Reflector(new THREE.PlaneGeometry(floorW, floorD), {
+  color: 0x9a9da3,
+  textureWidth: Math.round(window.innerWidth * 0.5), // tinted glass on top hides the lower resolution
+  textureHeight: Math.round(window.innerHeight * 0.5),
+});
+// Reflect only in the main pass: the canoe's translucency pass would otherwise re-render the whole mirror.
+const renderMirror = floorMirror.onBeforeRender;
+floorMirror.onBeforeRender = (r, sc, cam) => { if (r.getRenderTarget() === null) renderMirror(r, sc, cam); };
+floorMirror.rotation.x = -Math.PI / 2;
+floorMirror.position.set(ROOM.leftX + floorW / 2, 0, ROOM.backZ + floorD / 2);
+scene.add(floorMirror);
+
+// Rounded corner: the two walls meet in a quarter cylinder that carries the item text.
+const CORNER = { r: 1.0, x: ROOM.leftX + 1.0, z: ROOM.backZ + 1.0, mid: 1.25 * Math.PI };
+const backWall = new THREE.Mesh(new THREE.PlaneGeometry(floorW - CORNER.r, ROOM.height), wallMat);
+backWall.position.set(CORNER.x + (floorW - CORNER.r) / 2, ROOM.height / 2, ROOM.backZ);
+scene.add(backWall);
+
+const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(floorD - CORNER.r, ROOM.height), wallMat);
+leftWall.rotation.y = Math.PI / 2;
+leftWall.position.set(ROOM.leftX, ROOM.height / 2, CORNER.z + (floorD - CORNER.r) / 2);
+scene.add(leftWall);
+
+const cove = new THREE.Mesh(
+  new THREE.CylinderGeometry(CORNER.r, CORNER.r, ROOM.height, 64, 1, true, Math.PI, Math.PI / 2),
+  wallMat.clone()
+);
+cove.material.side = THREE.BackSide;
+cove.position.set(CORNER.x, ROOM.height / 2, CORNER.z);
+scene.add(cove);
+
+// A curved panel hugging the corner, centred on it; inside view mirrors cylinder UVs, so flip the map.
+function cornerPanel(w, h, y, mat, inset) {
+  const r = CORNER.r - inset;
+  const len = w / r;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true, CORNER.mid - len / 2, len), mat);
+  mat.side = THREE.BackSide;
+  mat.map.repeat.x = -1;
+  mat.map.offset.x = 1;
+  m.position.set(CORNER.x, y, CORNER.z);
+  return m;
+}
+
+scene.add(new THREE.HemisphereLight(0xdfe3ea, 0x0b0b0c, 0.45));
+
+// Key: one soft spot from above-front, the only shadow caster.
+const keyLight = new THREE.SpotLight(0xfff3e6, 26, 0, 0.52, 0.85, 2);
+keyLight.position.set(0.9, 2.8, 1.1);
+keyLight.target.position.set(0, 0.05, 0);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.01;
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 6;
+scene.add(keyLight, keyLight.target);
+
+// Overhead softbox, like a gallery ceiling panel.
+const softbox = new THREE.RectAreaLight(0xffffff, 5, 1.6, 0.5);
+softbox.position.set(0, 2.5, 0.1);
+softbox.lookAt(0, 0, 0.1);
+scene.add(softbox);
+
+// Wall wash over the data wall.
+const wash = new THREE.RectAreaLight(0xfff1e0, 2.2, 1.6, 0.25);
+{
+  const px = CORNER.x + CORNER.r * Math.sin(CORNER.mid), pz = CORNER.z + CORNER.r * Math.cos(CORNER.mid);
+  wash.position.set(px + 0.42, 2.7, pz + 0.42);
+  wash.lookAt(px, 0.64, pz);
+}
+scene.add(wash);
+
+// Kept only so the shared archetype code can position it; never added to the scene (no light from the piece).
+const internalLight = new THREE.PointLight(0xfff4e0, 3.2, 6.5, 1.4);
+
+const { colorTex, bumpTex, albedoCanvas, bumpCanvas } = buildProceduralOnyxTextures();
+const isTravertine = (ITEM.material || '').toLowerCase().includes('travertine') || (ITEM.material || '').toLowerCase().includes('marble');
+
+const stoneMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff,
+  map: colorTex,
+  bumpMap: bumpTex,
+  bumpScale: isTravertine ? 0.028 : 0.014,
+  roughness: isTravertine ? 0.36 : 0.18,
+  metalness: 0.0,
+  transmission: isTravertine ? 0.08 : 0.32,
+  thickness: isTravertine ? 0.8 : 2.2,
+  ior: 1.54,
+  reflectivity: 0.65,
+  clearcoat: isTravertine ? 0.25 : 0.72,
+  clearcoatRoughness: 0.14,
+  attenuationColor: new THREE.Color(0xffffff),
+  attenuationDistance: 8.0,
+  side: THREE.FrontSide,
+});
+
+const baseW = Math.max(1, Number(ITEM.width_cm) || 40);
+const rawH = Math.max(1, Number(ITEM.height_cm) || 40);
+const rawW = (ITEM.archetype === 'wall_panel_pair' && baseW < rawH * 0.68) ? Math.round(baseW * 2.04) : baseW;
+const rawL = Math.max(1, Number(ITEM.length_cm) || ((ITEM.archetype === 'wall_panel_pair' || ITEM.archetype === 'wall_panel' || ITEM.archetype === 'mirror') ? 10 : 25));
+const maxDim = Math.max(rawW, rawH, rawL, 1);
+const scale = 0.01; // cm -> m, true scale
+const W = rawW * scale;
+const H = rawH * scale;
+const L = rawL * scale;
+
+const root = new THREE.Group();
+scene.add(root);
+const proceduralGroup = new THREE.Group();
+root.add(proceduralGroup);
+const glbGroup = new THREE.Group();
+root.add(glbGroup);
+
+function addShadowMesh(geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  proceduralGroup.add(m);
+  return m;
+}
+
+const arch = ITEM.archetype;
+const shapeLower = (ITEM.shape || '').toLowerCase();
+
+if (arch === 'bowl') {
+  // Task C: Multi-view Bowl lofted directly from exact 2D SVG rim contour (`rim_contour_xz` / `rim_radii`)
+  // and monotonic side-profile wall flare (`wall_profile_r`), guaranteeing an open concave vessel with
+  // exact W x H x L dimensions and zero mirror-flipped UVs or self-intersecting top lids.
+  const vc = MASK_ATTR.vessel_contours || {};
+  const rimContour = (Array.isArray(vc.rim_contour_xz) && vc.rim_contour_xz.length >= 16) ? vc.rim_contour_xz : null;
+  const rimRadii = (Array.isArray(vc.rim_radii) && vc.rim_radii.length >= 8) ? vc.rim_radii : null;
+  const rawWallProf = (Array.isArray(vc.wall_profile_r) && vc.wall_profile_r.length >= 4) ? vc.wall_profile_r : null;
+
+  // Enforce monotonic non-decreasing outer wall flare from foot (t=0) to open rim (t=1)
+  let wallProf = null;
+  if (rawWallProf) {
+    wallProf = rawWallProf.slice();
+    wallProf[0] = Math.max(0.36, Math.min(0.56, wallProf[0]));
+    for (let wi = 1; wi < wallProf.length; wi++) {
+      wallProf[wi] = Math.max(wallProf[wi], wallProf[wi - 1]);
+    }
+    const wMax = Math.max(0.1, wallProf[wallProf.length - 1]);
+    for (let wi = 0; wi < wallProf.length; wi++) {
+      wallProf[wi] = Math.max(0.36, Math.min(1.0, wallProf[wi] / wMax));
+    }
+    wallProf[wallProf.length - 1] = 1.0;
+  }
+
+  const rFootFrac = wallProf ? wallProf[0] : 0.44;
+  const wallRatio = 0.095;
+  const floorY = Math.max(H * 0.08, Math.min(W, L) * 0.5 * wallRatio * 1.15);
+  const uSteps = 96;
+  const vSteps = 40;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  function sampleFlare(t01) {
+    if (!wallProf) return rFootFrac + (1.0 - rFootFrac) * Math.pow(t01, 0.62);
+    const f = Math.max(0, Math.min(1, t01)) * (wallProf.length - 1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(wallProf.length - 1, i0 + 1);
+    return wallProf[i0] * (1 - (f - i0)) + wallProf[i1] * (f - i0);
+  }
+
+  for (let iu = 0; iu <= uSteps; iu++) {
+    const uFrac = (iu % uSteps) / uSteps;
+    const theta = uFrac * Math.PI * 2 - Math.PI;
+    let uxRim = 0.5 * Math.cos(theta);
+    let uyRim = 0.5 * Math.sin(theta);
+
+    if (rimContour) {
+      const f = uFrac * rimContour.length;
+      const i0 = Math.floor(f) % rimContour.length;
+      const i1 = (i0 + 1) % rimContour.length;
+      const frac = f - Math.floor(f);
+      uxRim = rimContour[i0][0] * (1 - frac) + rimContour[i1][0] * frac;
+      uyRim = rimContour[i0][1] * (1 - frac) + rimContour[i1][1] * frac;
+    } else if (rimRadii) {
+      const f = uFrac * rimRadii.length;
+      const i0 = Math.floor(f) % rimRadii.length;
+      const i1 = (i0 + 1) % rimRadii.length;
+      const frac = f - Math.floor(f);
+      const rMod = rimRadii[i0] * (1 - frac) + rimRadii[i1] * frac;
+      uxRim = 0.5 * Math.cos(theta) * rMod;
+      uyRim = 0.5 * Math.sin(theta) * rMod;
+    }
+
+    // Natural hand-carved rim height undulation where wider organic lobes rise gently to H
+    const rLobe = Math.min(1.25, Math.hypot(uxRim, uyRim) / 0.5);
+    const yRim = H * (0.93 + 0.07 * rLobe);
+
+    for (let iv = 0; iv <= vSteps; iv++) {
+      const v = iv / vSteps;
+      let rFrac = 0;
+      let py = 0;
+      let rUv = 0;
+
+      if (v <= 0.08) {
+        // Flat bottom pedestal base from center (0) to foot ring (rFootFrac)
+        const t = v / 0.08;
+        rFrac = rFootFrac * t;
+        py = 0;
+        rUv = 0.84 * t;
+      } else if (v <= 0.46) {
+        // Monotonically flaring exterior stone wall from foot (t=0) to outer rim (t=1)
+        const t = (v - 0.08) / 0.38;
+        rFrac = sampleFlare(t);
+        py = yRim * Math.pow(t, 0.90);
+        // Sample outer stone band (0.84..1.0) on exterior wall so interior labels/tape never project outside
+        rUv = 0.84 + 0.16 * t;
+      } else if (v <= 0.54) {
+        // Thick rounded hand-carved stone rim lip
+        const t = (v - 0.46) / 0.08;
+        rFrac = 1.0 - wallRatio * (0.5 - 0.5 * Math.cos(t * Math.PI));
+        py = yRim + Math.sin(t * Math.PI) * (H * 0.024);
+        rUv = rFrac;
+      } else {
+        // Smooth concave hollowed interior basin descending to floorY
+        const t = 1.0 - (v - 0.54) / 0.46;
+        const innerRimR = 1.0 - wallRatio;
+        rFrac = innerRimR * Math.sin(t * Math.PI * 0.5);
+        py = floorY + (yRim - floorY) * Math.pow(t, 1.32);
+        rUv = rFrac;
+      }
+
+      // Map image (uxRim, uyRim) to 3D (px, pz) with +uy (top of image) at -Z (back/top of 3D view)
+      const px = uxRim * W * rFrac;
+      const pz = -uyRim * L * rFrac;
+      positions.push(px, py, pz);
+
+      const uCoord = Math.max(0.01, Math.min(0.99, uxRim * rUv + 0.5));
+      const vCoord = Math.max(0.01, Math.min(0.99, uyRim * rUv + 0.5));
+      uvs.push(uCoord, vCoord);
+    }
+  }
+
+  const bowlStride = vSteps + 1;
+  for (let iu = 0; iu < uSteps; iu++) {
+    for (let iv = 0; iv < vSteps; iv++) {
+      const a = iu * bowlStride + iv;
+      const b = (iu + 1) * bowlStride + iv;
+      const c = (iu + 1) * bowlStride + (iv + 1);
+      const d = iu * bowlStride + (iv + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const bowlGeo = new THREE.BufferGeometry();
+  bowlGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  bowlGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  bowlGeo.setIndex(indices);
+  bowlGeo.computeVertexNormals();
+  addShadowMesh(bowlGeo, stoneMat, 0, 0, 0);
+  internalLight.color.setHex(0xfff8ed);
+  internalLight.intensity = 1.85;
+  internalLight.position.set(0, H * 0.38, 0);
+
+} else if (arch === 'canoe') {
+  // Fixed Boat-Hull Canoe Loft (v2): true outward normals, elongated flat keel foot + upturned rocker, and full hollow basin
+  const vc = MASK_ATTR.vessel_contours || {};
+  const rimContour = (Array.isArray(vc.rim_contour_xz) && vc.rim_contour_xz.length >= 16) ? vc.rim_contour_xz : null;
+  const rimUvArr = (Array.isArray(vc.rim_uv) && vc.rim_uv.length >= 16) ? vc.rim_uv : null;
+  const topYCurve = (Array.isArray(vc.profile_top_y) && vc.profile_top_y.length >= 4) ? vc.profile_top_y : null;
+  const botYCurve = (Array.isArray(vc.profile_bot_y) && vc.profile_bot_y.length >= 4) ? vc.profile_bot_y : null;
+
+  const len = Math.max(W, L);
+  const wid = Math.min(W, L);
+  const uSteps = 96;
+  const vSteps = 44;
+  const rxFoot = Math.max(0.54, Math.min(0.76, Number(vc.foot_len_frac) || 0.66));
+  const rzFoot = 0.54;
+  const wallFracX = Math.max(0.032, Math.min(0.085, (wid * 0.10) / Math.max(0.1, len)));
+  const wallFracZ = 0.135;
+  const baseThick = Math.min(H * 0.22, 0.055);
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  function sampleArray(arr, t01, fallback) {
+    if (!arr || !arr.length) return fallback;
+    const f = Math.max(0, Math.min(1, t01)) * (arr.length - 1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(arr.length - 1, i0 + 1);
+    return arr[i0] * (1 - (f - i0)) + arr[i1] * (f - i0);
+  }
+
+  for (let iu = 0; iu <= uSteps; iu++) {
+    const uFrac = (iu % uSteps) / uSteps;
+    const theta = uFrac * Math.PI * 2 - Math.PI;
+    let uxRim = 0.5 * Math.cos(theta);
+    let uyRim = 0.5 * Math.sin(theta);
+
+    if (rimContour) {
+      const f = uFrac * rimContour.length;
+      const i0 = Math.floor(f) % rimContour.length;
+      const i1 = (i0 + 1) % rimContour.length;
+      const frac = f - Math.floor(f);
+      uxRim = rimContour[i0][0] * (1 - frac) + rimContour[i1][0] * frac;
+      uyRim = rimContour[i0][1] * (1 - frac) + rimContour[i1][1] * frac;
+    }
+
+    let rimU = Math.max(0.01, Math.min(0.99, uxRim + 0.5));
+    let rimV = Math.max(0.01, Math.min(0.99, 0.5 - uyRim));
+    if (rimUvArr) {
+      const f = uFrac * rimUvArr.length;
+      const i0 = Math.floor(f) % rimUvArr.length;
+      const i1 = (i0 + 1) % rimUvArr.length;
+      const frac = f - Math.floor(f);
+      rimU = rimUvArr[i0][0] * (1 - frac) + rimUvArr[i1][0] * frac;
+      rimV = rimUvArr[i0][1] * (1 - frac) + rimUvArr[i1][1] * frac;
+    }
+
+    const xNorm = Math.max(0, Math.min(1, uxRim + 0.5));
+    const longAbs = Math.min(1.0, Math.abs(uxRim) * 2.0);
+    const profTop = sampleArray(topYCurve, xNorm, 0.92 + Math.pow(longAbs, 2.2) * 0.08);
+    const profBot = sampleArray(botYCurve, xNorm, Math.pow(longAbs, 2.4) * 0.28);
+
+    const keelY = H * Math.max(0.0, profBot) * 0.42;
+    const rimY = H * Math.max(0.82, Math.min(1.0, profTop));
+    const floorY = Math.max(H * 0.10, Math.min(rimY - H * 0.36, keelY + baseThick));
+
+    for (let iv = 0; iv <= vSteps; iv++) {
+      const v = iv / vSteps;
+      let rX = 0;
+      let rZ = 0;
+      let py = 0;
+      let rUv = 0;
+
+      if (v <= 0.10) {
+        // 1. Flat watertight outer keel base (r: 0 -> foot)
+        const t = v / 0.10;
+        rX = rxFoot * t;
+        rZ = rzFoot * t;
+        py = keelY * Math.pow(t, 1.8);
+        rUv = 0.84 * t;
+      } else if (v <= 0.46) {
+        // 2. Flared curved exterior stone hull (foot -> rim)
+        const t = (v - 0.10) / 0.36;
+        const flare = Math.pow(Math.sin(t * Math.PI * 0.5), 0.80);
+        rX = rxFoot + (1.0 - rxFoot) * flare;
+        rZ = rzFoot + (1.0 - rzFoot) * flare;
+        py = keelY + (rimY - keelY) * Math.pow(t, 0.86);
+        rUv = 0.84 + 0.16 * t;
+      } else if (v <= 0.54) {
+        // 3. Sculpted rounded stone rim lip
+        const t = (v - 0.46) / 0.08;
+        const sm = 0.5 - 0.5 * Math.cos(t * Math.PI);
+        rX = 1.0 - wallFracX * sm;
+        rZ = 1.0 - wallFracZ * sm;
+        py = rimY + Math.sin(t * Math.PI) * (H * 0.035);
+        rUv = 1.0 - Math.max(wallFracX, wallFracZ) * 0.55 * sm;
+      } else if (v <= 0.88) {
+        // 4. Concave hollowed interior stone basin walls (inner rim -> basin floor ring)
+        const t = (v - 0.54) / 0.34;
+        const innerRx = 1.0 - wallFracX;
+        const innerRz = 1.0 - wallFracZ;
+        const floorRx = rxFoot * 0.78;
+        const floorRz = rzFoot * 0.68;
+        const drop = Math.pow(t, 0.88);
+        rX = innerRx - (innerRx - floorRx) * drop;
+        rZ = innerRz - (innerRz - floorRz) * drop;
+        py = rimY - (rimY - floorY) * Math.pow(Math.sin(t * Math.PI * 0.5), 1.08);
+        rUv = 0.90 - 0.38 * t;
+      } else {
+        // 5. Gently dished interior trough floor closing cleanly to (0, floorY, 0)
+        const t = 1.0 - (v - 0.88) / 0.12;
+        rX = rxFoot * 0.78 * t;
+        rZ = rzFoot * 0.68 * t;
+        py = floorY - (H * 0.03) * (1.0 - t * t);
+        rUv = 0.52 * t;
+      }
+
+      const px = uxRim * len * rX;
+      const pz = -uyRim * wid * rZ;
+      positions.push(px, py, pz);
+
+      const uCoord = Math.max(0.01, Math.min(0.99, 0.5 + (rimU - 0.5) * rUv));
+      const vCoord = Math.max(0.01, Math.min(0.99, 0.5 + (rimV - 0.5) * rUv));
+      uvs.push(uCoord, vCoord);
+    }
+  }
+
+  const stride = vSteps + 1;
+  for (let iu = 0; iu < uSteps; iu++) {
+    for (let iv = 0; iv < vSteps; iv++) {
+      const a = iu * stride + iv;
+      const b = (iu + 1) * stride + iv;
+      const c = (iu + 1) * stride + (iv + 1);
+      const d = iu * stride + (iv + 1);
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const canoeGeo = new THREE.BufferGeometry();
+  canoeGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  canoeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  canoeGeo.setIndex(indices);
+  canoeGeo.computeVertexNormals();
+  addShadowMesh(canoeGeo, stoneMat, 0, 0, 0);
+  internalLight.position.set(0, H * 0.34, 0);
+
+} else if (arch === 'mirror') {
+  // Task A: SVG-cut Mirror using outer geometric shape + inner hand-carved mirror opening at exact W x H x L cm dimensions
+  const depth = L;
+  const mc = MASK_ATTR.mirror_contours || null;
+  const frameSh = new THREE.Shape();
+  const glassSh = new THREE.Shape();
+  const rw = W * 0.5, rh = H * 0.5;
+
+  if (mc && Array.isArray(mc.outer_points) && mc.outer_points.length >= 6) {
+    mc.outer_points.forEach((pt, idx) => {
+      const px = pt[0] * W;
+      const py = pt[1] * H;
+      if (idx === 0) frameSh.moveTo(px, py);
+      else frameSh.lineTo(px, py);
+    });
+    frameSh.closePath();
+
+    const holePts = (Array.isArray(mc.inner_hole_points) && mc.inner_hole_points.length >= 6)
+      ? mc.inner_hole_points
+      : mc.outer_points.map(p => [p[0] * 0.55, p[1] * 0.55]);
+    const hole = new THREE.Path();
+    holePts.forEach((pt, idx) => {
+      const hx = pt[0] * W;
+      const hy = pt[1] * H;
+      const gx = hx * 1.03;
+      const gy = hy * 1.03;
+      if (idx === 0) { hole.moveTo(hx, hy); glassSh.moveTo(gx, gy); }
+      else { hole.lineTo(hx, hy); glassSh.lineTo(gx, gy); }
+    });
+    hole.closePath();
+    glassSh.closePath();
+    frameSh.holes.push(hole);
+  } else {
+    const isRound = shapeLower.includes('round') || shapeLower.includes('circle') || shapeLower.includes('oval') || Math.abs(W - H) < 0.15;
+    const rim = Math.min(rw, rh) * 0.26;
+    if (isRound) {
+      frameSh.absellipse(0, 0, rw, rh, 0, Math.PI * 2, false, 0);
+      const hole = new THREE.Path();
+      hole.absellipse(0, 0, rw - rim, rh - rim, 0, Math.PI * 2, true, 0);
+      frameSh.holes.push(hole);
+      glassSh.absellipse(0, 0, rw - rim * 0.9, rh - rim * 0.9, 0, Math.PI * 2, false, 0);
+    } else {
+      frameSh.moveTo(-rw, -rh); frameSh.lineTo(rw, -rh); frameSh.lineTo(rw, rh); frameSh.lineTo(-rw, rh); frameSh.closePath();
+      const hole = new THREE.Path();
+      hole.moveTo(-(rw - rim), -(rh - rim)); hole.lineTo(-(rw - rim), rh - rim); hole.lineTo(rw - rim, rh - rim); hole.lineTo(rw - rim, -(rh - rim)); hole.closePath();
+      frameSh.holes.push(hole);
+      glassSh.moveTo(-(rw - rim * 0.9), -(rh - rim * 0.9)); glassSh.lineTo(rw - rim * 0.9, -(rh - rim * 0.9)); glassSh.lineTo(rw - rim * 0.9, rh - rim * 0.9); glassSh.lineTo(-(rw - rim * 0.9), rh - rim * 0.9); glassSh.closePath();
+    }
+  }
+
+  const bv = Math.min(0.012, depth * 0.08);
+  const frameGeo = new THREE.ExtrudeGeometry(frameSh, { depth, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 4 });
+  frameGeo.translate(0, 0, -depth * 0.5);
+  applyBoxUVsInSubregion(frameGeo, [0, 0, 1, 1]);
+  addShadowMesh(frameGeo, stoneMat, 0, rh + 0.08, 0);
+
+  const mirrorMat = new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, metalness: 0.98, roughness: 0.02, clearcoat: 1.0, reflectivity: 1.0 });
+  const glassDepth = Math.max(0.012, depth * 0.22);
+  const glassGeo = new THREE.ExtrudeGeometry(glassSh, { depth: glassDepth, bevelEnabled: false });
+  glassGeo.translate(0, 0, -glassDepth * 0.5);
+  addShadowMesh(glassGeo, mirrorMat, 0, rh + 0.08, -depth * 0.12);
+  internalLight.position.set(0, rh + 0.08, -depth * 1.4);
+
+} else if (arch === 'yin_yang_fountain') {
+  const plinthH = H * 0.16;
+  const bodyH = H * 0.84;
+  const plinthGeo = new THREE.BoxGeometry(W * 1.08, plinthH, Math.max(L, W * 0.38));
+  addShadowMesh(plinthGeo, stoneMat, 0, plinthH * 0.5, 0);
+
+  const gap = W * 0.025;
+  const halfW = (W - gap) * 0.5;
+  const rHole = Math.min(W, bodyH) * 0.19;
+  const slabDepth = L;
+
+  const leftSh = new THREE.Shape();
+  leftSh.moveTo(-halfW, -bodyH * 0.5);
+  leftSh.lineTo(0, -bodyH * 0.5);
+  leftSh.lineTo(0, -rHole);
+  leftSh.absarc(0, 0, rHole, -Math.PI / 2, Math.PI / 2, true);
+  leftSh.lineTo(0, bodyH * 0.5);
+  leftSh.lineTo(-halfW, bodyH * 0.5);
+  leftSh.closePath();
+
+  const rightSh = new THREE.Shape();
+  rightSh.moveTo(0, -bodyH * 0.5);
+  rightSh.lineTo(halfW, -bodyH * 0.5);
+  rightSh.lineTo(halfW, bodyH * 0.5);
+  rightSh.lineTo(0, bodyH * 0.5);
+  rightSh.lineTo(0, rHole);
+  rightSh.absarc(0, 0, rHole, Math.PI / 2, -Math.PI / 2, true);
+  rightSh.closePath();
+
+  const extOpts = { depth: slabDepth, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.015, bevelSegments: 3 };
+  addShadowMesh(new THREE.ExtrudeGeometry(leftSh, extOpts), stoneMat, -gap * 0.5, plinthH + bodyH * 0.5, -slabDepth * 0.5);
+  addShadowMesh(new THREE.ExtrudeGeometry(rightSh, extOpts), stoneMat, gap * 0.5, plinthH + bodyH * 0.5, -slabDepth * 0.5);
+  internalLight.position.set(0, plinthH + bodyH * 0.5, 0);
+
+} else if (arch === 'sconce_set') {
+  const ds = [Number(ITEM.width_cm), Number(ITEM.height_cm), Number(ITEM.length_cm)]
+    .filter(v => Number.isFinite(v) && v > 0)
+    .sort((a, b) => b - a);
+  const d1 = ds[0] || 100;
+  const d2 = ds[1] || Math.round(d1 * 0.75);
+  const d3 = ds[2] || Math.round(d1 * 0.50);
+  const r1 = d1 * 0.5, r2 = d2 * 0.5, r3 = d3 * 0.5;
+  const gap = Math.max(8, d1 * 0.14);
+  const slabCm = Math.max(6, Math.min(12, Math.round(d1 * 0.08)));
+
+  const x1 = r1, y1Raw = 0;
+  const x2 = d1 + gap + r2;
+  const y2Raw = y1Raw + (r1 - r2) - 0.10 * d1;
+
+  const dx12 = x2 - x1, dy12 = y2Raw - y1Raw;
+  const d12 = Math.hypot(dx12, dy12) || 1;
+  const ux = dx12 / d12, uy = dy12 / d12;
+  const req13 = r1 + r3 + gap, req23 = r2 + r3 + gap;
+  const a = (req13 * req13 - req23 * req23 + d12 * d12) / (2 * d12);
+  const hTri = Math.sqrt(Math.max(0, req13 * req13 - a * a));
+  const x3 = Math.max(r3, x1 + a * ux + hTri * uy);
+  const y3Raw = y1Raw + a * uy - hTri * ux;
+
+  const minY = Math.min(y1Raw - r1, y2Raw - r2, y3Raw - r3);
+  const maxX = Math.max(x1 + r1, x2 + r2, x3 + r3);
+  const maxY = Math.max(y1Raw - minY + r1, y2Raw - minY + r2, y3Raw - minY + r3);
+  const sScale = 2.1 / Math.max(maxX, maxY, 1);
+  const discDepth = Math.max(0.05, slabCm * sScale);
+
+  const discSpecs = [
+    { cx: (x1 - maxX * 0.5) * sScale, cy: (y1Raw - minY + 0.08 / sScale) * sScale, r: r1 * sScale, idx: 0 },
+    { cx: (x2 - maxX * 0.5) * sScale, cy: (y2Raw - minY + 0.08 / sScale) * sScale, r: r2 * sScale, idx: 1 },
+    { cx: (x3 - maxX * 0.5) * sScale, cy: (y3Raw - minY + 0.08 / sScale) * sScale, r: r3 * sScale, idx: 2 },
+  ];
+  const sconceMeta = Array.isArray(MASK_ATTR.sconce_discs) ? MASK_ATTR.sconce_discs : [];
+
+  discSpecs.forEach((dsItem, i) => {
+    const sh = new THREE.Shape();
+    sh.absarc(0, 0, dsItem.r, 0, Math.PI * 2, false);
+    const bv = Math.min(0.012, discDepth * 0.14);
+    const g = new THREE.ExtrudeGeometry(sh, {
+      depth: discDepth,
+      bevelEnabled: true,
+      bevelThickness: bv,
+      bevelSize: bv,
+      bevelSegments: 3,
+      curveSegments: 64,
+    });
+    g.center();
+    const mEntry = sconceMeta[i];
+    const uvBox = (mEntry && Array.isArray(mEntry.bbox_uv) && mEntry.bbox_uv.length === 4)
+      ? mEntry.bbox_uv
+      : [0.04, 0.04, 0.96, 0.96];
+    applyBoxUVsInSubregion(g, uvBox);
+    addShadowMesh(g, stoneMat, dsItem.cx, dsItem.cy, 0);
+
+    const bLight = new THREE.PointLight(0xffb454, 4.2, 6, 1.5);
+    bLight.position.set(dsItem.cx, dsItem.cy, -discDepth * 1.4);
+    scene.add(bLight);
+    if (!window.__ONYX_EXTRA_BACKLIGHTS) window.__ONYX_EXTRA_BACKLIGHTS = [];
+    window.__ONYX_EXTRA_BACKLIGHTS.push(bLight);
+  });
+  internalLight.position.set(0, maxY * sScale * 0.52, -discDepth * 1.8);
+
+} else if (arch === 'wall_panel_pair') {
+  // Task D: Wall Panel Pair — single photo contains both panels side-by-side!
+  // Extract left & right contours and map Left Panel UVs to left_bbox_uv and Right Panel UVs to right_bbox_uv.
+  const thick = L;
+  const panelW = W * 0.48;
+  const gap = W * 0.04;
+  const ppc = MASK_ATTR.panel_pair_contours || {};
+  const leftBbox = [0.0, 0.0, 0.492, 1.0];
+  const rightBbox = [0.508, 0.0, 1.0, 1.0];
+
+  function buildPairSlabGeo(ptsArray, bboxUv) {
+    let geo;
+    if (Array.isArray(ptsArray) && ptsArray.length >= 6) {
+      const sh = new THREE.Shape();
+      ptsArray.forEach((pt, idx) => {
+        const px = pt[0] * panelW;
+        const py = pt[1] * H;
+        if (idx === 0) sh.moveTo(px, py);
+        else sh.lineTo(px, py);
+      });
+      sh.closePath();
+      const bv = Math.min(0.010, thick * 0.08);
+      geo = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 3 });
+      geo.center();
+    } else {
+      geo = new THREE.BoxGeometry(panelW, H, thick, 4, 4, 2);
+    }
+    applyBoxUVsInSubregion(geo, bboxUv);
+    return geo;
+  }
+
+  const leftGeo = buildPairSlabGeo(ppc.left_points, leftBbox);
+  const rightGeo = buildPairSlabGeo(ppc.right_points, rightBbox);
+  addShadowMesh(leftGeo, stoneMat, -(panelW * 0.5 + gap * 0.5), H * 0.5 + 0.08, 0);
+  addShadowMesh(rightGeo, stoneMat, (panelW * 0.5 + gap * 0.5), H * 0.5 + 0.08, 0);
+  internalLight.position.set(0, H * 0.5 + 0.08, -thick * 2.2);
+
+} else if (arch === 'wall_panel') {
+  const thick = L;
+  const wpc = MASK_ATTR.wall_panel_contours || {};
+  const isFree = shapeLower.includes('free') || shapeLower.includes('organic');
+  let geo;
+  if (isFree && Array.isArray(wpc.outer_points) && wpc.outer_points.length >= 6) {
+    const sh = new THREE.Shape();
+    wpc.outer_points.forEach((pt, idx) => {
+      if (idx === 0) sh.moveTo(pt[0] * W, pt[1] * H);
+      else sh.lineTo(pt[0] * W, pt[1] * H);
+    });
+    sh.closePath();
+    const bv = Math.min(0.010, thick * 0.08);
+    geo = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 3 });
+    geo.center();
+  } else {
+    geo = new THREE.BoxGeometry(W, H, thick);
+  }
+  applyBoxUVsInSubregion(geo, [0, 0, 1, 1]);
+  addShadowMesh(geo, stoneMat, 0, H * 0.5 + 0.08, 0);
+  internalLight.position.set(0, H * 0.5 + 0.08, -thick * 2.2);
+
+} else if (arch === 'tower_lamp' || arch === 'floor_lamp') {
+  // Task E: Tower & Floor Lamps have solid closed tops like stone pedestals (no hollow opening at the top)
+  // and side-corner 2-face UV unwrapping across the front corner ridge (+hw, +hd) at exact W x H x L cm dimensions!
+  const isCyl = shapeLower.includes('cylin') || shapeLower.includes('round') || shapeLower.includes('oval');
+  const isSphere = shapeLower.includes('sphere') || shapeLower.includes('ball') || shapeLower.includes('globe');
+  const isPyr = shapeLower.includes('pyram') || shapeLower.includes('trian');
+  const cornerSpec = MASK_ATTR.tower_lamp_corner_uv || null;
+
+  const baseH = Math.min(0.08, H * 0.05);
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e2028, roughness: 0.4, metalness: 0.6 });
+  addShadowMesh(new THREE.BoxGeometry(W * 1.02, baseH, L * 1.02), baseMat, 0, baseH * 0.5, 0);
+
+  const bodyH = H - baseH;
+  if (isSphere) {
+    const r = Math.max(W, H, L) * 0.48;
+    const g = new THREE.SphereGeometry(r, 64, 48);
+    applyBoxUVsInSubregion(g, [0, 0, 1, 1]);
+    addShadowMesh(g, stoneMat, 0, baseH + r * 0.95, 0);
+  } else if (isCyl) {
+    const r = W * 0.5;
+    const g = new THREE.CylinderGeometry(r, r, bodyH, 72, 24, false);
+    applyBoxUVsInSubregion(g, [0, 0, 1, 1]);
+    const cyl = addShadowMesh(g, stoneMat, 0, baseH + bodyH * 0.5, 0);
+    if (Math.abs(W - L) > 0.04) cyl.scale.set(1, 1, L / Math.max(0.05, W));
+  } else {
+    // Solid closed-top 4-sided stone pedestal column with side-corner UV unwrapping across the front corner ridge (+hw, +hd)
+    const colW = W;
+    const colL = L;
+    const outerSh = new THREE.Shape();
+    const hw = colW * 0.5, hd = colL * 0.5;
+    outerSh.moveTo(-hw, -hd); outerSh.lineTo(hw, -hd); outerSh.lineTo(hw, hd); outerSh.lineTo(-hw, hd); outerSh.closePath();
+
+    const bv = Math.min(0.012, Math.min(colW, colL) * 0.03);
+    const colGeo = new THREE.ExtrudeGeometry(outerSh, { depth: bodyH, bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 2 });
+    colGeo.rotateX(-Math.PI / 2);
+    colGeo.center();
+
+    const taper = isPyr ? 0.42 : ((cornerSpec && cornerSpec.taper_ratio && cornerSpec.taper_ratio < 0.86) ? cornerSpec.taper_ratio : 1.0);
+    if (taper < 0.96) {
+      const pos = colGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vy = pos.getY(i);
+        const t = (vy + bodyH * 0.5) / Math.max(0.001, bodyH);
+        const s = 1.0 - t * (1.0 - taper);
+        pos.setX(i, pos.getX(i) * s);
+        pos.setZ(i, pos.getZ(i) * s);
+      }
+      colGeo.computeVertexNormals();
+    }
+
+    // Map left half of corner-shot photo to +Z face and right half to +X face meeting at the (+hw, +hd) corner edge
+    applyCornerLampUVs(colGeo, cornerSpec);
+    addShadowMesh(colGeo, stoneMat, 0, baseH + bodyH * 0.5, 0);
+  }
+  internalLight.position.set(0, baseH + bodyH * 0.48, 0);
+  internalLight.intensity = 6.2;
+
+} else if (arch === 'table') {
+  const topH = Math.max(0.08, H * 0.14);
+  const pedH = H - topH;
+  addShadowMesh(new THREE.BoxGeometry(W, topH, L), stoneMat, 0, pedH + topH * 0.5, 0);
+  addShadowMesh(new THREE.BoxGeometry(W * 0.52, pedH, L * 0.52), stoneMat, 0, pedH * 0.5, 0);
+  internalLight.position.set(0, H * 0.5, 0);
+} else {
+  const g = new THREE.BoxGeometry(W, H, L);
+  applyBoxUVsInSubregion(g, MASK_ATTR.bbox_uv || [0, 0, 1, 1]);
+  addShadowMesh(g, stoneMat, 0, H * 0.5, 0);
+  internalLight.position.set(0, H * 0.5, 0);
+}
+
+// The backlight was tuned for a model 2.1 units long; rescale it to metres.
+const legacyRatio = scale / (2.1 / maxDim);
+internalLight.intensity *= Math.pow(legacyRatio, 1.4);
+internalLight.distance *= legacyRatio;
+
+// The piece floats at gallery height; nothing holds it up.
+const FLOAT_H = 0.45;
+// Turntable: the piece and its floor shadow spin together; the camera stays put.
+const turntable = new THREE.Group();
+scene.add(turntable);
+turntable.add(root);
+let spinning = !REDUCED_MOTION;
+const SPIN_SPEED = 0.1; // rad/s, about one turn a minute
+
+// Soft light from below the piece; no visible source.
+// Three weak lights along the length, turning with the canoe, so none of them makes a bright spot.
+for (const x of [-0.29, 0, 0.29]) {
+  const underLight = new THREE.PointLight(0xfff1e0, 1.4, 2, 2);
+  underLight.position.set(x, FLOAT_H - 0.9, 0);
+  turntable.add(underLight);
+}
+root.position.y = FLOAT_H;
+internalLight.position.y += FLOAT_H;
+keyLight.target.position.y += FLOAT_H;
+
+// Soft floor shadow under the floating hull.
+{
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  rg.addColorStop(0, 'rgba(0,0,0,0.6)');
+  rg.addColorStop(0.55, 'rgba(0,0,0,0.25)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 256, 256);
+  const floorShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(Math.max(W, L) * 1.3, Math.min(W, L) * 2.2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.5 })
+  );
+  floorShadow.rotation.x = -Math.PI / 2;
+  floorShadow.position.y = 0.001;
+  if (L > W) floorShadow.rotation.z = Math.PI / 2;
+  turntable.add(floorShadow);
+}
+
+// ---------- Camera, kept inside the room ----------
+const AZ_MIN = -0.35;  // facing the screen wall
+const AZ_MAX = 1.85;   // facing the data wall
+const HOME_TARGET = new THREE.Vector3(-0.1, FLOAT_H + 0.05, -0.1);
+const HOME_AZ = 0.95, HOME_POLAR = 0.92, HOME_DIST = 1.35; // ~38 deg above, close, like the 3/4 photo
+
+camera.position.setFromSpherical(new THREE.Spherical(HOME_DIST, HOME_POLAR, HOME_AZ)).add(HOME_TARGET);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME_TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 0.6;
+controls.maxDistance = 3.8;
+controls.minPolarAngle = 0.2;
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minAzimuthAngle = AZ_MIN;
+controls.maxAzimuthAngle = AZ_MAX;
+controls.update();
+controls.saveState();
+
+const CAM_BOX = new THREE.Box3(new THREE.Vector3(ROOM.leftX + 0.15, 0.1, ROOM.backZ + 0.15), new THREE.Vector3(4, 2.7, 4));
+const TARGET_BOX = new THREE.Box3(new THREE.Vector3(ROOM.leftX + 0.3, 0.03, ROOM.backZ + 0.3), new THREE.Vector3(2, 1.9, 2));
+
+const statusEl = document.getElementById('status');
+const setStatus = (text) => { statusEl.textContent = text; };
+
+// ---------- Model sources ----------
+// One asset fused from all photos; the procedural loft (top contour + side profile) stands in until it exists.
+const GLB_SOURCES = {
+  best: { label: 'Canoe from all photos', url: './glb/JM82638OFM_best.glb' },
+  proc: { label: 'Procedural loft', url: null },
+};
+
+const glbLoader = new GLTFLoader();
+const glbCache = new Map();
+let activeSourceKey = 'best';
+
+function applyActiveMaterial() {
+  glbGroup.traverse((child) => { if (child.isMesh && !child.userData.fixedMat) child.material = stoneMat; });
+  proceduralGroup.traverse((child) => { if (child.isMesh && !child.userData.fixedMat) child.material = stoneMat; });
+}
+
+// Scale by length only: rims are irregular, so the fitted proportions beat the listed cm.
+function applyGlbTransform(obj) {
+  const size = obj.userData.rawSize;
+  const center = obj.userData.rawCenter;
+  const minY = obj.userData.rawMinY;
+  if (!size || !center) return;
+  const sx = W / Math.max(0.001, size.x);
+  const sy = sx;
+  const sz = sx;
+  obj.scale.set(sx, sy, sz);
+  obj.position.set(-center.x * sx, -minY * sy, -center.z * sz);
+}
+
+function setSourceButtons(activeKey) {
+  document.querySelectorAll('button[data-src]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.src === activeKey));
+  });
+}
+
+function countMeshStats(obj) {
+  let verts = 0;
+  let tris = 0;
+  obj.traverse((child) => {
+    if (child.isMesh && child.geometry) {
+      const g = child.geometry;
+      if (g.attributes.position) verts += g.attributes.position.count;
+      tris += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+    }
+  });
+  return { verts, tris: Math.round(tris) };
+}
+
+// Baked stone: soften the carved relief, and let the clearest, whitest bands pass a little light.
+const STONE = { surface: 0.3, glow: 2.5, spotGlow: 0.05, clear: 0.85, seeThrough: 0.25, blur: 0.09, frost: 0.55, depth: 0.006, shine: 1 }; // surface brightness, light from below through the stone, key light through the stone, how much surface light the clear stone lets in instead of reflecting, how transparent the white areas are, how far the milky stone blurs what is behind it (m), how much of the frosted inner layer shows, how deep it lies (m), room reflections on the polish
+
+// Onyx lets light in and spreads it. The model carries, in the red channel of its roughness map, how much light each
+// point passes (pale and thin = more, charcoal and rust = little), so light behind the wall shows as a soft glow.
+// The white, thin areas are also partly transparent (alpha); charcoal, rust and cream bands stay solid.
+const backdrop = { uBehind: { value: null }, uBehindSize: { value: new THREE.Vector2() }, uBlurPx: { value: 0 } };
+// What is already drawn behind the stone, copied from the screen (no second render of the room) with smaller blurred copies.
+function copyBackdrop(rendr, scn, cam, geo, mat) {
+  mat.uniformsNeedUpdate = true;
+  if (rendr.getRenderTarget()) { backdrop.uBlurPx.value = 0; return; } // the floor mirror shows the stone solid
+  const size = rendr.getDrawingBufferSize(backdrop.uBehindSize.value);
+  let tex = backdrop.uBehind.value;
+  if (!tex || tex.image.width !== size.x || tex.image.height !== size.y) {
+    if (tex) tex.dispose();
+    tex = backdrop.uBehind.value = new THREE.FramebufferTexture(size.x, size.y);
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+  }
+  const gl = rendr.getContext();
+  rendr.state.activeTexture(gl.TEXTURE0); // three r167 skips this when the texture is already bound, and then copies into the wrong one
+  rendr.copyFramebufferToTexture(tex);
+  rendr.state.bindTexture(gl.TEXTURE_2D, rendr.properties.get(tex).__webglTexture, gl.TEXTURE0);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  rendr.state.unbindTexture();
+  backdrop.uBlurPx.value = STONE.blur * cam.projectionMatrix.elements[5] * size.y / 2;
+}
+
+// What the polish reflects: long studio strips and a window, crisp. Seen only in the stone, not in the room.
+function studioReflections() {
+  const studio = new THREE.Scene();
+  studio.background = new THREE.Color(0x0b0c0e);
+  const strip = (w, h, level, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(level, level, level * 0.97), side: THREE.DoubleSide }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    studio.add(m);
+  };
+  strip(7, 0.35, 14, 0, 4, -1.6);
+  strip(7, 0.35, 14, 0, 4, 1.6);
+  for (const side of [-1, 1]) { // low strips on both sides: the outside wall leans out, so it mirrors what is level with it and below
+    strip(9, 0.3, 11, 0, 0.7, side * 4.5);
+    strip(9, 0.5, 7, 0, -1.6, side * 4);
+    strip(9, 0.25, 6, 0, -3.6, side * 2.6);
+  }
+  strip(1.4, 2.4, 7, 4.2, 2.2, 1.2);
+  strip(1.4, 2.4, 4, -4.2, 2, -1);
+  return pmrem.fromScene(studio, 0).texture;
+}
+
+function onyxFromBaked(src) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap,
+    roughness: src.roughness * 0.6, metalness: 0, side: THREE.FrontSide, ior: 1.6, transparent: true,
+    clearcoat: 1, clearcoatRoughness: 0, // hand polish
+    color: new THREE.Color(STONE.surface, STONE.surface, STONE.surface),
+    normalScale: new THREE.Vector2(0.1, 0.1), // relief read too strong close up
+    envMap: studioReflections(), envMapIntensity: STONE.shine,
+  });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, backdrop);
+    sh.fragmentShader = `uniform sampler2D uBehind;\nuniform vec2 uBehindSize;\nuniform float uBlurPx;\nfloat stoneAlpha = 1.0;\n${sh.fragmentShader}`
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      if ( uBlurPx > 0.0 ) {
+        float px = uBlurPx / max( length( vViewPosition ), 0.2 );
+        float lod = max( log2( px * 0.6 ), 0.0 );
+        vec3 behind = vec3( 0.0 );
+        for ( int i = 0; i < 12; i ++ ) {
+          float a = float( i ) * 2.39996;
+          behind += textureLod( uBehind, ( gl_FragCoord.xy + px * sqrt( ( float( i ) + 0.5 ) / 12.0 ) * vec2( cos( a ), sin( a ) ) ) / uBehindSize, lod ).rgb;
+        }
+        gl_FragColor = vec4( mix( behind / 12.0, gl_FragColor.rgb, stoneAlpha ), 1.0 );
+      }`);
+    // Frosted inside: in the clear stone the eye also sees the veins a few millimetres deeper, shifted and softened.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec3 n = normalize( vNormal ), eye = normalize( vViewPosition );
+        vec3 ray = refract( - eye, n, 0.625 ) * ${STONE.depth.toFixed(4)};
+        ray -= n * dot( ray, n );
+        vec3 px = - dFdx( vViewPosition ), py = - dFdy( vViewPosition );
+        float xx = dot( px, px ), yy = dot( py, py ), xy = dot( px, py ), rx = dot( ray, px ), ry = dot( ray, py );
+        vec2 s = vec2( rx * yy - ry * xy, ry * xx - rx * xy ) / max( xx * yy - xy * xy, 1e-14 );
+        vec2 inside = vMapUv + dFdx( vMapUv ) * s.x + dFdy( vMapUv ) * s.y;
+        float lodIn = max( 3.6, log2( max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) * float( textureSize( map, 0 ).x ) ) );
+        vec3 deep = textureLod( map, inside, lodIn ).rgb;
+        sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, deep, ${STONE.frost.toFixed(3)} * texture2D( roughnessMap, vMapUv ).r );
+        diffuseColor.rgb = diffuse * sampledDiffuseColor.rgb;
+      }`);
+    // At a grazing look the polish would mirror the black studio, a dark dotted line along the rim; next to it is really pale stone.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', 'material.clearcoatF90 = 0.3;\n#include <lights_fragment_begin>');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        vec3 through = vec3( 0.0 );
+        IncidentLight back;
+        float facing;
+        ReflectedLight own = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
+        #ifdef USE_CLEARCOAT
+        vec3 coat = clearcoatSpecularDirect;
+        #endif
+        #if NUM_POINT_LIGHTS > 0
+        #pragma unroll_loop_start
+        for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+          getPointLightInfo( pointLights[ i ], geometryPosition, back );
+          facing = 0.5 - 0.5 * dot( geometryNormal, back.direction );
+          through += back.color * facing * facing;
+          RE_Direct( back, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, own );
+        }
+        #pragma unroll_loop_end
+        #ifdef USE_CLEARCOAT
+        clearcoatSpecularDirect = max( 2.0 * coat - clearcoatSpecularDirect, 0.0 );
+        #endif
+        reflectedLight.directSpecular = max( reflectedLight.directSpecular - own.directSpecular, 0.0 ); // no mirror spot of the hidden lights on the polish
+        #endif
+        #if NUM_SPOT_LIGHTS > 0
+        #pragma unroll_loop_start
+        for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) {
+          getSpotLightInfo( spotLights[ i ], geometryPosition, back );
+          facing = 0.5 - 0.5 * dot( geometryNormal, back.direction );
+          through += back.color * facing * facing * ${STONE.spotGlow.toFixed(3)};
+        }
+        #pragma unroll_loop_end
+        #endif
+        through *= 1.0 - 0.7 * texelRoughness.b; // the rim is lit through the full height of the wall, not across it
+        vec3 vein = sampledDiffuseColor.rgb;
+        reflectedLight.directDiffuse *= 1.0 - ${STONE.clear.toFixed(3)} * texelRoughness.r;
+        reflectedLight.indirectDiffuse *= 1.0 - ${STONE.clear.toFixed(3)} * texelRoughness.r;
+        reflectedLight.directDiffuse += through * texelRoughness.r * vein * vein * vein * vec3( 1.0, 0.95, 0.92 ) * ${STONE.glow.toFixed(3)};
+        float tint = max( vein.r, max( vein.g, vein.b ) ) - min( vein.r, min( vein.g, vein.b ) );
+        float white = texelRoughness.r * clamp( 1.0 - 3.0 * tint, 0.0, 1.0 );
+        stoneAlpha = 1.0 - ${STONE.seeThrough.toFixed(3)} * white * saturate( dot( geometryNormal, geometryViewDir ) ); // a slanted look crosses more stone
+        reflectedLight.directSpecular /= stoneAlpha; // the polish itself is not transparent
+        reflectedLight.indirectSpecular /= stoneAlpha;
+              }`);
+  };
+  return mat;
+}
+
+// Transparent stone needs a fixed drawing order: the basin first, then the outside over it. The model's texture has the
+// basin and rim in rows 0-959 of 1296 and the outside below them.
+function splitHull(mesh) {
+  const { index, attributes: { uv } } = mesh.geometry;
+  const basin = [], hull = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const v = (uv.getY(index.getX(i)) + uv.getY(index.getX(i + 1)) + uv.getY(index.getX(i + 2))) / 3;
+    (v > 960 / 1296 ? hull : basin).push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  }
+  const outside = mesh.clone();
+  outside.geometry = mesh.geometry.clone().setIndex(hull);
+  mesh.geometry.setIndex(basin);
+  mesh.onBeforeRender = outside.onBeforeRender = copyBackdrop;
+  mesh.renderOrder = 10;
+  outside.renderOrder = 11;
+  mesh.parent.add(outside);
+}
+
+function prepareGlbScene(rawScene) {
+  const wrapper = new THREE.Group();
+  rawScene.updateMatrixWorld(true);
+  const initialBox = new THREE.Box3().setFromObject(rawScene);
+  const initSize = new THREE.Vector3();
+  initialBox.getSize(initSize);
+  if (initSize.z > initSize.x) {
+    rawScene.rotation.y += Math.PI / 2;
+    rawScene.updateMatrixWorld(true);
+  }
+  rawScene.traverse((child) => {
+    if (child.isMesh && child.geometry) {
+      if (!child.geometry.attributes.normal) child.geometry.computeVertexNormals(); // the model ships normals that are smooth across the lip seam
+      child.castShadow = true;
+      child.receiveShadow = true;
+      // Keep a texture baked from the photos; otherwise use the onyx shader.
+      if (child.material && child.material.map) {
+        child.material = onyxFromBaked(child.material);
+        child.userData.fixedMat = true;
+        splitHull(child);
+        return;
+      }
+      applyBoxUVsInSubregion(child.geometry, [0, 0, 1, 1]);
+      child.material = stoneMat;
+    }
+  });
+  wrapper.add(rawScene);
+  wrapper.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(wrapper);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  wrapper.userData.rawSize = size;
+  wrapper.userData.rawCenter = center;
+  wrapper.userData.rawMinY = box.min.y;
+  wrapper.userData.stats = countMeshStats(wrapper);
+  return wrapper;
+}
+
+const fmtCount = (n) => n.toLocaleString('en-US');
+
+function activateGlbWrapper(key, wrapper) {
+  glbGroup.clear();
+  glbGroup.add(wrapper);
+  applyGlbTransform(wrapper);
+  proceduralGroup.visible = false;
+  glbGroup.visible = true;
+  applyActiveMaterial();
+  const { tris } = wrapper.userData.stats || { tris: 0 };
+  setStatus(`${GLB_SOURCES[key].label}, ${fmtCount(tris)} triangles`);
+}
+
+function showProcedural(note) {
+  glbGroup.visible = false;
+  proceduralGroup.visible = true;
+  applyActiveMaterial();
+  const { tris } = countMeshStats(proceduralGroup);
+  setStatus(`${note}, ${fmtCount(tris)} triangles`);
+}
+
+function selectModelSource(key) {
+  activeSourceKey = key;
+  setSourceButtons(key);
+  const src = GLB_SOURCES[key];
+  if (!src || !src.url) { showProcedural('Procedural loft'); return; }
+  if (glbCache.has(key)) { activateGlbWrapper(key, glbCache.get(key)); return; }
+
+  setStatus(`Loading ${src.label}`);
+  glbLoader.load(
+    src.url,
+    (gltf) => {
+      const wrapper = prepareGlbScene(gltf.scene);
+      glbCache.set(key, wrapper);
+      if (activeSourceKey === key) activateGlbWrapper(key, wrapper);
+    },
+    undefined,
+    (err) => {
+      console.warn('GLB load failed, falling back to procedural canoe:', err);
+      if (activeSourceKey !== key) return;
+      activeSourceKey = 'proc';
+      setSourceButtons('proc');
+      showProcedural('Mesh unavailable here, showing the procedural loft');
+    }
+  );
+}
+
+selectModelSource('best');
+
+// ---------- True-colour texture from the cutout and vein SVG (progressive) ----------
+const primaryCutout = ITEM.plan_cutout_url || ITEM.cutout_url;
+if (primaryCutout) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try {
+      const ctx = albedoCanvas.getContext('2d');
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      const tmp = document.createElement('canvas');
+      tmp.width = iw; tmp.height = ih;
+      const tCtx = tmp.getContext('2d', { willReadFrequently: true });
+      let sx = 0, sy = 0, sw = iw, sh = ih;
+      if (tCtx && iw > 0 && ih > 0) {
+        tCtx.drawImage(img, 0, 0);
+        const data = tCtx.getImageData(0, 0, iw, ih).data;
+        let minX = iw, minY = ih, maxX = 0, maxY = 0, found = false;
+        for (let y = 0; y < ih; y += 2) {
+          for (let x = 0; x < iw; x += 2) {
+            const idx = (y * iw + x) * 4;
+            const a = data[idx + 3];
+            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+            if (a > 32 && !(r > 248 && g > 248 && b > 248)) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+              found = true;
+            }
+          }
+        }
+        if (found && maxX > minX + 16 && maxY > minY + 16) {
+          sx = minX; sy = minY; sw = maxX - minX; sh = maxY - minY;
+        }
+      }
+      const cw = albedoCanvas.width, ch = albedoCanvas.height;
+      ctx.save();
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.filter = 'blur(36px)';
+      ctx.drawImage(img, sx, sy, sw, sh, -cw * 0.12, -ch * 0.12, cw * 1.24, ch * 1.24);
+      ctx.filter = 'blur(16px)';
+      ctx.drawImage(img, sx, sy, sw, sh, -cw * 0.04, -ch * 0.04, cw * 1.08, ch * 1.08);
+      ctx.filter = 'none';
+      ctx.globalAlpha = 1.0;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      ctx.restore();
+      colorTex.needsUpdate = true;
+    } catch (e) {}
+  };
+  img.src = primaryCutout;
+}
+
+const primaryVeinSvg = ITEM.plan_vein_svg_url || ITEM.vein_svg_url;
+if (primaryVeinSvg) {
+  const vimg = new Image();
+  vimg.crossOrigin = 'anonymous';
+  vimg.onload = () => {
+    const bctx = bumpCanvas.getContext('2d');
+    const vw = vimg.naturalWidth || vimg.width || 1024;
+    const vh = vimg.naturalHeight || vimg.height || 1024;
+    const bb = (MASK_ATTR && Array.isArray(MASK_ATTR.bbox_uv) && MASK_ATTR.bbox_uv.length === 4)
+      ? MASK_ATTR.bbox_uv
+      : [0, 0, 1, 1];
+    bctx.save();
+    bctx.globalAlpha = 0.9;
+    bctx.drawImage(vimg, bb[0] * vw, bb[1] * vh, Math.max(1, (bb[2] - bb[0]) * vw), Math.max(1, (bb[3] - bb[1]) * vh), 0, 0, bumpCanvas.width, bumpCanvas.height);
+    bctx.restore();
+    bumpTex.needsUpdate = true;
+  };
+  vimg.src = primaryVeinSvg;
+}
+
+// ---------- Wall 1: screen with the clean-room slideshow ----------
+const CLEAN_ROOM_IMAGES = ["./img/JM82638OFM_clean_0.jpg", "./img/JM82638OFM_clean_1.jpg", "./img/JM82638OFM_clean_2.jpg", "./img/JM82638OFM_clean_3.jpg", "./img/JM82638OFM_clean_4.jpg"];
+const SLIDE_MS = 5000;
+// Real walk-around video of this piece, first 6.8 s.
+const CLEAN_ROOM_VIDEOS = REDUCED_MOTION ? [] : ["./video/JM82638OFM_v1.mp4"];
+// Left screen cycles the photos; the clips play on their own screen to the right.
+const SLIDE_IMAGES = CLEAN_ROOM_IMAGES;
+const SLIDE_VIDEOS = [];
+const SLIDE_COUNT = SLIDE_IMAGES.length + SLIDE_VIDEOS.length;
+const FADE_S = REDUCED_MOTION ? 0.001 : 1.2;
+const SCREEN = { w: 0.9, h: 0.9, z: ROOM.backZ + CORNER.r + 0.15 + 0.45, y: 0.68, bezel: 0.025, depth: 0.03 }; // left wall
+
+const screenGroup = new THREE.Group();
+screenGroup.position.set(ROOM.leftX, SCREEN.y, SCREEN.z);
+screenGroup.rotation.y = Math.PI / 2;
+scene.add(screenGroup);
+
+// Soft spill of the screen on the wall around it.
+{
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(128, 128, 40, 128, 128, 128);
+  rg.addColorStop(0, 'rgba(255,255,255,0.55)');
+  rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 256, 256);
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(SCREEN.w * 1.9, SCREEN.h * 1.9),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xc9d3e0, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  glow.position.z = 0.002;
+  screenGroup.add(glow);
+}
+
+const bezel = new THREE.Mesh(
+  new THREE.BoxGeometry(SCREEN.w + SCREEN.bezel * 2, SCREEN.h + SCREEN.bezel * 2, SCREEN.depth),
+  new THREE.MeshStandardMaterial({ color: 0x08090a, roughness: 0.35, metalness: 0.5 })
+);
+bezel.position.z = SCREEN.depth / 2 + 0.004;
+screenGroup.add(bezel);
+const screenZ = SCREEN.depth + 0.0045;
+
+// Idle panel: shown until the first image arrives, and if none can load.
+{
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const g = c.getContext('2d');
+  g.fillStyle = '#050506';
+  g.fillRect(0, 0, 1024, 1024);
+  g.fillStyle = '#5d5a55';
+  g.font = '500 44px -apple-system, "Segoe UI", system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.fillText(ITEM.barcode || '', 512, 530);
+  const idle = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), toneMapped: false }));
+  idle.material.map.colorSpace = THREE.SRGBColorSpace;
+  idle.position.z = screenZ;
+  screenGroup.add(idle);
+}
+
+function makeSlideLayer(order) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(SCREEN.w, SCREEN.h),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
+  );
+  m.position.z = screenZ + 0.0005 * order;
+  m.renderOrder = order;
+  m.visible = false;
+  screenGroup.add(m);
+  return m;
+}
+const layers = [makeSlideLayer(1), makeSlideLayer(2)];
+let frontLayer = 0;
+let slideIdx = -1;
+let lastSwitch = 0;
+const loadedSlides = new Array(SLIDE_COUNT).fill(null);
+const readySlides = () => loadedSlides.filter(Boolean);
+
+// Square screen; contain-fit any aspect.
+function fitLayer(layer, tex) {
+  const img = tex.image;
+  const aspect = (img.videoWidth || img.width) / (img.videoHeight || img.height);
+  const screenAspect = SCREEN.w / SCREEN.h;
+  if (aspect >= screenAspect) layer.scale.set(1, screenAspect / aspect, 1);
+  else layer.scale.set(aspect / screenAspect, 1, 1);
+}
+
+const dots = Array.from({ length: SLIDE_COUNT }, (_, i) => {
+  const d = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, toneMapped: false, depthWrite: false }));
+  d.position.set(0, -SCREEN.h / 2 + 0.04, screenZ + 0.002);
+  d.renderOrder = 3;
+  d.visible = false;
+  screenGroup.add(d);
+  return d;
+});
+function updateDots() {
+  const n = readySlides().length;
+  dots.forEach((d, i) => {
+    d.visible = n > 1 && i < n;
+    d.position.x = (i - (n - 1) / 2) * 0.032;
+    d.material.opacity = i === slideIdx ? 0.9 : 0.3;
+  });
+}
+
+function showNextSlide(now) {
+  const ready = readySlides();
+  if (!ready.length) return;
+  const prevVid = ready[slideIdx]?.userData.video;
+  slideIdx = (slideIdx + 1) % ready.length;
+  frontLayer = 1 - frontLayer;
+  const vid = ready[slideIdx].userData.video;
+  if (prevVid && prevVid !== vid) prevVid.pause();
+  if (vid) { vid.currentTime = 0; vid.play().catch(() => {}); }
+  const front = layers[frontLayer];
+  const back = layers[1 - frontLayer];
+  front.material.map = ready[slideIdx];
+  front.material.needsUpdate = true;
+  fitLayer(front, ready[slideIdx]);
+  front.material.opacity = 0;
+  front.visible = true;
+  front.renderOrder = 2; back.renderOrder = 1;
+  front.position.z = screenZ + 0.001; back.position.z = screenZ + 0.0005;
+  lastSwitch = now;
+  updateDots();
+}
+
+const texLoader = new THREE.TextureLoader();
+texLoader.setCrossOrigin('anonymous');
+SLIDE_IMAGES.forEach((url, i) => {
+  texLoader.load(url, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = MAX_ANISO;
+    loadedSlides[i] = tex;
+    if (slideIdx < 0) showNextSlide(performance.now());
+    else updateDots();
+  }, undefined, () => console.warn('Clean-room image skipped:', url));
+});
+SLIDE_VIDEOS.forEach((url, i) => {
+  const v = document.createElement('video');
+  Object.assign(v, { src: url, muted: true, playsInline: true, preload: 'auto', crossOrigin: 'anonymous' });
+  v.addEventListener('loadeddata', () => {
+    const tex = new THREE.VideoTexture(v);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.video = v;
+    loadedSlides[SLIDE_IMAGES.length + i] = tex;
+    if (slideIdx < 0) showNextSlide(performance.now());
+    else updateDots();
+  }, { once: true });
+  v.addEventListener('error', () => console.warn('Clean-room video skipped:', url), { once: true });
+});
+
+function tickSlideshow(now, dt) {
+  if (slideIdx < 0) return;
+  const front = layers[frontLayer];
+  const back = layers[1 - frontLayer];
+  if (front.material.opacity < 1) {
+    front.material.opacity = Math.min(1, front.material.opacity + dt / FADE_S);
+    if (front.material.opacity >= 1) back.visible = false;
+  }
+  const vid = readySlides()[slideIdx]?.userData.video;
+  const done = vid ? (vid.ended || (vid.paused && now - lastSwitch > 30000)) : now - lastSwitch > SLIDE_MS;
+  if (readySlides().length > 1 && done) showNextSlide(now);
+}
+
+// Video screen to the right of the photo screen: plays the clips one after the other, on a loop.
+const VIDEO_SCREEN = { w: 1.6, h: 0.9, x: CORNER.x + 0.15 + 0.8 }; // back wall
+if (CLEAN_ROOM_VIDEOS.length) {
+  const grp = new THREE.Group();
+  grp.position.set(VIDEO_SCREEN.x, SCREEN.y, ROOM.backZ);
+  scene.add(grp);
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(VIDEO_SCREEN.w + SCREEN.bezel * 2, VIDEO_SCREEN.h + SCREEN.bezel * 2, SCREEN.depth),
+    bezel.material
+  );
+  frame.position.z = SCREEN.depth / 2 + 0.004;
+  grp.add(frame);
+  const v = document.createElement('video');
+  Object.assign(v, { muted: true, playsInline: true, preload: 'auto', crossOrigin: 'anonymous' });
+  let clip = 0;
+  const playClip = () => { v.src = CLEAN_ROOM_VIDEOS[clip]; v.play().catch(() => {}); };
+  v.addEventListener('ended', () => { clip = (clip + 1) % CLEAN_ROOM_VIDEOS.length; playClip(); });
+  v.addEventListener('error', () => console.warn('Clip skipped:', v.src));
+  const tex = new THREE.VideoTexture(v);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(VIDEO_SCREEN.w, VIDEO_SCREEN.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  pic.position.z = screenZ;
+  grp.add(pic);
+  playClip();
+}
+
+// Light the floor in front of the screen a little, as a real panel would.
+const screenSpill = new THREE.RectAreaLight(0xdfe6f0, 1.1, SCREEN.w, SCREEN.h);
+screenSpill.position.set(ROOM.leftX + screenZ + 0.01, SCREEN.y, SCREEN.z);
+screenSpill.lookAt(1, SCREEN.y, SCREEN.z);
+scene.add(screenSpill);
+
+// ---------- Wall 2: the item data, set like a museum wall label ----------
+const sentence = (s) => { const t = String(s || '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+const num = (v) => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : String(Number(v));
+const dimsCm = [ITEM.width_cm, ITEM.length_cm, ITEM.height_cm].map(num);
+const DATA_ROWS = [
+  ['Material', ITEM.material],
+  ['Color', ITEM.color],
+  ['Shape', ITEM.shape],
+  ['Dimensions', dimsCm.every(Boolean) ? `${dimsCm.join(' × ')} cm` : null],
+  ['Weight', num(ITEM.weight_kg) ? `${num(ITEM.weight_kg)} kg` : null],
+].filter((r) => r[1]);
+// Deterministic title: shape, type, color, material, sizes in cm.
+const DET_TITLE = [ITEM.shape, ITEM.short_description || sentence(ITEM.archetype), ITEM.color, ITEM.material,
+  dimsCm.every(Boolean) ? `${dimsCm.join(' × ')} cm` : ''].filter(Boolean).join(' ');
+const VEINS = Array.isArray(ITEM.vein_colors) ? ITEM.vein_colors : [];
+
+const LABEL = { w: 1.5, h: 1.06, y: 0.64 }; // on the rounded corner
+const INK = '#ece9e4', INK_2 = '#a29e97', ACCENT = '#d4a47f';
+const LABEL_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif';
+
+// All item text on one tall canvas, scrolled slowly through the corner panel and wrapped around.
+const SCROLL = { speed: 0.03, gap: 0.25 }; // metres per second, blank space before it repeats
+function drawDataLabel() {
+  const ppm = Math.round(800 * Math.min(1.5, window.devicePixelRatio || 1)); // canvas px per metre
+  const x0 = 0.08;
+  const fullW = LABEL.w - x0 * 2;
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  const m = (v) => v * ppm;
+  const ops = []; // drawn after the height is known
+  let y = 0;
+  const font = (size, weight) => `${weight} ${m(size)}px ${LABEL_FONT}`;
+  const text = (s, x, size, color, weight = 400, lh = size * 1.35) => {
+    y += lh;
+    const yy = y - lh * 0.25;
+    ops.push(() => { g.font = font(size, weight); g.fillStyle = color; g.fillText(s, m(x), m(yy)); });
+  };
+  const wrap = (s, size, color, weight = 400, lh = size * 1.4) => {
+    g.font = font(size, weight);
+    let line = '';
+    String(s || '').split(/\s+/).forEach((w) => {
+      const t = line ? `${line} ${w}` : w;
+      if (g.measureText(t).width > m(fullW) && line) { text(line, x0, size, color, weight, lh); line = w; } else line = t;
+    });
+    if (line) text(line, x0, size, color, weight, lh);
+  };
+  const rule = () => { y += 0.035; const yy = y; ops.push(() => { g.fillStyle = 'rgba(236,233,228,0.18)'; g.fillRect(m(x0), m(yy), m(fullW), Math.max(1, m(0.0015))); }); y += 0.02; };
+
+  y = 0.04;
+  wrap(DET_TITLE, 0.07, INK, 600, 0.085);
+  if (ITEM.shopify_title) wrap(ITEM.shopify_title, 0.042, INK_2, 500);
+  if (ITEM.barcode) text(ITEM.barcode, x0, 0.038, ACCENT, 500);
+  rule();
+  DATA_ROWS.forEach(([k, v]) => {
+    y += 0.072;
+    const yy = y;
+    ops.push(() => {
+      g.font = font(0.036, 400); g.fillStyle = INK_2; g.fillText(k, m(x0), m(yy));
+      g.font = font(0.046, 500); g.fillStyle = INK; g.fillText(String(v), m(x0 + 0.36), m(yy));
+    });
+  });
+  if (VEINS.length) { // compact: label and a tight row of dots on one line
+    y += 0.08;
+    const yy = y;
+    ops.push(() => {
+      g.font = font(0.036, 400); g.fillStyle = INK_2; g.fillText('Veins', m(x0), m(yy));
+      VEINS.forEach((hex, i) => {
+        g.beginPath();
+        g.arc(m(x0 + 0.38 + i * 0.05), m(yy - 0.013), m(0.017), 0, Math.PI * 2);
+        g.fillStyle = hex; g.fill();
+      });
+    });
+  }
+  if (ITEM.body) { rule(); wrap(ITEM.body, 0.046, INK_2, 400, 0.066); }
+  y += SCROLL.gap;
+
+  c.width = Math.round(LABEL.w * ppm);
+  c.height = Math.round(y * ppm);
+  ops.forEach((f) => f());
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = MAX_ANISO;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.y = Math.min(1, LABEL.h / y);
+  tex.offset.y = 1 - tex.repeat.y; // start at the title
+  tex.userData.textH = y;
+  return tex;
+}
+
+const labelTex = drawDataLabel();
+const dataLabel = cornerPanel(LABEL.w, LABEL.h, LABEL.y,
+  new THREE.MeshBasicMaterial({ map: labelTex, transparent: true, toneMapped: false, depthWrite: false }), 0.003);
+scene.add(dataLabel);
+function tickBody(dt) {
+  if (REDUCED_MOTION || labelTex.repeat.y >= 1) return;
+  labelTex.offset.y = (labelTex.offset.y - (SCROLL.speed / labelTex.userData.textH) * dt + 1) % 1;
+}
+
+// Same data for screen readers.
+{
+  const sr = document.getElementById('sr-data');
+  const lines = [
+    `${DET_TITLE}, ${ITEM.barcode || ''}`,
+    ITEM.shopify_title || '',
+    ...DATA_ROWS.map(([k, v]) => `${k}: ${v}`),
+    VEINS.length ? `Vein colors: ${VEINS.join(', ')}` : '',
+    ITEM.body || '',
+  ].filter(Boolean);
+  const ul = document.createElement('ul');
+  lines.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+  sr.appendChild(ul);
+}
+
+// ---------- Controls bar ----------
+
+const rotateBtn = document.getElementById('btn-rotate');
+rotateBtn.setAttribute('aria-pressed', String(spinning));
+rotateBtn.setAttribute('aria-label', 'Spin');
+rotateBtn.title = 'Spin';
+rotateBtn.addEventListener('click', () => {
+  spinning = !spinning;
+  rotateBtn.setAttribute('aria-pressed', String(spinning));
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => goView('home'));
+
+// ---------- Angle views: camera glides to a preset and the piece turns to face it ----------
+// polar: camera angle from straight above; turn: piece rotation relative to the camera (0 = long side facing it).
+const VIEWS = {
+  home: { polar: HOME_POLAR, dist: HOME_DIST, turn: -Math.PI / 4 },
+  top:  { polar: 0.22, dist: 2.2, turn: 0 },
+  side: { polar: 1.36, dist: 2.15, turn: 0 },
+  end:  { polar: 1.15, dist: 1.7, turn: Math.PI / 2 },
+};
+const viewBtns = [...document.querySelectorAll('[data-view]')];
+let viewAnim = null;
+function goView(name) {
+  const v = VIEWS[name];
+  viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
+  spinning = false;
+  rotateBtn.setAttribute('aria-pressed', 'false');
+  // Which local axis is the length: measure the piece unrotated.
+  const r0 = turntable.rotation.y;
+  turntable.rotation.y = 0; turntable.updateMatrixWorld(true);
+  const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  turntable.rotation.y = r0; turntable.updateMatrixWorld(true);
+  const lengthOffset = size.x >= size.z ? 0 : Math.PI / 2;
+  let rot = HOME_AZ + v.turn + lengthOffset;
+  rot = r0 + Math.atan2(Math.sin(rot - r0), Math.cos(rot - r0)); // shortest way round
+  const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  viewAnim = {
+    t0: performance.now(), ms: REDUCED_MOTION ? 1 : 900,
+    from, to: new THREE.Spherical(v.dist, v.polar, HOME_AZ),
+    tFrom: controls.target.clone(), rFrom: r0, rTo: rot,
+  };
+}
+viewBtns.forEach((b) => b.addEventListener('click', () => goView(b.dataset.view)));
+controls.addEventListener('start', () => { viewAnim = null; });
+function tickView(now) {
+  if (!viewAnim) return;
+  const a = viewAnim;
+  const k = Math.min(1, (now - a.t0) / a.ms);
+  const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  controls.target.lerpVectors(a.tFrom, HOME_TARGET, e);
+  const sph = new THREE.Spherical(
+    THREE.MathUtils.lerp(a.from.radius, a.to.radius, e),
+    THREE.MathUtils.lerp(a.from.phi, a.to.phi, e),
+    THREE.MathUtils.lerp(a.from.theta, a.to.theta, e));
+  camera.position.setFromSpherical(sph).add(controls.target);
+  turntable.rotation.y = THREE.MathUtils.lerp(a.rFrom, a.rTo, e);
+  if (k >= 1) viewAnim = null;
+}
+
+document.getElementById('btn-fullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen();
+});
+
+const AR_USDZ_URL = './usdz/JM82638OFM.usdz';
+const arBtn = document.getElementById('btn-ar');
+if (arBtn) {
+  const ua = navigator.userAgent || '';
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const absUsdz = new URL(AR_USDZ_URL, location.href).href;
+  const absGlb = new URL(GLB_SOURCES.best.url, location.href).href;
+  const arTitle = ITEM.shopify_title || `${ITEM.barcode} ${ITEM.short_description || 'Onyx'}`;
+  if (isAndroid) {
+    arBtn.removeAttribute('rel');
+    arBtn.href = `intent://arvr.google.com/scene-viewer/1.0?file=${encodeURIComponent(absGlb)}&mode=ar_preferred&title=${encodeURIComponent(arTitle)}#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(location.href)};end;`;
+  } else {
+    arBtn.href = AR_USDZ_URL;
+  }
+  arBtn.addEventListener('click', (ev) => {
+    const nativeAr = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.onyxAR;
+    if (nativeAr && typeof nativeAr.postMessage === 'function') {
+      ev.preventDefault();
+      nativeAr.postMessage({ op: 'preview', url: absUsdz, title: arTitle, canonicalUrl: location.href });
+      return;
+    }
+    if (!isIOS && !isAndroid) {
+      ev.preventDefault();
+      setStatus('Open on iPhone or Android to view in AR');
+    }
+  });
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- Loop ----------
+const clock = new THREE.Clock();
+let frames = 0, slowT = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (spinning) turntable.rotation.y += SPIN_SPEED * dt;
+  tickView(performance.now());
+  controls.update();
+  TARGET_BOX.clampPoint(controls.target, controls.target);
+  CAM_BOX.clampPoint(camera.position, camera.position);
+  tickSlideshow(performance.now(), dt);
+  tickBody(dt);
+  renderer.render(scene, camera);
+  // Slow device: drop to 1x pixels once, after two seconds under ~40 fps.
+  if (renderer.getPixelRatio() > 1) {
+    frames++; slowT += dt;
+    if (slowT > 2) { if (frames / slowT < 40) { renderer.setPixelRatio(1); renderer.setSize(window.innerWidth, window.innerHeight); } frames = 0; slowT = 0; }
+  }
+}
+animate();
+</script>
+</body>
+</html>
