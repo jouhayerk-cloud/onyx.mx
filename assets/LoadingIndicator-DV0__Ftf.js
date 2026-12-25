@@ -1,0 +1,1 @@
+import{j as o}from"./vendor-react-DjBqR4nQ.js";import{T as t}from"./main-OzH3J5Et.js";import{t as i}from"./i18n-B9oaVgpg.js";function m({size:r=64}){return o.jsx(t,{state:"working",size:r,"aria-label":i("Loading")})}export{m as L};
