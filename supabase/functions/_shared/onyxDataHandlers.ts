@@ -22,6 +22,7 @@ import {
 } from "./onyxDataTools.ts";
 import { selectColumns, capPayload, VENDOR_DENY, KNOWN_COLUMNS } from "./inventoryView.ts";
 import { ALL_ONYX_TOOLS } from "./allTools.ts";
+import { parseSearch, takePacking } from "./searchTerms.ts";
 import {
   validateAuditArgs,
   validateDocJobArgs,
@@ -244,27 +245,24 @@ export async function executeOnyxDataTool(
         q = q.eq("vendor_id", String(args.vendor_id).trim());
       }
 
-      if (args.status) {
+      if (args.status && !takePacking(args.status).packing) {
         q = q.eq("status", String(args.status).trim());
       }
       if (args.material) {
         const mat = cleanTerm(args.material);
         if (mat) q = q.ilike("material", `%${mat}%`);
       }
-      if (args.shape) {
-        const shp = cleanTerm(args.shape);
-        if (shp) q = q.ilike("shape", `%${shp}%`);
-      }
       if (args.workbook) {
         q = q.eq("workbook", String(args.workbook).trim());
       }
-      if (args.query) {
-        const term = cleanTerm(args.query);
-        if (term) {
-          q = q.or(
-            `short_description.ilike.%${term}%,description.ilike.%${term}%,item_id.ilike.%${term}%,book_barcode.ilike.%${term}%`
-          );
-        }
+      // TagID, or Type, Shape and Color words (English or Spanish); each or() must hold
+      const { filters, words } = parseSearch(args);
+      for (const f of filters) q = q.or(f);
+      for (const w of words) {
+        q = q.or(
+          ["short_description", "description", "shape", "color", "item_id", "book_barcode"]
+            .map((col) => `${col}.ilike.%${w}%`).join(",")
+        );
       }
 
       q = q.range(offset, offset + limit - 1);
@@ -275,6 +273,10 @@ export async function executeOnyxDataTool(
       if (!isFinance) {
         items = stripCostColumns(items);
       }
+      // blank means not packed: say it, so nobody has to guess
+      items = items.map((it: Record<string, unknown>) =>
+        "packing_status" in it ? { ...it, packing_status: it.packing_status === "Packed" ? "Packed" : "Not Packed" } : it
+      );
 
       const totalCount = count ?? items.length;
       const resultPayload = {

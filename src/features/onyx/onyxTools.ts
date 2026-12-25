@@ -6,11 +6,12 @@ import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 export const onyxToolDefinitions = [
     {
         name: "search_inventory",
-        description: "Search items in the warehouse (all books incl. 825, 326, 826). Returns tag id, book, type, size/shape, colour, dimensions, price. Use book=826 for the 826 catalog.",
+        description: "Search items in the warehouse (all books incl. 825, 326, 826). Returns tag id, book, type, size/shape, colour, dimensions, price, packed or not. total_records is how many there are. Use book=826 for the 826 catalog.",
         parameters: {
             type: "object",
             properties: {
-                query: { type: "string", description: "Search keyword, Tag ID, or Barcode" },
+                query: { type: "string", description: "Tag ID, barcode, or words for type, shape and colour in English or Spanish" },
+                packing_status: { type: "string", enum: ["packed", "not_packed", "all"], description: "Only packed pieces, or only those still to pack. Leave out for both" },
                 book: { type: "string", description: "Workbook / catalog book: 825, 326 or 826" },
                 vendor: { type: "string", description: "Vendor ID (e.g. EM, GE, JM)" },
                 status: { type: "string", description: "Specific status to filter by" },
@@ -64,7 +65,8 @@ export const onyxToolDefinitions = [
         parameters: {
             type: "object",
             properties: {
-                group_by: { type: "string", enum: ["vendor_id", "shape", "status", "material", "color"] },
+                group_by: { type: "string", enum: ["vendor_id", "shape", "status", "packing_status", "material", "color"] },
+                packing_status: { type: "string", enum: ["packed", "not_packed", "all"], description: "Optional: only packed, or only not packed pieces" },
                 query: { type: "string", description: "Optional filter keyword" },
                 vendor: { type: "string", description: "Optional Vendor ID filter" }
             },
@@ -155,6 +157,7 @@ export const onyxToolHandlers = {
                         price_mxn: item.price_mxn,
                         quantity: item.quantity,
                         status: item.status,
+                        packing_status: item.source === 'production' ? undefined : item.packing_status === 'Packed' ? 'Packed' : 'Not Packed',
                         has_photo: Boolean(/https?:\/\//i.test(String(item.media_urls || '')) || /https?:\/\//i.test(String(item.generated_image_urls || '')))
                     };
                 }),
@@ -210,9 +213,9 @@ export const onyxToolHandlers = {
             return { error: err.message };
         }
     },
-    get_inventory_summary: async ({ group_by, query, vendor }: any) => {
+    get_inventory_summary: async ({ group_by, query, vendor, packing_status }: any) => {
         try {
-            const result = await onyxQueries.getAggregatedSummary(group_by, vendor, query);
+            const result = await onyxQueries.getAggregatedSummary(group_by, vendor, query, packing_status);
             return result;
         } catch (err: any) {
             return { error: err.message };

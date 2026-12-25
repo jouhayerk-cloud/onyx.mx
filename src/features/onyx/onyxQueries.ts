@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { INVENTORY_SYNC_COLUMNS } from '../../lib/database';
 import type { Database } from '../../lib/database.types';
 import { vendors } from '../../lib/consts';
+import { FILLER, parseSearch, takePacking } from '../../../supabase/functions/_shared/searchTerms.ts';
 
 /** Columns of the production table; it has no shape, colour, material, item_id or book_barcode. */
 const PRODUCTION_COLUMNS = new Set(['description', 'tag_id', 'vendor_id', 'status', 'quantity']);
@@ -68,6 +69,7 @@ export const onyxQueries = {
         book?: string, 
         vendor?: string, 
         status?: string, 
+        packing_status?: string,
         shape?: string,
         color?: string,
         material?: string,
@@ -84,122 +86,73 @@ export const onyxQueries = {
     }) => {
         const invCols = '*, item_id, book_barcode, quantity, status, height_cm, width_cm, length_cm, weight_kg, color';
         const prodCols = '*, tag_id, quantity, status';
-        
-        // Fetch from Inventory & Production
-        let invQ = supabase.from('inventory').select(invCols, { count: 'exact' }).not('is_hidden', 'is', true);
-        let prodQ = supabase.from('production').select(prodCols, { count: 'exact' });
+
+        // "packed" can come in the question, as packing_status or as the status
+        const said = takePacking(params.query);
+        const status = takePacking(params.status).packing ? undefined : params.status;
+        const resolvedVendor = resolveVendorId(params.vendor || '');
+        // Vendor names said in the question become their code
+        let queryVendorId = '';
+        const searchWords = said.rest.split(' ').filter(word => {
+            const resolved = word.length > 3 && !FILLER.has(word) ? resolveVendorId(word) : ''; // "onyx" is part of a vendor name
+            if (resolved && resolved.length <= 3 && resolved.toLowerCase() !== word) {
+                queryVendorId = resolved;
+                return false;
+            }
+            return true;
+        });
+        const packing = takePacking(String(params.packing_status || '').replace(/_/g, ' ')).packing ?? takePacking(params.status).packing ?? said.packing;
+        const { filters, words } = parseSearch({ query: searchWords.join(' '), shape: params.shape, color: params.color, packing_status: packing });
+        const vendorId = resolvedVendor || queryVendorId;
 
         // book: "826", "v826" -> workbook v826 (production rows have no workbook and are left out when a book is asked for)
         const book = params.book ? `v${String(params.book).replace(/\D/g, '')}` : '';
-        if (book.length > 1) invQ = invQ.eq('workbook', book);
+        // production rows have neither a workbook nor a packing status
+        const withProduction = book.length <= 1 && !packing;
 
-        if (params.status) {
-            if (Array.isArray(params.status)) {
-                invQ = invQ.in('status', params.status);
-            } else {
-                invQ = invQ.eq('status', params.status);
+        // The same filters for the rows and for the total quantity
+        const filterInventory = (q: any) => {
+            q = q.not('is_hidden', 'is', true);
+            if (book.length > 1) q = q.eq('workbook', book);
+            if (status) q = Array.isArray(status) ? q.in('status', status) : q.eq('status', status);
+            if (params.material) q = q.ilike('material', `%${params.material}%`);
+            if (params.has_photo === false) q = q.or('media_urls.is.null,media_urls.eq.');
+            if (params.has_photo === true) q = q.not('media_urls', 'is', null).neq('media_urls', '');
+            if (params.min_length) q = q.gte('length_cm', params.min_length);
+            if (params.max_length) q = q.lte('length_cm', params.max_length);
+            if (params.min_width) q = q.gte('width_cm', params.min_width);
+            if (params.max_width) q = q.lte('width_cm', params.max_width);
+            if (params.min_height) q = q.gte('height_cm', params.min_height);
+            if (params.max_height) q = q.lte('height_cm', params.max_height);
+            if (params.min_weight) q = q.gte('weight_kg', params.min_weight);
+            if (params.max_weight) q = q.lte('weight_kg', params.max_weight);
+            for (const f of filters) q = q.or(f);
+            for (const w of words) {
+                const stem = w.endsWith('s') && w.length > 3 ? w.slice(0, -1) : w;
+                q = q.or(['description', 'short_description', 'material', 'shape', 'color', 'book_barcode', 'item_id'].map(col => `${col}.ilike.%${stem}%`).join(','));
             }
-        }
-        
-        // Apply global shape/color/material if provided
-        if (params.shape) invQ = invQ.ilike('shape', `%${params.shape}%`);
-        if (params.color) invQ = invQ.ilike('color', `%${params.color}%`);
-        if (params.material) invQ = invQ.ilike('material', `%${params.material}%`);
-        if (params.has_photo === false) invQ = invQ.or('media_urls.is.null,media_urls.eq.');
-        if (params.has_photo === true) invQ = invQ.not('media_urls', 'is', null).neq('media_urls', '');
+            if (vendorId && vendorId.length <= 3) q = q.or(`item_id.ilike.${vendorId}%,book_barcode.ilike.${vendorId}%`);
+            // a long value (like "Tehuacan") is a general keyword
+            else if (vendorId) q = q.or(`description.ilike.%${vendorId}%,color.ilike.%${vendorId}%,material.ilike.%${vendorId}%`);
+            return q;
+        };
+        const filterProduction = (q: any) => {
+            if (status) q = q.eq('status', status);
+            for (const w of searchWords.filter(w => w.length >= 2)) q = q.or(prodTextFilter(w, w.endsWith('s') && w.length > 3 ? w.slice(0, -1) : w));
+            if (vendorId) q = vendorId.length <= 3 ? q.ilike('tag_id', `${vendorId}%`) : q.ilike('description', `%${vendorId}%`);
+            return q;
+        };
 
-        if (params.min_length) invQ = invQ.gte('length_cm', params.min_length);
-        if (params.max_length) invQ = invQ.lte('length_cm', params.max_length);
-        if (params.min_width) invQ = invQ.gte('width_cm', params.min_width);
-        if (params.max_width) invQ = invQ.lte('width_cm', params.max_width);
-        if (params.min_height) invQ = invQ.gte('height_cm', params.min_height);
-        if (params.max_height) invQ = invQ.lte('height_cm', params.max_height);
-        if (params.min_weight) invQ = invQ.gte('weight_kg', params.min_weight);
-        if (params.max_weight) invQ = invQ.lte('weight_kg', params.max_weight);
-
-        const resolvedVendor = resolveVendorId(params.vendor || '');
-
-        if (params.query) {
-            const clean = params.query.trim();
-            // Split by spaces or commas, and remove empty strings
-            const words = clean.split(/[\s,]+/)
-                .map(w => w.replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "").trim())
-                .filter(w => w.length >= 2);
-            
-            // Search each word as an OR group, but ANDed together
-            // Intelligent Vendor Extraction from Query
-            let queryVendorId = '';
-            const filteredWords = words.filter(word => {
-                const resolved = resolveVendorId(word);
-                if (resolved && resolved.length <= 3 && resolved.toLowerCase() !== word.toLowerCase()) {
-                    queryVendorId = resolved;
-                    return false; // Remove from keywords
-                }
-                return true;
-            });
-
-            // Re-apply resolved vendor if found in query
-            const finalVendorId = resolvedVendor || queryVendorId;
-            if (queryVendorId && !resolvedVendor) {
-                const prefix = `${queryVendorId}%`;
-                invQ = invQ.or(`item_id.ilike.${prefix},book_barcode.ilike.${prefix}`);
-                prodQ = prodQ.or(`tag_id.ilike.${prefix}`);
-            }
-
-            filteredWords.forEach(word => {
-                const stem = (word.toLowerCase().endsWith('s') && word.length > 3) 
-                    ? word.slice(0, -1) 
-                    : word;
-                
-                const wordFilter = [
-                    `description.ilike.%${word}%`,
-                    `short_description.ilike.%${word}%`,
-                    `material.ilike.%${word}%`,
-                    `shape.ilike.%${word}%`,
-                    `color.ilike.%${word}%`,
-                    `book_barcode.ilike.%${word}%`,
-                    `item_id.ilike.%${word}%`,
-                    // Also search the stem if it's different
-                    ...(stem !== word ? [
-                        `description.ilike.%${stem}%`,
-                        `short_description.ilike.%${stem}%`,
-                        `shape.ilike.%${stem}%`
-                    ] : [])
-                ].join(',');
-                invQ = invQ.or(wordFilter);
-
-                const prodWordFilter = [
-                    `description.ilike.%${word}%`,
-                    `tag_id.ilike.%${word}%`,
-                    ...(stem !== word ? [`description.ilike.%${stem}%`] : [])
-                ].join(',');
-                prodQ = prodQ.or(prodWordFilter);
-            });
-        }
-        
-        // Handle vendor filter carefully
-        if (resolvedVendor) {
-            if (resolvedVendor.length <= 3) {
-                const prefix = `${resolvedVendor}%`;
-                invQ = invQ.or(`item_id.ilike.${prefix},book_barcode.ilike.${prefix}`);
-                prodQ = prodQ.or(`tag_id.ilike.${prefix}`);
-            } else {
-                // If it's a long string (like "Tehuacan"), treat it as a general keyword search
-                const f = `description.ilike.%${resolvedVendor}%,color.ilike.%${resolvedVendor}%,material.ilike.%${resolvedVendor}%`;
-                invQ = invQ.or(f);
-                prodQ = prodQ.or(`description.ilike.%${resolvedVendor}%`);
-            }
-        }
-
-        if (params.status) prodQ = prodQ.eq('status', params.status);
         const [invRes, prodRes] = await Promise.all([
-            invQ.limit(params.limit || 50),
-            book.length > 1 ? Promise.resolve({ data: [] as any[], count: 0 }) : prodQ.limit(params.limit || 50)
+            filterInventory(supabase.from('inventory').select(invCols, { count: 'exact' })).limit(params.limit || 50),
+            withProduction ? filterProduction(supabase.from('production').select(prodCols, { count: 'exact' })).limit(params.limit || 50) : { data: [], count: 0 }
         ]);
+        // a refused search is an error, not "nothing found"
+        if (invRes.error) throw invRes.error;
 
         const rawCombined: OnyxSearchRow[] = [
-            ...(invRes.data || []).map(i => ({ ...i, source: 'inventory' as const, vendor_id: i.item_id?.substring(0, 2) })),
-            ...(prodRes.data || []).map(i => ({ ...i, source: 'production' as const, vendor_id: i.vendor_id || i.tag_id?.substring(0, 2) }))
+            ...(invRes.data || []).map((i: any) => ({ ...i, source: 'inventory' as const, vendor_id: i.item_id?.substring(0, 2) })),
+            ...(prodRes.data || []).map((i: any) => ({ ...i, source: 'production' as const, vendor_id: i.vendor_id || i.tag_id?.substring(0, 2) }))
         ];
         const combinedData = params.has_photo === undefined
             ? rawCombined
@@ -213,45 +166,12 @@ export const onyxQueries = {
             };
         }
 
-        // Fetch sum separately (Inventory only for now as per business rules, or both?)
-        // User asked to fetch production info too, so we sum both.
-        let invSumQ = supabase.from('inventory').select('quantity').not('is_hidden', 'is', true);
-        let prodSumQ = supabase.from('production').select('quantity');
-
-        if (params.status) {
-            invSumQ = invSumQ.eq('status', params.status);
-            prodSumQ = prodSumQ.eq('status', params.status);
-        }
-        
-        if (params.query) {
-            const clean = params.query.trim();
-            const words = clean.split(/[\s,]+/)
-                .map(w => w.replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "").trim())
-                .filter(w => w.length >= 2);
-            words.forEach(word => {
-                const stem = (word.toLowerCase().endsWith('s') && word.length > 3) ? word.slice(0, -1) : word;
-                const f = [
-                    `description.ilike.%${word}%`,
-                    `material.ilike.%${word}%`,
-                    `shape.ilike.%${word}%`,
-                    `color.ilike.%${word}%`,
-                    `item_id.ilike.%${word}%`,
-                    `book_barcode.ilike.%${word}%`,
-                    ...(stem !== word ? [`description.ilike.%${stem}%`, `shape.ilike.%${stem}%`] : [])
-                ].join(',');
-                invSumQ = invSumQ.or(f);
-                prodSumQ = prodSumQ.or(prodTextFilter(word, stem));
-            });
-        }
-
-        if (params.vendor) {
-            invSumQ = invSumQ.or(`item_id.ilike.${params.vendor}%,book_barcode.ilike.${params.vendor}%`);
-            prodSumQ = prodSumQ.ilike('tag_id', `${params.vendor}%`);
-        }
-
-        const [invSum, prodSum] = await Promise.all([invSumQ, prodSumQ]);
-        const totalQty = (invSum.data?.reduce((acc, curr) => acc + (curr.quantity || 0), 0) || 0) +
-                         (prodSum.data?.reduce((acc, curr) => acc + (curr.quantity || 0), 0) || 0);
+        const [invSum, prodSum] = await Promise.all([
+            filterInventory(supabase.from('inventory').select('quantity')),
+            withProduction ? filterProduction(supabase.from('production').select('quantity')) : { data: [] }
+        ]);
+        const sum = (rows: any[] | null) => (rows || []).reduce((acc, curr) => acc + (curr.quantity || 0), 0);
+        const totalQty = sum(invSum.data) + sum(prodSum.data);
 
         return {
             items: combinedData,
@@ -260,7 +180,7 @@ export const onyxQueries = {
         };
     },
 
-    getAggregatedSummary: async (group_by: string, vendor?: string, query?: string) => {
+    getAggregatedSummary: async (group_by: string, vendor?: string, query?: string, packing_status?: string) => {
         try {
             const dbField = group_by === 'vendor_id' ? 'item_id' : group_by;
             const columns = `quantity, ${dbField}, status, price_mxn`;
@@ -271,6 +191,9 @@ export const onyxQueries = {
             const prodHasField = PRODUCTION_COLUMNS.has(prodField);
             let prodQ = supabase.from('production').select(prodHasField ? `quantity, ${prodField}, status, total` : 'quantity, status, total');
 
+            const said = takePacking(query);
+            const packing = takePacking(String(packing_status || '').replace(/_/g, ' ')).packing ?? said.packing;
+            if (packing) invQ = packing === 'Packed' ? invQ.eq('packing_status', 'Packed') : invQ.or('packing_status.is.null,packing_status.neq.Packed');
             const resolvedVendor = resolveVendorId(vendor || '');
             if (resolvedVendor) {
                 const prefix = `${resolvedVendor}%`;
@@ -278,8 +201,8 @@ export const onyxQueries = {
                 prodQ = prodQ.ilike('tag_id', prefix);
             }
             
-            if (query) {
-                const clean = query.trim();
+            if (said.rest) {
+                const clean = said.packing ? said.rest : query!.trim();
                 const words = clean.split(/[\s,]+/)
                     .map(w => w.replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "").trim())
                     .filter(w => w.length >= 2);
@@ -300,7 +223,7 @@ export const onyxQueries = {
                 });
             }
 
-            const [invRes, prodRes] = await Promise.all([invQ, prodHasField ? prodQ : Promise.resolve({ data: [] as any[] })]);
+            const [invRes, prodRes] = await Promise.all([invQ, prodHasField && !packing ? prodQ : Promise.resolve({ data: [] as any[] })]);
             const data = [...(invRes.data || []), ...(prodRes.data || [])];
 
             const summary: Record<string, number> = {};
@@ -312,7 +235,7 @@ export const onyxQueries = {
                     const match = VENDOR_KEYS.find(k => idString.startsWith(k.toUpperCase()));
                     key = match || idString.substring(0, 2) || 'Unknown';
                 } else {
-                    key = item[group_by] || 'Unknown';
+                    key = group_by === 'packing_status' ? (item.packing_status === 'Packed' ? 'Packed' : 'Not Packed') : item[group_by] || 'Unknown';
                 }
                 const normalizedKey = key.toString().toUpperCase().trim();
                 summary[normalizedKey] = (summary[normalizedKey] || 0) + (item.quantity || 0);

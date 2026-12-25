@@ -81,13 +81,13 @@ export const ONYX_DATA_TOOLS: OnyxDataTool[] = [
   // ── Inventory Tools (10) ───────────────────────────────────────────────────
   {
     name: "inventory_search",
-    description: "Search and filter warehouse inventory records by query keyword, vendor prefix, lifecycle status, material, shape, or workbook batch. Supports pagination up to MAX_LIMIT. Acquisition and landed cost columns are automatically redacted for non-finance callers. For Vendor callers, results are strictly scoped to their own vendor_id. Results are compact by default and capped at about 30,000 characters; when truncated is true, continue with offset = next_offset.",
+    description: "Search warehouse inventory by TagID, or by type, shape, color and packed / not packed in English or Spanish; also vendor prefix, status, material, or workbook batch. Supports pagination up to MAX_LIMIT. Acquisition and landed cost columns are automatically redacted for non-finance callers. For Vendor callers, results are strictly scoped to their own vendor_id. Results are compact by default and capped at about 30,000 characters; when truncated is true, continue with offset = next_offset.",
     inputSchema: {
       type: "object",
       properties: {
         query: {
           type: "string",
-          description: "Search keyword matching descriptions, item codes, tags, or barcodes.",
+          description: "A TagID or barcode, or words for the type, shape and color in English or Spanish (e.g. 'EM826116EH', 'green table lamp', 'canoa verde grande', 'espejos sin empacar'). Every word must match.",
         },
         vendor_id: {
           type: "string",
@@ -95,15 +95,28 @@ export const ONYX_DATA_TOOLS: OnyxDataTool[] = [
         },
         status: {
           type: "string",
-          description: "Inventory lifecycle status (e.g. 'Inventory', 'Sold', 'Reserved', 'Shipped', 'Pending').",
+          description: "Purchase status: 'Acquisition', 'Available' or 'Requested'. For packed or not packed use packing_status.",
+        },
+        packing_status: {
+          type: "string",
+          enum: ["packed", "not_packed", "all"],
+          description: "Only pieces already packed, or only those still to pack. 'all' or left out: both. total_count is how many there are.",
         },
         material: {
           type: "string",
           description: "Material type filter (e.g. 'onyx', 'marble', 'fluorite', 'calcite', 'travertine').",
         },
+        type: {
+          type: "string",
+          description: "Type of piece (e.g. 'table lamp', 'pendant', 'bowl', 'canoe', 'mirror', 'wine rack'; 'lamp' alone means every lamp).",
+        },
         shape: {
           type: "string",
-          description: "Shape classification (e.g. 'cylinder', 'squared', 'fountain', 'round', 'sphere', 'basin').",
+          description: "Shape or size (e.g. 'cylinder', 'squared', 'round', 'rectangular', 'large', 'medium').",
+        },
+        color: {
+          type: "string",
+          description: "Color or stone variety (e.g. 'green', 'pink', 'amber', 'Tehuacan', 'zebra').",
         },
         workbook: {
           type: "string",

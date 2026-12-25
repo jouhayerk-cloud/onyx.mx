@@ -204,6 +204,7 @@ export function buildItemFields(
   if (item.material) fields.push({ label: "Material", value: String(item.material) });
   if (item.shape) fields.push({ label: "Shape", value: String(item.shape) });
   if (item.dimensions) fields.push({ label: "Dimensions", value: String(item.dimensions) });
+  if ("packing_status" in item) fields.push({ label: "Packing", value: item.packing_status === "Packed" ? "Packed" : "Not Packed" });
   if (item.crate_id) fields.push({ label: "Crate", value: String(item.crate_id) });
 
   if (canSeeMoney) {
@@ -235,7 +236,9 @@ export function buildItemSpokenText(
       ? ` Material: ${item.material}.`
       : ` Material: ${item.material}.`
     : "";
-  return `${itemIdStr}: ${statusStr}.${dimPart}${matPart}`;
+  const packed = item.packing_status === "Packed";
+  const packPart = !("packing_status" in item) ? "" : isEs ? (packed ? " Empacado." : " Sin empacar.") : packed ? " Packed." : " Not packed.";
+  return `${itemIdStr}: ${statusStr}.${packPart}${dimPart}${matPart}`;
 }
 
 export function buildItemResponse(

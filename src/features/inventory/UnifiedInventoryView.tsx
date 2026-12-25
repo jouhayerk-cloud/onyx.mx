@@ -95,6 +95,7 @@ const IS_LOCAL_3D_VIEWER_ENABLED = Boolean(
         (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
 );
 import { canonicalColor } from '../../lib/inventoryTaxonomy';
+import { listSearch } from '../../../supabase/functions/_shared/searchTerms.ts';
 import { unitPhotoIndex, photosPerUnit } from '../../lib/unitPhoto';
 import { compareLedgerNewestFirst } from '../workbook/workbookV3';
 
@@ -1863,6 +1864,8 @@ export const UnifiedInventoryView = () => {
     }, [items, exchangeRate]);
 
     const filteredItems = useMemo(() => {
+        // "mirror not packed" typed, said to the assistant or sent by Chan
+        const said = listSearch(deferredSearchTerm);
         const filtered = preparedItems.filter(p => {
             const item = p.item;
             if (p.d.is_hidden) return false;
@@ -1903,8 +1906,9 @@ export const UnifiedInventoryView = () => {
             if (!rowMatchesMaterialColor(p.d, deferredMaterialColorFilter)) return false;
             if (deferredHexRange && rangeShare(itemHistogram(p.d, extractItemHexString), deferredHexRange) < RANGE_MIN_SHARE) return false;
 
-            if (deferredSearchTerm) {
-                const groups = deferredSearchTerm.trim().split(/\s+/).filter(Boolean);
+            if (said.packing && (p.d.packing_status === 'Packed') !== (said.packing === 'Packed')) return false;
+            if (said.text) {
+                const groups = said.text.trim().split(/\s+/).filter(Boolean);
                 const matchesAnyGroup = groups.some(group => {
                     const tokens = group.toLowerCase().split('+').filter(Boolean);
                     return tokens.every(t => {
