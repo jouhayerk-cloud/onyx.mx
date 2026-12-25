@@ -149,6 +149,10 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
     };
 
     const handleStartCatalogExport = async (cfg: any) => {
+        // Without this the wizard shows the PDF of the last run as the finished one.
+        setCatalogExportProgress(0);
+        if (catalogPdfBlobUrl) URL.revokeObjectURL(catalogPdfBlobUrl);
+        setCatalogPdfBlobUrl(null);
         try {
             const selectedItems = getSelectedItems();
             if (cfg.method === 'boxSetLabels' || cfg.method === 'cylinderLabelsSmall') {
@@ -166,6 +170,22 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                 });
                 setCatalogPdfBlobUrl(result.blobUrl);
                 toast.success(`${tr(small ? 'Cylinder Labels Small ready' : 'Box Set Labels ready')}: ${result.boxCount} ${tr('boxes')}`);
+                return;
+            }
+            if (cfg.method === 'arCards') {
+                const { generateArCardsPdf } = await import('../../lib/arCardsPdf');
+                const { blobUrl, cardCount, notReady, failed } = await generateArCardsPdf(selectedItems, {
+                    title: cfg.title || 'AR Cards',
+                    onProgress: (p: number, s?: string) => {
+                        setCatalogExportProgress(p);
+                        if (s) setCatalogExportStatus(s);
+                    }
+                });
+                setCatalogPdfBlobUrl(blobUrl);
+                toast.success(trf('{n} AR cards ready. Print at 100 %, matte paper.', { n: cardCount }));
+                const list = (tags: string[]) => `${tags.slice(0, 8).join(' ')}${tags.length > 8 ? '…' : ''}`;
+                if (notReady.length) toast.error(`${trf('{n} left out, not AR ready', { n: notReady.length })}: ${list(notReady)}`);
+                if (failed.length) toast.error(`${trf('{n} left out, no color map or no connection', { n: failed.length })}: ${list(failed)}`);
                 return;
             }
             if (cfg.method === 'crateCatalog') {
@@ -489,6 +509,7 @@ export const InventorySelectionPanel: React.FC<{ className?: string }> = ({ clas
                     moduleName="Onyx Collection"
                     pdfBlobUrl={catalogPdfBlobUrl}
                     initialBoxCounts={boxCountsDefault}
+                    arCards
                 />
             )}
 

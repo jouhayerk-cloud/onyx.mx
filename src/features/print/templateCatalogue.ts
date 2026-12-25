@@ -282,6 +282,15 @@ export const TEMPLATE_CATALOGUE: TemplateEntry[] = [
         source: "boxSetLabelsPdf.ts (generateBoxSetLabelsPdf, layout half)",
         description: tr("Box set labels at half a A4 page, two per sheet: box PNG cutout, pieces in the box, set total, barcode and QR, zero financial data"),
         status: "tracked"
+    },
+    {
+        id: "pdf-ar-cards",
+        kind: "pdf",
+        label: tr("AR Cards"),
+        module: "inventory",
+        source: "arCardsPdf.ts (generateArCardsPdf)",
+        description: tr("Cards to cut out: the QR code opens the piece in 3D and AR. AR ready pieces only."),
+        status: "tracked"
     }
 ];
 

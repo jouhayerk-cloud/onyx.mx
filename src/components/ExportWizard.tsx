@@ -19,6 +19,7 @@ import {
     Printer,
     ShieldCheck,
     Sparkles,
+    View,
     X
 } from 'lucide-react';
 import { tr } from '../lib/i18n';
@@ -26,7 +27,7 @@ import './exportWizard.css';
 
 export interface ExportConfig {
     title: string;
-    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog' | 'boxSetLabels' | 'cylinderLabelsSmall' | 'season';
+    method: 'grid' | 'single' | 'list' | 'compact' | 'compactGrid' | 'largeColor' | 'ribbonCanoe' | 'letterCanoe' | 'flatRibbon' | 'crateCatalog' | 'boxSetLabels' | 'cylinderLabelsSmall' | 'season' | 'arCards';
     /** Season Catalog cover subtitle, e.g. "Catalog 1" (title is e.g. "Winter 2026"). */
     subtitle?: string;
     includeImages: boolean;
@@ -52,6 +53,8 @@ export interface ExportWizardProps {
     pdfBlobUrl?: string | null;
     /** Default per-box counts for the Box Set Labels format, one "TAG: 9,9,7" line per selected set. */
     initialBoxCounts?: string;
+    /** Offers the AR Cards format. Only for a caller that builds it. */
+    arCards?: boolean;
 }
 
 type FormatCategory = 'all' | 'catalog' | 'labels' | 'canoe' | 'crate';
@@ -106,6 +109,18 @@ const EXPORT_FORMATS: ExportFormatSpec[] = [
         visuals: 'All Clean Room Photos',
         financials: 'Retail + Codes',
         icon: CalendarRange
+    },
+    {
+        id: 'arCards',
+        category: 'catalog',
+        name: 'AR Cards',
+        subtitle: 'Cards to cut out: the QR code opens the piece in 3D and AR. AR ready pieces only.',
+        paper: 'Landscape A4',
+        orientation: 'Horizontal',
+        density: '6 / Page',
+        visuals: 'Stone Frame + QR + Axo',
+        financials: 'Retail + Codes',
+        icon: View
     },
     {
         id: 'compact',
@@ -287,6 +302,27 @@ const FormatSkeleton: React.FC<{ method: ExportConfig['method']; large?: boolean
                         <g key={col}>
                             <polygon points={`${x + 9},${y} ${x + 17},${y + 4} ${x + 17},${y + 12} ${x + 9},${y + 16} ${x + 1},${y + 12} ${x + 1},${y + 4}`} fill="none" stroke={accent} strokeWidth="0.9" />
                             <rect x={x + 6} y={y + 20} width="6" height="2.6" rx="1" fill={ink} opacity="0.55" />
+                        </g>
+                    );
+                })}
+            </svg>
+        );
+    }
+
+    if (method === 'arCards') {
+        return (
+            <svg viewBox="0 0 140 98" className={sheetClass} aria-hidden="true">
+                <rect x="3" y="3" width="134" height="92" rx="4" fill={paper} stroke={stroke} strokeWidth="1.2" />
+                {[0, 1, 2, 3, 4, 5].map(i => {
+                    const x = 17 + (i % 3) * 36;
+                    const y = 7.5 + Math.floor(i / 3) * 42;
+                    return (
+                        <g key={i}>
+                            <rect x={x + 1.5} y={y + 1.5} width="31" height="38" fill={paper} stroke={accent} strokeWidth="3" opacity="0.55" />
+                            <rect x={x + 9} y={y + 6} width="16" height="2.4" rx="1" fill={ink} opacity="0.62" />
+                            <rect x={x + 9} y={y + 11} width="16" height="16" rx="1.5" fill={ink} opacity="0.5" />
+                            <circle cx={x + 17} cy={y + 19} r="3" fill={paper} />
+                            <rect x={x + 9} y={y + 30} width="16" height="3" fill={ink} opacity="0.62" />
                         </g>
                     );
                 })}
@@ -535,7 +571,8 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
     initialNotes = '',
     defaultMethod,
     pdfBlobUrl = null,
-    initialBoxCounts = ''
+    initialBoxCounts = '',
+    arCards = false
 }) => {
     const [step, setStep] = useState<'config' | 'progress' | 'complete'>('config');
     const [categoryFilter, setCategoryFilter] = useState<FormatCategory>('all');
@@ -580,9 +617,10 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
     }, [progress, pdfBlobUrl]);
 
     const visibleFormats = useMemo(() => {
-        if (categoryFilter === 'all') return EXPORT_FORMATS;
-        return EXPORT_FORMATS.filter(f => f.category === categoryFilter);
-    }, [categoryFilter]);
+        const formats = arCards ? EXPORT_FORMATS : EXPORT_FORMATS.filter(f => f.id !== 'arCards');
+        if (categoryFilter === 'all') return formats;
+        return formats.filter(f => f.category === categoryFilter);
+    }, [categoryFilter, arCards]);
 
     const activeFormat = useMemo(
         () => EXPORT_FORMATS.find(f => f.id === config.method) || EXPORT_FORMATS[0],
@@ -937,7 +975,8 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                                     </div>
                                 )}
 
-                                <div className="space-y-1.5">
+                                {/* The AR cards have no place for notes, photos or a summary. */}
+                                {config.method !== 'arCards' && <><div className="space-y-1.5">
                                     <label className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ew-muted)' }}>
                                         {tr("Manifest Notes")}
                                     </label>
@@ -971,7 +1010,7 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                                         />
                                         <span>{tr("Include Summary")}</span>
                                     </label>
-                                </div>
+                                </div></>}
                             </aside>
                         </div>
 
@@ -984,7 +1023,7 @@ export const ExportWizard: React.FC<ExportWizardProps> = ({
                                 <span aria-hidden="true">·</span>
                                 <span>{activeFormat.paper}</span>
                                 <span aria-hidden="true">·</span>
-                                <span>{config.includeSummary ? tr("Summary On") : tr("Summary Off")}</span>
+                                <span>{config.method === 'arCards' ? activeFormat.density : config.includeSummary ? tr("Summary On") : tr("Summary Off")}</span>
                             </div>
 
                             <button
