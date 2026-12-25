@@ -1,56 +1,134 @@
+import ImageIO
 import UIKit
 import WebKit
 import WidgetKit
 
-/// Receives the newest inventory items from the web app (`onyxWidget` handler), saves them with small
-/// thumbnails in the App Group container, and reloads the Home Screen widget.
-final class OnyxWidgetBridge: NSObject, WKScriptMessageHandler {
-    private var task: Task<Void, Never>?
+/// Receives the newest inventory items from the web app (`onyxWidget` handler), persists `cards.json`
+/// immediately before replying, and fetches compact thumbnails in the background.
+final class OnyxWidgetBridge: NSObject, WKScriptMessageHandlerWithReply {
+    private var thumbnailTask: Task<Void, Never>?
+    private static let diskQueue = DispatchQueue(label: "com.onyx.widget.disk")
 
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 20
+        return URLSession(configuration: config)
+    }()
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @Sendable (Any?, String?) -> Void
+    ) {
         // Untrusted input from the page: decode strictly, drop anything malformed.
         guard let body = message.body as? [String: Any],
               let items = body["items"] as? [Any],
               JSONSerialization.isValidJSONObject(items),
               let data = try? JSONSerialization.data(withJSONObject: items),
-              let cards = try? JSONDecoder().decode([WidgetCard].self, from: data)
-        else { return }
+              let decoded = try? JSONDecoder().decode([WidgetCard].self, from: data)
+        else {
+            replyHandler(["ok": false, "error": "Invalid widget items payload"], nil)
+            return
+        }
 
-        task?.cancel()
-        task = Task.detached(priority: .utility) {
-            await Self.save(Array(cards.prefix(24)))
+        let cards = Array(decoded.prefix(24))
+        Self.diskQueue.async { [weak self] in
+            let saved = Self.persistCards(cards)
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
+            Task { @MainActor in
+                OnyxHardwareHub.shared.notifySyncUpdated()
+            }
+            replyHandler(["ok": saved > 0 || cards.isEmpty, "saved": saved], nil)
+
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.thumbnailTask?.cancel()
+                self.thumbnailTask = Task.detached(priority: .utility) {
+                    await Self.syncThumbnails(for: cards)
+                }
+            }
         }
     }
 
-    private static func save(_ cards: [WidgetCard]) async {
-        guard let folder = WidgetSnapshot.folder, let cardsFile = WidgetSnapshot.cardsFile else { return }
+    private static func persistCards(_ cards: [WidgetCard]) -> Int {
+        guard let folder = WidgetSnapshot.folder, let cardsFile = WidgetSnapshot.cardsFile else {
+            return 0
+        }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let json = try JSONEncoder().encode(cards)
+            try json.write(to: cardsFile, options: .atomic)
+            return cards.count
+        } catch {
+            return 0
+        }
+    }
+
+    private static func makeThumbnailJPEG(from data: Data, maxPixelSize: CGFloat = 280) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.78)
+    }
+
+    private static func syncThumbnails(for cards: [WidgetCard]) async {
+        guard let folder = WidgetSnapshot.folder else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        for card in cards {
-            // shortcut: a thumbnail is fetched once per item id, so a replaced photo shows only after the item leaves the list; key by image URL if that matters.
-            guard !Task.isCancelled,
-                  let file = WidgetSnapshot.imageFile(for: card.id),
-                  !fm.fileExists(atPath: file.path),
-                  let raw = card.imageUrl, let url = URL(string: raw), url.scheme == "https",
-                  let reply = try? await URLSession.shared.data(from: url),
-                  let image = UIImage(data: reply.0)
-            else { continue }
-            // Widgets have a small memory budget: store a ~300 px JPEG, never the original.
-            let scale = min(1, 300 / max(image.size.width, image.size.height, 1))
-            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            guard let jpeg = image.preparingThumbnail(of: size)?.jpegData(compressionQuality: 0.8) else { continue }
-            try? jpeg.write(to: file, options: .atomic)
+        var wroteAny = false
+        for start in stride(from: 0, to: cards.count, by: 3) {
+            guard !Task.isCancelled else { return }
+            let slice = cards[start..<min(start + 3, cards.count)]
+            let batchWrote = await withTaskGroup(of: Bool.self) { group -> Bool in
+                for card in slice {
+                    group.addTask {
+                        // shortcut: a thumbnail is fetched once per item id, so a replaced photo shows only after the item leaves the list; key by image URL if that matters.
+                        guard !Task.isCancelled,
+                              let file = WidgetSnapshot.imageFile(for: card.id),
+                              !FileManager.default.fileExists(atPath: file.path),
+                              let raw = card.imageUrl,
+                              let url = URL(string: raw),
+                              url.scheme?.lowercased() == "https",
+                              let (imgData, _) = try? await Self.session.data(from: url),
+                              let jpeg = Self.makeThumbnailJPEG(from: imgData, maxPixelSize: 280)
+                        else { return false }
+                        do {
+                            try jpeg.write(to: file, options: .atomic)
+                            return true
+                        } catch {
+                            return false
+                        }
+                    }
+                }
+                var anySaved = false
+                for await saved in group where saved {
+                    anySaved = true
+                }
+                return anySaved
+            }
+            if batchWrote {
+                wroteAny = true
+            }
         }
-        guard !Task.isCancelled, let json = try? JSONEncoder().encode(cards) else { return }
-        try? json.write(to: cardsFile, options: .atomic)
 
+        guard !Task.isCancelled else { return }
         // Drop thumbnails of items that left the list.
         let keep = Set(cards.compactMap { WidgetSnapshot.imageFile(for: $0.id)?.lastPathComponent })
         for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasSuffix(".jpg") && !keep.contains(name) {
             try? fm.removeItem(at: folder.appendingPathComponent(name))
         }
-        WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
-        await MainActor.run { OnyxHardwareHub.shared.notifySyncUpdated() }
+        if wroteAny {
+            WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
+        }
     }
 }

@@ -1,6 +1,9 @@
 import AppIntents
 
 struct OnyxShortcuts: AppShortcutsProvider {
+    static var shortcutTileColor: ShortcutTileColor { .navy }
+
+    @AppShortcutsBuilder
     static var appShortcuts: [AppShortcut] {
             AppShortcut(
                 intent: OpenItemIntent(),

@@ -456,7 +456,7 @@ export function installHardwareBridge(): () => void {
             const store = getDefaultStore();
             const all = [...store.get(inventoryAtom), ...store.get(storeInventoryAtom)];
             void syncSiriNow(all);
-            syncWidgetNow(all);
+            void syncWidgetNow(all);
         }
     };
 

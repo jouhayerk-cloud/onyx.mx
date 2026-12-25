@@ -80,7 +80,8 @@ export function pushSiriIndex(records: any[]): void {
     const handler = (window as any).webkit?.messageHandlers?.onyxSiri;
     if (!handler) return;
     clearTimeout(timer);
-    // Debounced: the inventory and production subscriptions fire back to back on every sync.
+    // Debounced: faster on initial boot push, then 2s when inventory and production fire back to back.
+    const delayMs = lastSent === '' ? 500 : 2000;
     timer = setTimeout(() => {
         const items = toSiriItems(records);
         if (items.length === 0) return;
@@ -93,7 +94,7 @@ export function pushSiriIndex(records: any[]): void {
             // allow next retry if bridge call failed
             lastSent = '';
         });
-    }, 2000);
+    }, delayMs);
 }
 
 /** Immediately pushes all inventory items to native Siri/Spotlight, bypassing debounce and dedupe. */
@@ -111,9 +112,10 @@ export async function syncSiriNow(
         if (res && res.ok === false) {
             return { ok: false, count: 0, error: String(res.error || 'Native index rejected payload') };
         }
+        const saved = typeof res?.saved === 'number' ? res.saved : items.length;
         lastSent = JSON.stringify(items);
-        lastSiriSync = { count: items.length, syncedAt };
-        return { ok: true, count: items.length };
+        lastSiriSync = { count: saved, syncedAt };
+        return { ok: true, count: saved };
     } catch (err: unknown) {
         return { ok: false, count: 0, error: err instanceof Error ? err.message : 'Sync failed' };
     }

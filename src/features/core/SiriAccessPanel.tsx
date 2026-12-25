@@ -141,14 +141,12 @@ export const SiriAccessPanel: React.FC = () => {
         setErrorMessage(null);
         setAutoConfigMessage(null);
         try {
-            const widgetCount = syncWidgetNow(allRecords);
+            const widgetCount = await syncWidgetNow(allRecords);
             const siriRes = await syncSiriNow(allRecords);
             if (!siriRes.ok) {
                 setErrorMessage(siriRes.error || tr("Failed to sync Siri index."));
                 return;
             }
-            // Give the detached native indexing/thumbnail task a brief moment to persist.
-            await new Promise((resolve) => setTimeout(resolve, 650));
             await refreshNativeStatus();
             setAutoConfigMessage(
                 `${tr("Synced")} ${siriRes.count} ${tr("items")} · ${widgetCount} ${tr("widget cards")}`

@@ -56,7 +56,8 @@ export function pushLatestToWidget(records: any[]): void {
     const handler = (window as any).webkit?.messageHandlers?.onyxWidget;
     if (!handler) return;
     clearTimeout(timer);
-    // Debounced: the inventory and production subscriptions fire back to back on every sync.
+    // Debounced: faster on initial boot push, then 2s when inventory and production fire back to back.
+    const delayMs = lastSent === '' ? 500 : 2000;
     timer = setTimeout(() => {
         const cards = toWidgetCards(records);
         if (cards.length === 0) return;
@@ -64,18 +65,28 @@ export function pushLatestToWidget(records: any[]): void {
         if (json === lastSent) return;
         lastSent = json;
         lastWidgetSync = { count: cards.length, syncedAt: new Date().toISOString() };
-        handler.postMessage({ items: cards });
-    }, 2000);
+        Promise.resolve(handler.postMessage({ items: cards })).catch(() => {
+            lastSent = '';
+        });
+    }, delayMs);
 }
 
 /** Immediately pushes the newest cards to the native Home Screen widget, bypassing debounce and dedupe. */
-export function syncWidgetNow(records: any[]): number {
+export async function syncWidgetNow(records: any[]): Promise<number> {
     const handler = (window as any).webkit?.messageHandlers?.onyxWidget;
     if (!handler?.postMessage) return 0;
     const cards = toWidgetCards(records);
     if (cards.length === 0) return 0;
-    lastSent = JSON.stringify(cards);
-    lastWidgetSync = { count: cards.length, syncedAt: new Date().toISOString() };
-    handler.postMessage({ items: cards });
-    return cards.length;
+    const json = JSON.stringify(cards);
+    try {
+        const res = await Promise.resolve(handler.postMessage({ items: cards }));
+        if (res && res.ok === false) return 0;
+        lastSent = json;
+        const saved = typeof res?.saved === 'number' ? res.saved : cards.length;
+        lastWidgetSync = { count: saved, syncedAt: new Date().toISOString() };
+        return saved;
+    } catch {
+        lastSent = '';
+        return 0;
+    }
 }

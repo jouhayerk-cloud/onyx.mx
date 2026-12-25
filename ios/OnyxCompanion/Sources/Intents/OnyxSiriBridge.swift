@@ -6,7 +6,8 @@ import WidgetKit
 
 /// Receives inventory item summaries and cloud Siri auto-config commands from the web app (`onyxSiri` handler).
 final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
-    private var task: Task<Void, Never>?
+    private var spotlightTask: Task<Void, Never>?
+    private static let diskQueue = DispatchQueue(label: "com.onyx.siri.disk")
 
     private struct IncomingItem: Decodable {
         let id: String?
@@ -86,9 +87,22 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         case "clear":
             OnyxSiriCloudStore.clear()
-            task?.cancel()
-            task = Task.detached(priority: .utility) {
-                await Self.wipe()
+            spotlightTask?.cancel()
+            Self.diskQueue.async { [weak self] in
+                let previousIds = ItemIndexStore.load().map(\.id)
+                ItemIndexStore.clear()
+                WidgetSnapshot.clear()
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
+                Task { @MainActor in
+                    OnyxHardwareHub.shared.notifySyncUpdated()
+                }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.spotlightTask?.cancel()
+                    self.spotlightTask = Task.detached(priority: .utility) {
+                        await Self.wipeSpotlight(previousIds: previousIds)
+                    }
+                }
             }
             replyHandler(["ok": true], nil)
             return
@@ -121,11 +135,23 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             let syncedAt = body["syncedAt"] as? String
 
-            task?.cancel()
-            task = Task.detached(priority: .utility) {
-                await Self.persistAndIndex(entities, syncedAt: syncedAt)
+            Self.diskQueue.async { [weak self] in
+                let previousIds = Set(ItemIndexStore.load().map(\.id))
+                ItemIndexStore.save(.init(syncedAt: syncedAt, items: entities))
+                let savedCount = ItemIndexStore.load().count
+                Task { @MainActor in
+                    OnyxHardwareHub.shared.notifySyncUpdated()
+                }
+                replyHandler(["ok": true, "saved": savedCount, "queued": entities.count], nil)
+
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.spotlightTask?.cancel()
+                    self.spotlightTask = Task.detached(priority: .utility) {
+                        await Self.syncSpotlight(entities: entities, previousIds: previousIds)
+                    }
+                }
             }
-            replyHandler(["ok": true, "queued": entities.count], nil)
             return
 
         default:
@@ -133,12 +159,8 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// Sign-out: delete the index file, the Spotlight entities, the widget cache, and cloud Siri token.
-    private static func wipe() async {
-        let previousIds = ItemIndexStore.load().map(\.id)
-        ItemIndexStore.clear()
-        WidgetSnapshot.clear()
-        WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
+    /// Sign-out: delete Spotlight entities after the on-disk index has already been cleared.
+    private static func wipeSpotlight(previousIds: [String]) async {
         #if compiler(>=6.0)
         if #available(iOS 18.0, *) {
             if !previousIds.isEmpty {
@@ -147,14 +169,9 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
             try? await spotlightIndex.deleteAllSearchableItems()
         }
         #endif
-        await MainActor.run { OnyxHardwareHub.shared.notifySyncUpdated() }
     }
 
-    private static func persistAndIndex(_ entities: [ItemEntity], syncedAt: String?) async {
-        guard !Task.isCancelled else { return }
-        let previousIds = Set(ItemIndexStore.load().map(\.id))
-        ItemIndexStore.save(.init(syncedAt: syncedAt, items: entities))
-
+    private static func syncSpotlight(entities: [ItemEntity], previousIds: Set<String>) async {
         #if compiler(>=6.0)
         if #available(iOS 18.0, *) {
             guard !Task.isCancelled else { return }
@@ -178,6 +195,5 @@ final class OnyxSiriBridge: NSObject, WKScriptMessageHandlerWithReply {
             OnyxShortcuts.updateAppShortcutParameters()
         }
         #endif
-        await MainActor.run { OnyxHardwareHub.shared.notifySyncUpdated() }
     }
 }

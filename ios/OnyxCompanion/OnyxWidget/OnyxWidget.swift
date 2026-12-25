@@ -1,4 +1,5 @@
 import AppIntents
+import ImageIO
 import SwiftUI
 import WidgetKit
 
@@ -118,7 +119,8 @@ struct StepWidgetCardIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let cards = WidgetSnapshot.load()
         if !cards.isEmpty {
-            WidgetSnapshot.stepSelectedIndex(delta: delta, count: cards.count)
+            let nextIdx = WidgetSnapshot.stepSelectedIndex(delta: delta, count: cards.count)
+            await WidgetFeedFetcher.fetchThumbnailIfNeeded(for: cards[nextIdx])
         }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
         return .result()
@@ -145,6 +147,7 @@ struct SelectWidgetCardIntent: AppIntent {
         if !cards.isEmpty {
             let safe = ((index % cards.count) + cards.count) % cards.count
             WidgetSnapshot.setSelectedIndex(safe)
+            await WidgetFeedFetcher.fetchThumbnailIfNeeded(for: cards[safe])
         }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.widgetKind)
         return .result()
@@ -199,12 +202,48 @@ private enum WidgetFeedFetcher {
         return s
     }
 
-    static func fetchAndCache() async -> [WidgetCard] {
-        var req = URLRequest(url: endpoint, timeoutInterval: 10)
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForResource = 12
+        return URLSession(configuration: config)
+    }()
+
+    private static func makeThumbnailJPEG(from data: Data, maxPixelSize: CGFloat = 260) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.78)
+    }
+
+    static func fetchThumbnailIfNeeded(for card: WidgetCard) async {
+        guard let folder = WidgetSnapshot.folder,
+              let file = WidgetSnapshot.imageFile(for: card.id),
+              !FileManager.default.fileExists(atPath: file.path),
+              let raw = card.imageUrl,
+              let url = URL(string: raw),
+              url.scheme?.lowercased() == "https",
+              let (imgData, _) = try? await session.data(from: url),
+              let jpeg = makeThumbnailJPEG(from: imgData, maxPixelSize: 260) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? jpeg.write(to: file, options: .atomic)
+    }
+
+    static func fetchAndCache(selectedIndex: Int = 0, maxThumbnails: Int = 6) async -> [WidgetCard] {
+        var req = URLRequest(url: endpoint, timeoutInterval: 8)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        guard let (data, response) = try? await URLSession.shared.data(for: req),
+        guard let (data, response) = try? await session.data(for: req),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let decoded = try? JSONDecoder().decode(FeedResponse.self, from: data),
               let items = decoded.items, !items.isEmpty else {
@@ -236,30 +275,31 @@ private enum WidgetFeedFetcher {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        for start in stride(from: 0, to: cards.count, by: 4) {
+        // Persist cards.json immediately so WidgetKit never loses text data to image timeouts or memory limits.
+        if let json = try? JSONEncoder().encode(cards) {
+            try? json.write(to: cardsFile, options: .atomic)
+        }
+
+        // Prioritize thumbnails around the active card, max 2 concurrent fetches.
+        let safeSelected = cards.isEmpty ? 0 : ((selectedIndex % cards.count) + cards.count) % cards.count
+        var orderedIndices: [Int] = []
+        var seen = Set<Int>()
+        for offset in [0, 1, -1, 2, -2, 3] {
+            guard orderedIndices.count < maxThumbnails else { break }
+            let idx = ((safeSelected + offset) % cards.count + cards.count) % cards.count
+            if seen.insert(idx).inserted {
+                orderedIndices.append(idx)
+            }
+        }
+        let targetCards = orderedIndices.map { cards[$0] }
+        for start in stride(from: 0, to: targetCards.count, by: 2) {
             await withTaskGroup(of: Void.self) { group in
-                for card in cards[start..<min(start + 4, cards.count)] {
+                for card in targetCards[start..<min(start + 2, targetCards.count)] {
                     group.addTask {
-                        guard let file = WidgetSnapshot.imageFile(for: card.id),
-                              !FileManager.default.fileExists(atPath: file.path),
-                              let raw = card.imageUrl,
-                              let url = URL(string: raw),
-                              let (imgData, _) = try? await URLSession.shared.data(from: url),
-                              let image = UIImage(data: imgData) else {
-                            return
-                        }
-                        let scale = min(1, 300 / max(image.size.width, image.size.height, 1))
-                        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                        if let jpeg = image.preparingThumbnail(of: size)?.jpegData(compressionQuality: 0.8) {
-                            try? jpeg.write(to: file, options: .atomic)
-                        }
+                        await fetchThumbnailIfNeeded(for: card)
                     }
                 }
             }
-        }
-
-        if let json = try? JSONEncoder().encode(cards) {
-            try? json.write(to: cardsFile, options: .atomic)
         }
 
         let keep = Set(cards.compactMap { WidgetSnapshot.imageFile(for: $0.id)?.lastPathComponent })
@@ -285,7 +325,7 @@ struct LatestProvider: TimelineProvider {
             return
         }
         Task {
-            let cards = await WidgetFeedFetcher.fetchAndCache()
+            let cards = await WidgetFeedFetcher.fetchAndCache(selectedIndex: 0, maxThumbnails: context.isPreview ? 3 : 6)
             completion(LatestEntry(date: .now, cards: cards, selectedIndex: WidgetSnapshot.loadSelectedIndex(count: cards.count)))
         }
     }
@@ -301,10 +341,12 @@ struct LatestProvider: TimelineProvider {
             return
         }
 
+        let selectedIdx = WidgetSnapshot.loadSelectedIndex(count: max(1, cached.count))
         Task {
-            let cards = await WidgetFeedFetcher.fetchAndCache()
+            let cards = await WidgetFeedFetcher.fetchAndCache(selectedIndex: selectedIdx, maxThumbnails: 6)
             let idx = WidgetSnapshot.loadSelectedIndex(count: cards.count)
-            completion(Timeline(entries: [LatestEntry(date: .now, cards: cards, selectedIndex: idx)], policy: .after(nextRefresh)))
+            let retryAfter = cards.isEmpty ? Date().addingTimeInterval(120) : nextRefresh
+            completion(Timeline(entries: [LatestEntry(date: .now, cards: cards, selectedIndex: idx)], policy: .after(retryAfter)))
         }
     }
 }

@@ -11,6 +11,8 @@ struct OnyxShortcutsSheet: View {
     @State private var widgetCount = WidgetSnapshot.load().count
     @State private var cloudConfigured = OnyxSiriCloudStore.isConfigured
     @State private var requestedAutoSync = false
+    @State private var isSyncing = false
+    @State private var syncResetTask: Task<Void, Never>?
 
     private let shortcutsList: [(icon: String, title: String, phrase: String)] = [
         ("waveform.and.magnifyingglass", "Ask Onyx", "Ask Onyx Companion"),
@@ -30,13 +32,23 @@ struct OnyxShortcutsSheet: View {
                 Section("Ready to use") {
                     LabeledContent("Siri & Spotlight index", value: "\(indexedCount) items")
                     LabeledContent("Home Screen Widget", value: "\(widgetCount) cards")
+                    LabeledContent("Widget data", value: WidgetSnapshot.hasAppGroup ? "App Group" : "Direct cloud feed")
                     LabeledContent("Cloud Shortcuts", value: cloudConfigured ? "Auto-configured" : "Not linked")
                     Button {
-                        hardwareHub.requestNativeSync()
+                        triggerManualSync()
                     } label: {
-                        Label("Sync Inventory Now", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.subheadline.weight(.medium))
+                        HStack(spacing: 8) {
+                            if isSyncing {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                            }
+                            Text(isSyncing ? "Syncing Inventory..." : "Sync Inventory Now")
+                                .font(.subheadline.weight(.medium))
+                        }
                     }
+                    .disabled(isSyncing)
                 }
 
                 Section {
@@ -52,7 +64,7 @@ struct OnyxShortcutsSheet: View {
                 } header: {
                     Text("One-tap Shortcuts")
                 } footer: {
-                    Text("All 9 Onyx shortcuts are auto-installed by iOS. Tap the button above to view, pin, or edit them in Apple Shortcuts — no copy-pasting required.")
+                    Text("If Apple Shortcuts opens \"All Shortcuts\" empty on a sideloaded install, tap Back and check App Shortcuts -> Onyx Companion, or delete the app, reboot your iPhone, and reinstall the IPA so iOS re-indexes Metadata.appintents.")
                 }
 
                 Section("Included Shortcuts") {
@@ -88,11 +100,30 @@ struct OnyxShortcutsSheet: View {
             refreshStatus()
             if !requestedAutoSync && (indexedCount == 0 || widgetCount == 0) {
                 requestedAutoSync = true
-                hardwareHub.requestNativeSync()
+                triggerManualSync()
             }
+        }
+        .onDisappear {
+            syncResetTask?.cancel()
+            syncResetTask = nil
         }
         .onChange(of: hardwareHub.syncRevision) { _, _ in
             refreshStatus()
+            syncResetTask?.cancel()
+            syncResetTask = nil
+            isSyncing = false
+        }
+    }
+
+    private func triggerManualSync() {
+        isSyncing = true
+        syncResetTask?.cancel()
+        hardwareHub.requestNativeSync()
+        syncResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if !Task.isCancelled {
+                isSyncing = false
+            }
         }
     }
 

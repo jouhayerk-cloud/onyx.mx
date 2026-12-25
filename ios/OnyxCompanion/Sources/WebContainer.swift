@@ -38,7 +38,7 @@ public struct WebContainer: UIViewRepresentable {
             name: "onyxChat"
         )
 
-        configuration.userContentController.add(
+        configuration.userContentController.addScriptMessageHandler(
             context.coordinator.widgetBridge,
             contentWorld: .page,
             name: "onyxWidget"
