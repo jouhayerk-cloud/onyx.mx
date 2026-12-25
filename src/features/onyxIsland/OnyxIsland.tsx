@@ -10,7 +10,7 @@ import { useSheetDrag } from './useSheetDrag';
 import { tr } from '../../lib/i18n';
 import { setNativeCameraTriggerCovered } from '../../lib/companionHardware';
 import { islandModeAtom, islandPaneAtom, islandStackOpenAtom, islandChanDraftAtom, expressionForKind, islandDeployAtom, islandSizeAtom, type IslandReadout, type IslandPane, type IslandDeploy } from './islandState';
-import { SPRING, SPRING_BOUNCY, FACE_DEPLOY_DELAY_MS } from './motion/tokens';
+import { SPRING_EXPAND, SPRING_COLLAPSE, FACE_DEPLOY_DELAY_MS } from './motion/tokens';
 import { allToolsAtom, pinnedToolsAtom, isToolPinned, islandCommandsEnabledAtom } from '../../lib/toolRegistry';
 import type { ToolDescriptor } from '../../lib/toolRegistry';
 import { userAtom, activeViewAtom } from '../../lib/atoms';
@@ -115,7 +115,7 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
   const activeView = useAtomValue(activeViewAtom);
 
   const isReduced = useReducedMotion();
-  const transition = isReduced ? { duration: 0 } : mode === 'rest' ? SPRING_BOUNCY : SPRING;
+  const transition = isReduced ? { duration: 0 } : mode === 'rest' ? SPRING_COLLAPSE : SPRING_EXPAND;
 
   const islandRef = useRef<HTMLDivElement>(null);
   const faceBtnRef = useRef<HTMLButtonElement>(null);
@@ -556,9 +556,9 @@ export const OnyxIsland: React.FC<{ readout?: IslandReadout | null }> = ({ reado
               {docked && subRow.length > 0 && (
                 <div className="isl-subrow">
                   <div className="isl-subrow-track">
-                    {subRow.some(t => t.dock !== 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock !== 'right')} onRun={runTool} showLabels />}
+                    {subRow.some(t => t.dock !== 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock !== 'right')} onRun={runTool} showLabels emerge />}
                     {subRow.some(t => t.dock !== 'right') && subRow.some(t => t.dock === 'right') && <span className="isl-subrow-sep" aria-hidden="true" />}
-                    {subRow.some(t => t.dock === 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock === 'right')} onRun={runTool} showLabels />}
+                    {subRow.some(t => t.dock === 'right') && <IslandLaunchers tools={subRow.filter(t => t.dock === 'right')} onRun={runTool} showLabels emerge />}
                   </div>
                 </div>
               )}

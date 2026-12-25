@@ -30,8 +30,26 @@ final class OnyxChromeBridge: NSObject, WKScriptMessageHandler {
     }
 }
 
-private func onyxDockSpring(_ reduceMotion: Bool) -> Animation? {
-    reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)
+private func onyxDockExpandSpring(_ reduceMotion: Bool) -> Animation? {
+    reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.74)
+}
+
+private func onyxDockCollapseSpring(_ reduceMotion: Bool) -> Animation? {
+    reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 1.0)
+}
+
+/// MaterialGlass press treatment: grow slightly on press with an expressive spring, no dull gray flash.
+private struct OnyxGlassPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 1.08 : 1.0)
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.72),
+                value: configuration.isPressed
+            )
+    }
 }
 
 // MARK: - Top-Centre Local Model Status Dock
@@ -137,7 +155,7 @@ struct OnyxStatusIndicatorDock: View {
     }
 
     private func setExpanded(_ expanded: Bool) {
-        withAnimation(onyxDockSpring(reduceMotion)) {
+        withAnimation(expanded ? onyxDockExpandSpring(reduceMotion) : onyxDockCollapseSpring(reduceMotion)) {
             isExpanded = expanded
         }
     }
@@ -231,7 +249,8 @@ struct OnyxStatusIndicatorDock: View {
 // MARK: - Bottom-Right Camera & Reader Dock
 
 /// Liquid Glass half bubble peeking from the right edge, mirroring the web sidebar's bubble.
-/// Expands to reveal both Barcode/QR Reader and Camera capture buttons.
+/// Expands with MaterialGlass GlassFabMenu motion: Reader and Camera bead out as separate floating
+/// glass capsules while the anchor droplet morphs into an accented circular close button.
 struct OnyxCameraDock: View {
     @ObservedObject var hardwareHub: OnyxHardwareHub
     @State private var isExpanded = false
@@ -249,7 +268,7 @@ struct OnyxCameraDock: View {
     @ViewBuilder
     private var dockContainer: some View {
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
+            GlassEffectContainer(spacing: 10) {
                 dockContent
             }
         } else {
@@ -261,7 +280,6 @@ struct OnyxCameraDock: View {
     private var dockContent: some View {
         if isExpanded {
             expandedMenu
-                .onyxDockCardChrome(id: "camera-pill", namespace: glassNS)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 10)
                         .onEnded { value in
@@ -271,10 +289,9 @@ struct OnyxCameraDock: View {
                         }
                 )
                 .padding(.trailing, 8)
-                .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
         } else {
             collapsedBubble
-                .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
+                .transition(.scale(scale: 0.86, anchor: .bottomTrailing).combined(with: .opacity))
         }
     }
 
@@ -285,7 +302,7 @@ struct OnyxCameraDock: View {
             .foregroundStyle(.primary)
             .offset(x: -14)
             .frame(width: 76, height: 76)
-            .onyxDockCircleChrome(id: "camera-pill", namespace: glassNS)
+            .onyxDockCircleChrome(id: "camera-fab", namespace: glassNS)
             // 116 wide minus the 28 off-screen leaves an 88x100 hit area.
             .frame(width: 116, height: 100, alignment: .trailing)
             .contentShape(Rectangle())
@@ -307,58 +324,67 @@ struct OnyxCameraDock: View {
     }
 
     private var expandedMenu: some View {
-        VStack(spacing: 6) {
-            Button {
+        VStack(alignment: .trailing, spacing: 10) {
+            menuCapsule(
+                id: "camera-reader",
+                icon: "barcode.viewfinder",
+                title: "Reader",
+                accessibilityLabel: "Open Barcode and QR Reader"
+            ) {
                 setExpanded(false)
                 hardwareHub.openQuickScan()
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "barcode.viewfinder")
-                        .font(.system(size: 24, weight: .semibold))
-                    Text("Reader")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .foregroundStyle(.primary)
-                .frame(width: 76, height: 64)
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open Barcode and QR Reader")
 
-            Divider()
-                .frame(width: 40)
-
-            Button {
+            menuCapsule(
+                id: "camera-capture",
+                icon: "camera.fill",
+                title: "Camera",
+                accessibilityLabel: "Open Camera"
+            ) {
                 setExpanded(false)
                 hardwareHub.openQuickCamera()
-            } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 24, weight: .semibold))
-                    Text("Camera")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .foregroundStyle(.primary)
-                .frame(width: 76, height: 64)
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open Camera")
 
             Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 setExpanded(false)
             } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 76, height: 32)
-                    .contentShape(Rectangle())
+                Image(systemName: "xmark")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 56, height: 56)
+                    .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(OnyxGlassPressStyle())
+            .onyxDockAccentCircleChrome(id: "camera-fab", namespace: glassNS)
             .accessibilityLabel("Collapse Camera Menu")
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 8)
+        .padding(.bottom, 6)
+    }
+
+    private func menuCapsule(
+        id: String,
+        icon: String,
+        title: String,
+        accessibilityLabel: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 18)
+            .frame(height: 52)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(OnyxGlassPressStyle())
+        .onyxDockPillChrome(id: id, namespace: glassNS)
+        .transition(.scale(scale: 0.55, anchor: .bottomTrailing).combined(with: .opacity))
+        .accessibilityLabel(accessibilityLabel)
     }
 
     private func open() {
@@ -368,7 +394,7 @@ struct OnyxCameraDock: View {
     }
 
     private func setExpanded(_ expanded: Bool) {
-        withAnimation(onyxDockSpring(reduceMotion)) {
+        withAnimation(expanded ? onyxDockExpandSpring(reduceMotion) : onyxDockCollapseSpring(reduceMotion)) {
             isExpanded = expanded
         }
     }
@@ -383,7 +409,7 @@ private extension View {
             guard isExpanded.wrappedValue, !paused else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            withAnimation(onyxDockSpring(reduceMotion)) {
+            withAnimation(onyxDockCollapseSpring(reduceMotion)) {
                 isExpanded.wrappedValue = false
             }
         }
@@ -417,6 +443,23 @@ private extension View {
                 .overlay(
                     Circle()
                         .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                )
+        }
+    }
+
+    @ViewBuilder
+    func onyxDockAccentCircleChrome(id: String, namespace: Namespace.ID) -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .glassEffect(.regular.tint(Color.accentColor.opacity(0.28)).interactive(), in: .circle)
+                .glassEffectID(id, in: namespace)
+        } else {
+            self
+                .background(.ultraThinMaterial, in: Circle())
+                .background(Color.accentColor.opacity(0.18), in: Circle())
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 0.75)
                 )
         }
     }

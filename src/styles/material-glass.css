@@ -1,0 +1,65 @@
+/* Shared MaterialGlass shape & motion primitives (LiquidOnyx compliant).
+   Theme-aware via --lq-* tokens; no position: on liquid classes; no SVG backdrop filters. */
+
+.mg-pill {
+  border-radius: 999px;
+  transition:
+    border-radius 0.2s cubic-bezier(0.22, 1.24, 0.36, 1),
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.24s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.mg-pill:active:not(:disabled),
+.mg-pill.is-pressed:not(:disabled) {
+  border-radius: var(--mg-press-radius, 12px);
+  transform: scale(1.06);
+}
+
+.mg-pill[aria-pressed="true"],
+.mg-pill.is-active {
+  border-radius: var(--mg-active-radius, 12px);
+  background-color: color-mix(in srgb, var(--main-color, #00aeef) 24%, transparent);
+  color: var(--lq-ink, #fff);
+}
+
+.mg-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mg-btn-group > .mg-pill {
+  border-radius: 8px;
+}
+
+.mg-btn-group > .mg-pill:first-child {
+  border-start-start-radius: 999px;
+  border-end-start-radius: 999px;
+}
+
+.mg-btn-group > .mg-pill:last-child {
+  border-start-end-radius: 999px;
+  border-end-end-radius: 999px;
+}
+
+.mg-btn-group > .mg-pill:only-child {
+  border-radius: 999px;
+}
+
+.mg-btn-group > .mg-pill:active:not(:disabled),
+.mg-btn-group > .mg-pill[aria-pressed="true"],
+.mg-btn-group > .mg-pill.is-active {
+  border-radius: var(--mg-active-radius, 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-pill,
+  .mg-btn-group > .mg-pill {
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .mg-pill:active:not(:disabled),
+  .mg-pill.is-pressed:not(:disabled) {
+    transform: none;
+  }
+}

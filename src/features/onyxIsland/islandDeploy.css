@@ -192,7 +192,6 @@
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
-  animation: isl-subrow-in 0.3s ease both;
 }
 .isl-subrow::-webkit-scrollbar { display: none; }
 /* Tools children, a divider, Actions children, all in one row. Auto margins centre the row when it fits and let it scroll from the left edge when it does not. */

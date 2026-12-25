@@ -262,7 +262,7 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--lq-fill-control, rgba(255, 255, 255, 0.05));
   border: 1px solid var(--lq-rim-subtle, rgba(255, 255, 255, 0.1));
   color: var(--lq-ink, white);
@@ -272,14 +272,24 @@ html.lq-refraction { /* SVG refraction: opt-in test effect (add class lq-refract
   outline: none;
   flex-shrink: 0;
   white-space: nowrap;
+  transition: transform 0.24s cubic-bezier(0.22, 1.32, 0.36, 1), border-radius 0.2s cubic-bezier(0.22, 1.24, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
+}
+.utb-control:active:not(:disabled) {
+  transform: scale(1.05);
+  border-radius: 10px;
 }
 .utb-control:focus-visible {
   box-shadow: 0 0 0 2px var(--main-color, #00aeef);
 }
 .utb-control[aria-pressed="true"] {
+  border-radius: 10px;
   background: color-mix(in srgb, var(--main-color, #00aeef) 20%, transparent);
   border-color: color-mix(in srgb, var(--main-color, #00aeef) 50%, transparent);
   color: var(--main-color, #00aeef);
+}
+@media (prefers-reduced-motion: reduce) {
+  .utb-control { transition: background-color 0.12s ease, border-color 0.12s ease; }
+  .utb-control:active:not(:disabled) { transform: none; }
 }
 .utb-control.utb-icon-only {
   padding: 0;
