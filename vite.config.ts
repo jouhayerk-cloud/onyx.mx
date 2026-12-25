@@ -77,6 +77,8 @@ export default defineConfig(({ mode }) => {
                     'assets/StudioSettingsPortal-*.js',
                     // Label-printer designer iframe: needs Bluetooth hardware, not offline work.
                     'phomemo-designer/**',
+                    // 3D room pages and assets (HTML, GLB, USDZ, MP4): optional and large, never precache on mobile install.
+                    'models/3d/**',
                     // The 512 px icons are fetched by the installer through the manifest.
                     'icon-512.png',
                     'icon-maskable-512.png',

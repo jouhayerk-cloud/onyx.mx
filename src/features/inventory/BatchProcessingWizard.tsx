@@ -53,6 +53,7 @@ import {
 } from '../../lib/utils';
 import { exportCatalogPdf, CatalogArtifact } from '../../lib/pdfExport';
 import { getStoneStyleColors, generateFallbackMarketingHtml } from '../../lib/colorExtractor';
+import { ItemVideo } from '../../components/ItemVideo';
 import { SquareCropModal } from '../../components/SquareCropModal';
 import { sanitizeExcelRow } from '../../lib/xlsxUtils';
 import { validateCopy } from '../../lib/copyValidation';
@@ -1194,7 +1195,7 @@ function CatalogHub({ items, onClose }: { items: readonly any[]; onClose: () => 
                     <Field group label={tr('AI generated video')} aside={clips.length > 1 ? trf('{n} clips', { n: clips.length }) : undefined}>
                         <div className="hub-clips">
                             {clips.map((url, i) => (
-                                <video key={url} src={url} controls muted loop playsInline preload="metadata" aria-label={`${tr('Clip')} ${i + 1}`} />
+                                <ItemVideo key={url} src={url} embedClassName="w-full aspect-video" controls muted loop playsInline preload="metadata" aria-label={`${tr('Clip')} ${i + 1}`} />
                             ))}
                         </div>
                     </Field>

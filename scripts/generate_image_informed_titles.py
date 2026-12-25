@@ -251,6 +251,7 @@ def build_titles(item, photo_stats):
 
     top_val = String_clean(item.get('top_type') or item.get('top') or '').lower()
     top_str = 'Open Top' if top_val == 'open' else 'Closed Top' if top_val == 'closed' else ''
+    if not re.search(r'lamp|pendant|sconce', raw_type, re.I): top_str = ''  # open/closed top is lamps only
 
     if re.search(r'floor\s*lamp', raw_type, re.I):
         noun_invoice = 'Floor Lamp'

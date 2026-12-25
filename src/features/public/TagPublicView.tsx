@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { getProductCategoryAndType, normalizeInventoryData, onyxRound } from '../../lib/utils';
 import { vendors } from '../../lib/consts';
-import { fetchPublicArtifactRecord, PublicArtifactRecord } from '../../lib/artifactUtils';
+import { fetchPublicArtifactRecord, getItem3DInfo, PublicArtifactRecord } from '../../lib/artifactUtils';
+import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
+import { Model3DModal } from '../../components/Model3DModal';
 import {
     getAdvancedAxoDataUrl,
     getItemExtractedColors,
@@ -23,7 +25,9 @@ import {
     ZoomOut,
     FileDown,
     Loader2,
-    RotateCw
+    RotateCw,
+    Box,
+    View
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { decodeHexPngFromUrl } from '../../lib/hexMapStorage';
@@ -268,6 +272,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const [activeIndex, setActiveIndex] = useState(0);
     const [axoDataUrl, setAxoDataUrl] = useState<string | null>(null);
     const [lightboxOpen, setLightboxOpen] = useState(false);
+    const [model3dOpen, setModel3dOpen] = useState(false);
     const [copiedShare, setCopiedShare] = useState(false);
     const [theme, changeTheme] = useTagTheme();
     const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
@@ -472,6 +477,14 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
         return dims.length ? dims.join(' × ') + ' cm' : '';
     }, [record]);
     const weightStr = record?.specs.weightKg ? `${record.specs.weightKg} kg` : '';
+    const model3dInfo = useMemo(() => (record ? getItem3DInfo(record) : null), [record]);
+
+    const handleArClick = useCallback((e: React.MouseEvent<HTMLAnchorElement>) => {
+        const url = model3dInfo?.webUsdzUrl;
+        if (!url || !isNativeArAvailable()) return;
+        e.preventDefault();
+        void arPreview(url, mainTitleStr, shareUrl);
+    }, [model3dInfo?.webUsdzUrl, mainTitleStr, shareUrl]);
 
     // The item's catalog page as a PDF (landscape catalog layout, no summary), built in the browser from the public record.
     const handleDownloadPdf = useCallback(async () => {
@@ -641,6 +654,16 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                     onClose={() => setLightboxOpen(false)}
                 />
             )}
+            {model3dInfo?.viewerUrl && (
+                <Model3DModal
+                    isOpen={model3dOpen}
+                    onClose={() => setModel3dOpen(false)}
+                    viewerUrl={model3dInfo.viewerUrl}
+                    title={mainTitleStr}
+                    usdzUrl={model3dInfo.webUsdzUrl}
+                    arReady={model3dInfo.arReady}
+                />
+            )}
 
             {renderBar}
 
@@ -675,6 +698,31 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                                     </li>
                                 ))}
                             </ul>
+                        )}
+                        {(model3dInfo?.viewerUrl || model3dInfo?.webUsdzUrl) && (
+                            <div className="tv-3d-actions">
+                                {model3dInfo.viewerUrl && (
+                                    <button
+                                        type="button"
+                                        className="tv-3d-btn"
+                                        onClick={() => setModel3dOpen(true)}
+                                    >
+                                        <Box size={15} strokeWidth={2.2} aria-hidden="true" />
+                                        <span>{tr('View in 3D')}</span>
+                                    </button>
+                                )}
+                                {model3dInfo.webUsdzUrl && (
+                                    <a
+                                        rel="ar"
+                                        href={model3dInfo.webUsdzUrl}
+                                        className="tv-3d-btn tv-3d-btn--ar"
+                                        onClick={handleArClick}
+                                    >
+                                        <View size={15} strokeWidth={2.2} aria-hidden="true" />
+                                        <span>{model3dInfo.arReady ? tr('AR Ready') : tr('AR')}</span>
+                                    </a>
+                                )}
+                            </div>
                         )}
                     </div>
                 </section>

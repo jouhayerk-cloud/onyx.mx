@@ -62,6 +62,7 @@ import { WireframeCrate } from '../../components/CrateVisuals';
 import { rowWorkbook } from '../../lib/seasons';
 import { rowMatchesShape, rowMatchesMaterialColor } from '../../lib/smartFilters';
 import { rowMatchesContent } from '../../lib/aiContent';
+import { ItemVideo } from '../../components/ItemVideo';
 import { useDatabase, useTranslation } from '../../lib/hooks';
 import { calculateCodesAndPrices, normalizeInventoryData, handleFileUpload, readFileAsDataURL, getCleanImageUrl, isVideoFile, formatWeightImperial, formatDimensionsImperial, formatWeightMetricOnly, formatDimensionsMetricOnly, formatWeightImperialOnly, formatDimensionsImperialOnly, getStatusClass, extractFileId, collectAllImages, toTitleCase, extractItemHexString, getSizedImageUrl, isHeic, getRenderableHeicUrl } from '../../lib/utils';
 import { parseHexMapString } from '../../lib/axonometric';
@@ -83,7 +84,10 @@ import { WireframeIcon } from './InventoryArtifact';
 import { PackedCrateBadge } from './PackedCrateBadge';
 import { validateCopy } from '../../lib/copyValidation';
 import { COLOR_PALETTE, ALLOWED_SHOPIFY_COLORS } from '../../lib/colorExtractor';
-import { X, Edit2, ChevronDown, Menu, Filter, Upload, Video, Pencil, Maximize2, Trash2, ChevronLeft, ChevronRight, CheckCircle, ArrowUpDown, ArrowUp, ArrowDown, Layers, Box, Tag, FileText, CloudUpload, Check, Share2, Copy, LayoutList, LayoutGrid, Layout, QrCode, ScanBarcode, Printer, Nfc, Package, Truck, CreditCard, Link } from 'lucide-react';
+import { X, Edit2, ChevronDown, Menu, Filter, Upload, Video, Pencil, Maximize2, Trash2, ChevronLeft, ChevronRight, CheckCircle, ArrowUpDown, ArrowUp, ArrowDown, Layers, Box, View, Tag, FileText, CloudUpload, Check, Share2, Copy, LayoutList, LayoutGrid, Layout, QrCode, ScanBarcode, Printer, Nfc, Package, Truck, CreditCard, Link } from 'lucide-react';
+import { getItem3DInfo } from '../../lib/artifactUtils';
+import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
+import { Model3DModal } from '../../components/Model3DModal';
 import { tr } from '../../lib/i18n';
 import { Key } from '../../components/ui';
 import { ItemDetailsModal } from './ItemDetailsModal';
@@ -371,7 +375,7 @@ const FullscreenImageViewer = ({ src, mediaUrls = [], initialIdx = 0, onClose }:
                 </div>
             )}
             {isVideo ? (
-                <video preload="none" src={getCleanImageUrl(activeSrc)} controls autoPlay className="max-w-[90vw] max-h-[90vh] shadow-2xl rounded-2xl" onClick={(e) => e.stopPropagation()} />
+                <ItemVideo preload="none" src={activeSrc} controls autoPlay className="max-w-[90vw] max-h-[90vh] shadow-2xl rounded-2xl" onClick={(e) => e.stopPropagation()} />
             ) : (
                 <DriveImage loading="lazy" src={activeSrc} width={2048} alt="" draggable={false}
                     key={currentIdx}
@@ -438,11 +442,12 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
     const [isHoveringCard, setIsHoveringCard] = useState(false);
     const [isCutoutModalOpen, setIsCutoutModalOpen] = useState(false);
     const [is3dModalOpen, setIs3dModalOpen] = useState(false);
+    const [isRoom3dModalOpen, setIsRoom3dModalOpen] = useState(false);
     // Each drawer photo's width / height, read on load, so the gallery rows keep every photo's true shape.
     const [photoRatios, setPhotoRatios] = useState<Record<number, number>>({});
 
 
-    const mediaUrls = useMemo(() => {
+    const photoUrls = useMemo<string[]>(() => {
         const rawImages = norm.mediaUrls ? String(norm.mediaUrls).split(',').map(u => u.trim()).filter(Boolean) : [];
         if (norm.processed_media_urls) {
             const processedMediaStr = String(norm.processed_media_urls).trim();
@@ -465,6 +470,8 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
         }
         return rawImages;
     }, [norm.mediaUrls, norm.generatedPngUrl, norm.processed_media_urls, norm.video_gen, norm]);
+    // The item's generated clip goes after its photos, so the hero stays a photo.
+    const mediaUrls = useMemo(() => Array.from(new Set([...photoUrls, norm.videoGen].filter(Boolean) as string[])), [photoUrls, norm.videoGen]);
 
 
     const activeIdx = 0;
@@ -478,6 +485,33 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
     const metricWeightStr = formatWeightMetricOnly(norm.weightKg);
 
     const calculated = useMemo(() => calculateCodesAndPrices(norm, exchangeRate, '326'), [norm, exchangeRate]);
+    const model3dInfo = useMemo(() => getItem3DInfo(norm), [norm]);
+    const model3dBadge = model3dInfo ? (
+        <button
+            type="button"
+            onClick={(e) => {
+                e.stopPropagation();
+                if (model3dInfo.viewerUrl) setIsRoom3dModalOpen(true);
+            }}
+            title={model3dInfo.arReady ? tr("3D & AR Ready") : tr("View in 3D")}
+            aria-label={model3dInfo.arReady ? tr("3D & AR Ready") : tr("View in 3D")}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-black/55 backdrop-blur-md text-sky-200 border border-white/15 hover:bg-black/75 transition-colors cursor-pointer shrink-0"
+        >
+            <Box size={10} strokeWidth={2.25} aria-hidden="true" />
+            <span>{model3dInfo.webUsdzUrl || model3dInfo.arReady ? 'AR' : '3D'}</span>
+        </button>
+    ) : null;
+    const model3dTitle = calculated.bookBarcode || [norm.shape, norm.shortDescription].filter(Boolean).join(' ') || tr("3D Model");
+    const room3dModal = model3dInfo?.viewerUrl ? (
+        <Model3DModal
+            isOpen={isRoom3dModalOpen}
+            onClose={() => setIsRoom3dModalOpen(false)}
+            viewerUrl={model3dInfo.viewerUrl}
+            title={`${model3dTitle} · 3D`}
+            usdzUrl={model3dInfo.webUsdzUrl}
+            arReady={model3dInfo.arReady}
+        />
+    ) : null;
     const payStatus = getStatusClass(norm, partialPayIds, fullPayIds, requestedAcqIds);
     const col = payStatus === 'GREEN' ? '#22c55e' : payStatus === 'YELLOW' ? '#eab308' : payStatus === 'RED' ? '#ef4444' : payStatus === 'BLUE' ? '#38bdf8' : payStatus === 'PURPLE' ? '#a855f7' : 'transparent';
     const accentColor = col;
@@ -1000,6 +1034,31 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
             title={tr("View PNG cutouts & 3D axo")}>
             <Layers size={15} strokeWidth={2.25} aria-hidden="true" /><span>{tr("Cutouts")}</span>
         </button>
+        {model3dInfo?.viewerUrl && (
+            <button type="button"
+                onClick={(e) => {
+                    e.stopPropagation();
+                    setIsRoom3dModalOpen(true);
+                }}
+                title={tr("Open baked 3D room viewer")}>
+                <Box size={15} strokeWidth={2.25} aria-hidden="true" /><span>{tr("View in 3D")}</span>
+            </button>
+        )}
+        {model3dInfo?.webUsdzUrl && (
+            <a
+                rel="ar"
+                href={model3dInfo.webUsdzUrl}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isNativeArAvailable()) return;
+                    e.preventDefault();
+                    void arPreview(model3dInfo.webUsdzUrl!, model3dTitle);
+                }}
+                title={model3dInfo.arReady ? tr("Open in AR Quick Look (AR Ready)") : tr("Open in AR Quick Look")}
+            >
+                <View size={15} strokeWidth={2.25} aria-hidden="true" /><span>{model3dInfo.arReady ? tr("AR Ready") : tr("AR")}</span>
+            </a>
+        )}
         {IS_LOCAL_3D_VIEWER_ENABLED && (
             <button type="button"
                 onClick={(e) => {
@@ -1124,8 +1183,9 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     </div>
 
                     {/* TAG */}
-                    <div className="inv-c-tag flex items-center">
+                    <div className="inv-c-tag flex items-center gap-1.5">
                         {tagKey}
+                        {model3dBadge}
                     </div>
 
                     {/* TITLE — quantity, shape type, colour material, sizes and weight as one
@@ -1252,6 +1312,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                         item={item}
                     />
                 )}
+                {room3dModal}
             </div>
         );
     }
@@ -1490,6 +1551,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                             <div className="inv-xl-head">
                                 <div className="inv-xl-id">
                                     {tagKey}
+                                    {model3dBadge}
                                     {qtyChip}
                                     {payLed}
                                     {cardCodes(false)}
@@ -1528,6 +1590,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                         item={item}
                     />
                 )}
+                {room3dModal}
             </>
         );
     }
@@ -1572,6 +1635,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                 <div className="inv-card-body">
                     <div className="inv-card-id">
                         {tagKey}
+                        {model3dBadge}
                         {qtyChip}
                         {payLed}
                         {mxnPrice}
@@ -1601,6 +1665,7 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     item={item}
                 />
             )}
+            {room3dModal}
         </>
     );
 });

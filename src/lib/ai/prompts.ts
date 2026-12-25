@@ -486,7 +486,7 @@ export const TOP_DETECTION_SCHEMA = {
         top: {
             type: 'string',
             enum: ['open', 'closed', 'unknown'],
-            description: 'Whether the upper top of the vessel or lamp is open, closed, or unknown/unclear.',
+            description: 'Whether the upper top of the lamp is open, closed, or unknown/unclear.',
         },
     },
     required: ['top'],
@@ -498,7 +498,7 @@ export const TOP_DETECTION_SCHEMA = {
 export function buildTopDetectionPrompt(): BuiltPrompt {
     const prompt = `Inspect the stone item in this photograph.
 Focus specifically on its upper top end / aperture:
-- Answer "open" if the top of the lamp or vessel is open, hollow, concave, or an open aperture.
+- Answer "open" if the top of the lamp is open, hollow, concave, or an open aperture.
 - Answer "closed" if the top is capped, flat, solid stone, covered, or closed.
 - Answer "unknown" if the top cannot be clearly seen or is ambiguous from this angle.
 

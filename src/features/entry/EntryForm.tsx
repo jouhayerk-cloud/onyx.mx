@@ -24,7 +24,7 @@ import { Field, Input, Key, Segmented, Select, VendorPicker, cx } from '../../co
 import { VENDOR_CODES, movePhoto, photoKey, type EntryPhoto, type EntryState } from './entryModel';
 import { readPickedFiles } from './entryMedia';
 import { canonicalType } from '../../lib/canonicalType';
-import { isLampOrVesselFamily } from '../../lib/taxonomy/onyx826';
+import { needsTopFlag } from '../../lib/taxonomy/onyx826';
 import { detectTopFromPhoto } from '../../lib/ai/prompts';
 import { ShapeLibraryField } from './ShapeLibraryField';
 import { ShapeFigure } from './hairline/ShapeFigure';
@@ -164,7 +164,7 @@ export function EntryForm({
         onChange({ [k]: e.target.value } as Partial<EntryState>);
 
     const is826 = String(value.workbook || '').replace(/\D/g, '') === '826';
-    const showTopField = is826 && isLampOrVesselFamily(value.type, value.shape);
+    const showTopField = is826 && needsTopFlag(value.type, value.shape);
 
     const identityChecks = [
         Boolean(value.vendorId.trim()),
@@ -352,7 +352,7 @@ export function EntryForm({
         const list: string[] = [];
         if (value.shape) list.push(value.shape);
         if (value.type && value.type !== value.shape) list.push(value.type);
-        if (value.top) list.push(`${value.top} top`);
+        if (showTopField && value.top) list.push(`${value.top} top`);
         if (value.material) list.push(value.material);
         if (value.color) list.push(value.color);
         if (value.status && value.status !== DEFAULT_ENTRY_STATUS) list.push(String(el(value.status)));
@@ -361,7 +361,7 @@ export function EntryForm({
         if (value.weightKg) list.push(`${value.weightKg} kg`);
         if (value.price) list.push(`$${value.price} MXN`);
         return list;
-    }, [value.shape, value.type, value.top, value.material, value.color, value.status, value.widthCm, value.heightCm, value.lengthCm, value.weightKg, value.price]);
+    }, [showTopField, value.shape, value.type, value.top, value.material, value.color, value.status, value.widthCm, value.heightCm, value.lengthCm, value.weightKg, value.price]);
 
     const notesSummary = useMemo(() => {
         const list: string[] = [];

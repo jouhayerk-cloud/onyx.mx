@@ -287,7 +287,7 @@
     gap: 6px;
 }
 
-.ui-root .hub-clips video {
+.ui-root .hub-clips :is(video, iframe) {
     width: 100%;
     aspect-ratio: 16 / 9;
     border: 1px solid var(--ui-edge);

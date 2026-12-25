@@ -276,10 +276,12 @@ export type Database = {
         Row: {
           acquired_at: string | null
           acquired_by: string | null
+          ar_ready: boolean
           axo_icon_url: string | null
           top_type: string | null
           character_ai: string | null
           gallery_drive: Json | null
+          models_3d: Json | null
           invoice_title: string | null
           shopify_title: string | null
           canonical_type: string | null
@@ -360,10 +362,12 @@ export type Database = {
         Insert: {
           acquired_at?: string | null
           acquired_by?: string | null
+          ar_ready?: boolean
           axo_icon_url?: string | null
           top_type?: string | null
           character_ai?: string | null
           gallery_drive?: Json | null
+          models_3d?: Json | null
           invoice_title?: string | null
           shopify_title?: string | null
           canonical_type?: string | null
@@ -444,10 +448,12 @@ export type Database = {
         Update: {
           acquired_at?: string | null
           acquired_by?: string | null
+          ar_ready?: boolean
           axo_icon_url?: string | null
           top_type?: string | null
           character_ai?: string | null
           gallery_drive?: Json | null
+          models_3d?: Json | null
           invoice_title?: string | null
           shopify_title?: string | null
           canonical_type?: string | null

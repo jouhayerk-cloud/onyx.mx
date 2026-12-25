@@ -54,6 +54,10 @@ export const STUDIO_BLACK_RULE =
     `The photo is taken against a black studio background cloth with dark padding around it. ` +
     `That background is not the stone: name Black only when the stone itself is black.`;
 
+/** Open or closed top belongs to lamps only (owner, 24 Dec 2026); every other Type's prompt carries this. */
+export const NO_TOP_RULE =
+    `This piece is not a lamp: NEVER say or imply that its top is open or closed, in the title or the description, in any language.`;
+
 /** Grant, 21 Jul. finalize.ts also rewrites "Luminarie" via normalizeBrandTerms. */
 export const LAMP_RULE =
     `Do NOT use the word 'lamp'. ALL lamps MUST be described as 'Luminary' or 'Luminaries'.`;

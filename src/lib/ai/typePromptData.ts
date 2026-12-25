@@ -1125,7 +1125,7 @@ export const FAMILY_826_SPECS: readonly Family826Spec[] = [
             'Sentence 2: Surface character: pale, iridescent, or banded tones across the polished stone.',
             'Sentence 3: Placement: table centerpiece, console, shelf, or entry accent.',
         ],
-        vocabulary: ['Bowl', 'Tray', 'Canoe Tray', 'Plate', 'Basin', 'Vase', 'Open Top', 'Closed Top', 'Centerpiece', 'Display'],
+        vocabulary: ['Bowl', 'Tray', 'Canoe Tray', 'Plate', 'Basin', 'Vase', 'Centerpiece', 'Display'],
         forbidden: ['food', 'kitchen', 'microwave', 'dishwasher', 'water holding', 'hollow', 'lamp', 'luminary', 'lit', 'sales team'],
     },
     {

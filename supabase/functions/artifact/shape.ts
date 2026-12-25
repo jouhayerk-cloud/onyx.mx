@@ -117,6 +117,60 @@ export const num = (v: unknown): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+// ── 3D / AR metadata: public web fields only ─────────────────────────────────
+// Google Drive master IDs/links (drive_folder_id, drive_glb, drive_usdz) stay
+// authenticated-only and are stripped here by allow-list.
+const isSafeWebUrl = (u: unknown): u is string => {
+  if (typeof u !== 'string') return false
+  const s = u.trim()
+  return /^https?:\/\//i.test(s) || /^\.?\/models\/3d\//i.test(s)
+}
+
+export function publicModels3d(raw: unknown, arReadyFlag?: unknown) {
+  let obj: Record<string, unknown> | null = null
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>
+  } else if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) obj = parsed as Record<string, unknown>
+    } catch (_e) {
+      obj = null
+    }
+  }
+  if (!obj) return null
+
+  const rawSize = obj.size_cm && typeof obj.size_cm === 'object' && !Array.isArray(obj.size_cm)
+    ? (obj.size_cm as Record<string, unknown>)
+    : null
+  const size_cm = rawSize
+    ? {
+        x: num(rawSize.x),
+        height: num(rawSize.height),
+        z: num(rawSize.z),
+      }
+    : null
+  const source = obj.source === 'canoe_builder' || obj.source === 'hunyuan3d' ? obj.source : null
+  const triangles = num(obj.triangles)
+  const viewer_url = isSafeWebUrl(obj.viewer_url) ? obj.viewer_url.trim() : null
+  const web_glb_url = isSafeWebUrl(obj.web_glb_url) ? obj.web_glb_url.trim() : null
+  const web_usdz_url = isSafeWebUrl(obj.web_usdz_url) ? obj.web_usdz_url.trim() : null
+  const updated_at = typeof obj.updated_at === 'string' && obj.updated_at.trim() ? obj.updated_at.trim() : null
+  const ar_ready = typeof arReadyFlag === 'boolean' ? arReadyFlag : obj.ar_ready === true
+
+  if (!viewer_url && !web_glb_url && !web_usdz_url) return null
+  return {
+    ar_ready,
+    source,
+    viewer_url,
+    web_glb_url,
+    web_usdz_url,
+    size_cm: size_cm && (size_cm.x || size_cm.height || size_cm.z) ? size_cm : null,
+    triangles: triangles !== null ? Math.round(triangles) : null,
+    updated_at,
+  }
+}
+
 // ── Catalog (?catalogid=) ────────────────────────────────────────────────────
 // Shapes: CatalogCard and CatalogResponse in src/lib/catalogContract.ts (the test checks they match).
 

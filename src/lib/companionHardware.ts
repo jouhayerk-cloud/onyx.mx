@@ -384,6 +384,11 @@ export function setNativeTheme(theme: 'light' | 'dark'): void {
     getMessageHandlers()?.onyxChrome?.postMessage({ op: 'setTheme', theme });
 }
 
+/** Returns true when the native iOS Onyx Companion AR Quick Look handler (`onyxAR`) is registered. */
+export function isNativeArAvailable(): boolean {
+    return Boolean(getMessageHandlers()?.onyxAR);
+}
+
 /** Opens a .usdz in native AR Quick Look (Drive links allowed). Returns false outside the companion or on failure. */
 export async function arPreview(url: string, title?: string, canonicalUrl?: string): Promise<boolean> {
     const handler = getMessageHandlers()?.onyxAR;

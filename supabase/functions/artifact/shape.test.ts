@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import type { CatalogResponse } from "../../../src/lib/catalogContract.ts";
-import { catalogBody, catalogCard, catalogCode, retailFromCost } from "./shape.ts";
+import { catalogBody, catalogCard, catalogCode, publicModels3d, retailFromCost } from "./shape.ts";
 
 const RAW = "https://drive.google.com/uc?id=RAWRAWRAWRAWRAWRAWRAW1";
 const CLEAN = "https://drive.google.com/uc?id=CLEANCLEANCLEANCLEAN1";
@@ -96,4 +96,36 @@ Deno.test("not found and link code", () => {
   for (const bad of ["", "Winter2026", "EM826111MLF", "x7f3a9c2b51de", "7f3a9c2b51dex", "a-7f3a9c2b51d"]) {
     assertEquals(catalogCode(bad), null, bad);
   }
+});
+
+Deno.test("publicModels3d strips Drive master ids and unsafe fields", () => {
+  const safe = publicModels3d({
+    ar_ready: true,
+    source: "canoe_builder",
+    viewer_url: "./models/3d/EM826108OLX.html",
+    web_glb_url: "./models/3d/glb/EM826108OLX_best.glb",
+    web_usdz_url: "./models/3d/usdz/EM826108OLX.usdz",
+    drive_folder_id: "SECRET_FOLDER_1234567890",
+    drive_glb: { file_id: "SECRET_GLB_ID", url: "https://drive.google.com/uc?id=SECRET_GLB_ID", bytes: 5048576, sha256: "abc" },
+    drive_usdz: { file_id: "SECRET_USDZ_ID", url: "https://drive.google.com/uc?id=SECRET_USDZ_ID", bytes: 3834396, sha256: "def" },
+    size_cm: { x: 110, height: 11, z: 22 },
+    triangles: 63561,
+    updated_at: "2026-12-25T00:00:00Z",
+    extra_secret: "nope",
+  }, false);
+  assertEquals(safe, {
+    ar_ready: false,
+    source: "canoe_builder",
+    viewer_url: "./models/3d/EM826108OLX.html",
+    web_glb_url: "./models/3d/glb/EM826108OLX_best.glb",
+    web_usdz_url: "./models/3d/usdz/EM826108OLX.usdz",
+    size_cm: { x: 110, height: 11, z: 22 },
+    triangles: 63561,
+    updated_at: "2026-12-25T00:00:00Z",
+  });
+  const text = JSON.stringify(safe);
+  for (const secret of ["SECRET_FOLDER", "SECRET_GLB_ID", "SECRET_USDZ_ID", "drive.google.com", "extra_secret"]) {
+    assert(!text.includes(secret), `leaked: ${secret}`);
+  }
+  assertEquals(publicModels3d({ source: "canoe_builder", drive_folder_id: "ONLY_DRIVE" }), null);
 });

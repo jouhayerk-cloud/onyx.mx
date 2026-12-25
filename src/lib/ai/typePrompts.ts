@@ -15,6 +15,7 @@ import {
     CHARACTER_TONE_TOKENS,
     CHARACTER_POSITION_TOKENS,
     CHARACTER_FORBIDDEN_NOUNS,
+    NO_TOP_RULE,
 } from './vocabulary';
 import type { PipelineItem } from './item';
 import type { ContentField, BuiltPrompt } from './prompts';
@@ -172,8 +173,11 @@ ${COPY_BANNED_CLAIMS.join(', ')}`);
 export function typeGuidanceFor(item: PipelineItem, fields: readonly ContentField[] = ALL_CONTENT_FIELDS): string {
     const typeId = itemTypeId(item);
     const spec = promptSpecFor(typeId);
+    const isLamp = getOnyx826Entry(typeId || item.type, item.shape)?.family === 'lamps';
+    const noTop = !isLamp && (fields.includes('title') || fields.includes('body'));
     if (!spec) {
-        return genericGuidanceFor(item, fields);
+        const generic = genericGuidanceFor(item, fields);
+        return noTop ? `${generic}\n\n${NO_TOP_RULE}` : generic;
     }
 
     const sections: string[] = [];
@@ -247,6 +251,7 @@ ${item.vendorColor ? `- Recorded vendor colour is "${item.vendorColor}". Use the
     sections.push(`FORBIDDEN CLAIMS & WORDS:
 Never use the following words or claims unless explicitly stated in the record:
 ${allForbidden.join(', ')}`);
+    if (noTop) sections.push(NO_TOP_RULE);
 
     return sections.join('\n\n');
 }
@@ -293,8 +298,8 @@ export function typeGuidance826For(item: any): string {
 - Raw Shape: ${rawShape || 'unspecified'}
 - Dimensions: ${item.widthCm ?? item.width_cm ?? '?'} x ${item.heightCm ?? item.height_cm ?? '?'} x ${item.lengthCm ?? item.length_cm ?? '?'} cm
 - Weight: ${item.weightKg ? `${item.weightKg} kg` : 'not recorded (do NOT mention weight at all: never say it is unrecorded, unknown or unspecified)'}
-- Top: ${item.top || item.data?.top || 'not recorded'}
-- Vendor Colour: ${item.vendorColor || item.color || 'unspecified'}
+${entry?.family === 'lamps' ? `- Top: ${item.top || item.data?.top || 'not recorded'}
+` : ''}- Vendor Colour: ${item.vendorColor || item.color || 'unspecified'}
 - Approved Colours: [${approvedColors.join(', ')}]
 - Stated Process: ${processVal || 'none'}
 - Deterministic Invoice Title: "${invoiceTitle}"`);
@@ -320,7 +325,7 @@ export function typeGuidance826For(item: any): string {
 - Angle: ${famSpec.angle}
 - Structure:
 ${famSpec.structure.map((s, i) => `  ${i + 1}. ${s}`).join('\n')}
-- Vocabulary to use: ${famSpec.vocabulary.join(', ')}
+- Vocabulary to use: ${famSpec.vocabulary.filter(w => entry?.family === 'lamps' || !w.endsWith(' Top')).join(', ')}
 ${famSpec.lit ? '- Lighting: This piece is lit. Refer to it as Luminary and describe how light passes through translucent stone.' : '- Lighting: This piece is NOT lit. Do not claim light transmission, glowing, or translucency.'}`);
 
     // 4. Banned words and process gating
@@ -332,7 +337,8 @@ ${famSpec.lit ? '- Lighting: This piece is lit. Refer to it as Luminary and desc
 - Forbidden flowery/sales hype words (NEVER allowed): ${COPY_BANNED_HYPE_WORDS_826.join(', ')}
 - Process words: ${processRule}
 - Family-specific forbidden words: ${famSpec.forbidden.join(', ')}
-- Never tell the reader to confirm, verify or check anything with the team or sales team, and give no ordering, quoting or publication notes.`);
+${entry?.family === 'lamps' ? '' : `- ${NO_TOP_RULE}
+`}- Never tell the reader to confirm, verify or check anything with the team or sales team, and give no ordering, quoting or publication notes.`);
 
     return sections.join('\n\n');
 }

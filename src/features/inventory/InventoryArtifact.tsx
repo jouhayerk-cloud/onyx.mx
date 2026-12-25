@@ -38,11 +38,17 @@ import {
     ExternalLink,
     Box,
     Layers,
+    View,
+    HardDrive,
     Image as ImageIcon,
     Sparkles
 } from 'lucide-react';
+import { getItem3DInfo, type Item3DInfo } from '../../lib/artifactUtils';
+import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
+import { Model3DModal } from '../../components/Model3DModal';
 import { describeAxoIcon, getAxoIcon, peekAxoIcon } from '../../lib/axoIconCache';
 import { tr } from '../../lib/i18n';
+import { ItemVideo } from '../../components/ItemVideo';
 import { ItemTag, resolveItemTag } from '../../components/ui/ItemTag';
 import toast from '../onyxIsland/notify/toast';
 
@@ -189,7 +195,7 @@ const FullscreenImageViewer = ({ src, mediaUrls = [], initialIdx = 0, onClose }:
         <div className="fixed inset-0 z-100000 bg-black/95 backdrop-blur-3xl flex items-center justify-center animate-in fade-in duration-300" onClick={onClose}>
             <button onClick={onClose} className="absolute top-8 right-8 z-10 w-12 h-12 rounded-full border border-white/10 flex items-center justify-center text-white/40 hover:text-white transition-all"><X size={24} /></button>
             {isVideo ? (
-                <video src={getCleanImageUrl(activeSrc)} controls autoPlay className="max-w-[90vw] max-h-[90vh] rounded-2xl" onClick={(e) => e.stopPropagation()} />
+                <ItemVideo src={activeSrc} controls autoPlay className="max-w-[90vw] max-h-[90vh] rounded-2xl" onClick={(e) => e.stopPropagation()} />
             ) : (
                 <img key={currentIdx} src={getCleanImageUrl(activeSrc)} alt="" className="max-w-[90vw] max-h-[90vh] object-contain animate-in fade-in zoom-in-95 duration-300" onClick={(e) => e.stopPropagation()} />
             )}
@@ -230,6 +236,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
     );
 
     const [showViewer, setShowViewer] = useState(false);
+    const [active3dModel, setActive3dModel] = useState<{ info: Item3DInfo; title: string } | null>(null);
     const [viewerIdx, setViewerIdx] = useState(0);
     const [viewerUrls, setViewerUrls] = useState<string[]>([]);
     const [selectedEmbeddedId, setSelectedEmbeddedId] = useState<string | null>(null);
@@ -465,6 +472,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
             const tagParts = !isLog ? resolveItemTag(rawData, { exchangeRate, workbook: book }) : null;
             const displayTag = tagParts?.barcode || calculated.bookBarcode || String(norm.id || '');
             const media = isLog ? { photos: [], cutouts: [], all: [] } : collectArtifactMedia(norm, rawData);
+            const model3d = !isLog ? getItem3DInfo(rawData) : null;
             const activeMediaList = embeddedMediaTab === 'cutout' ? media.cutouts : media.all;
             const heroUrl = activeMediaList[0];
 
@@ -610,7 +618,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                     <WireframeIcon item={norm} color={tagParts?.color} />
                                 </div>
                             ) : isVideoFile(heroUrl) ? (
-                                <video src={heroUrl} controls className="w-full h-full object-contain" />
+                                <ItemVideo src={heroUrl} controls className="w-full h-full object-contain" embedClassName="w-full h-full" />
                             ) : (
                                 <img
                                     src={heroUrl}
@@ -638,6 +646,33 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
 
                     {/* Action strip */}
                     <div className="flex items-center gap-1.5 flex-wrap">
+                        {model3d?.viewerUrl && (
+                            <button
+                                type="button"
+                                onClick={() => setActive3dModel({ info: model3d, title: displayTag })}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
+                                style={{ background: 'var(--ui-raise)', color: 'var(--ui-ink)', border: '1px solid var(--ui-edge)' }}
+                            >
+                                <Box size={13} aria-hidden="true" />
+                                <span>{tr('View in 3D')}</span>
+                            </button>
+                        )}
+                        {model3d?.webUsdzUrl && (
+                            <a
+                                rel="ar"
+                                href={model3d.webUsdzUrl}
+                                onClick={(e) => {
+                                    if (!isNativeArAvailable()) return;
+                                    e.preventDefault();
+                                    void arPreview(model3d.webUsdzUrl!, displayTag);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold"
+                                style={{ background: 'var(--ui-raise)', color: 'var(--ui-accent-text)', border: '1px solid var(--ui-edge)' }}
+                            >
+                                <View size={13} aria-hidden="true" />
+                                <span>{model3d.arReady ? tr('AR Ready') : tr('AR')}</span>
+                            </a>
+                        )}
                         {onStageForPrint && (
                             <button
                                 type="button"
@@ -683,6 +718,39 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                             </button>
                         )}
                     </div>
+                    {!isPublicLike && model3d && (model3d.driveGlb || model3d.driveUsdz) && (
+                        <div
+                            className="flex items-center gap-2 flex-wrap px-2.5 py-1.5 rounded-lg text-[11px]"
+                            style={{ background: 'var(--ui-well)', border: '1px solid var(--ui-edge)', color: 'var(--ui-dim)' }}
+                        >
+                            <HardDrive size={12} aria-hidden="true" />
+                            <span className="font-semibold" style={{ color: 'var(--ui-ink)' }}>{tr('Drive Masters')}:</span>
+                            {model3d.driveGlb && (
+                                <a
+                                    href={model3d.driveGlb.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 hover:underline"
+                                    style={{ color: 'var(--ui-accent-text)' }}
+                                >
+                                    <span>GLB</span>
+                                    <ExternalLink size={10} aria-hidden="true" />
+                                </a>
+                            )}
+                            {model3d.driveUsdz && (
+                                <a
+                                    href={model3d.driveUsdz.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 hover:underline"
+                                    style={{ color: 'var(--ui-accent-text)' }}
+                                >
+                                    <span>USDZ</span>
+                                    <ExternalLink size={10} aria-hidden="true" />
+                                </a>
+                            )}
+                        </div>
+                    )}
                 </div>
             );
         };
@@ -695,6 +763,16 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                         mediaUrls={viewerUrls}
                         initialIdx={viewerIdx}
                         onClose={() => setShowViewer(false)}
+                    />
+                )}
+                {active3dModel?.info.viewerUrl && (
+                    <Model3DModal
+                        isOpen
+                        onClose={() => setActive3dModel(null)}
+                        viewerUrl={active3dModel.info.viewerUrl}
+                        title={active3dModel.title}
+                        usdzUrl={active3dModel.info.webUsdzUrl}
+                        arReady={active3dModel.info.arReady}
                     />
                 )}
 
@@ -775,6 +853,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                             const payStatus = !isLog ? getStatusClass(norm as any, partialPayIds, fullPayIds) : (data.pay_req === 'true' || data.pay_req === 'paid' ? 'GREEN' : (data.cost_mxn > 0 ? 'YELLOW' : 'BLUE'));
                             const accentColor = payStatus === 'GREEN' ? '#22c55e' : payStatus === 'YELLOW' ? '#eab308' : payStatus === 'RED' ? '#ef4444' : '#38bdf8';
                             const media = !isLog ? collectArtifactMedia(norm, data) : { all: [] as string[] };
+                            const row3d = !isLog ? getItem3DInfo(data) : null;
                             const mainImageUrl = media.all[0] || null;
                             const itemKey = String(item.row || norm.id);
                             const isSelected = !onItemClick && selectedEmbeddedId === itemKey;
@@ -807,6 +886,15 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                             style={{ backgroundColor: accentColor }}
                                             title={getStatusLabel(payStatus || '')}
                                         />
+                                        {row3d && (
+                                            <span
+                                                className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-black/65 backdrop-blur-md text-sky-200 border border-white/15"
+                                                title={row3d.arReady ? tr('3D & AR Ready') : tr('3D Model Available')}
+                                            >
+                                                <Box size={9} aria-hidden="true" />
+                                                {row3d.webUsdzUrl || row3d.arReady ? 'AR' : '3D'}
+                                            </span>
+                                        )}
                                     </div>
                                     <div className="flex flex-col gap-1 min-w-0 flex-1">
                                         <div className="flex items-center justify-between gap-2">
@@ -898,6 +986,7 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                         const payStatus = !isLog ? getStatusClass(norm as any, partialPayIds, fullPayIds) : (data.pay_req === 'true' || data.pay_req === 'paid' ? 'GREEN' : (data.cost_mxn > 0 ? 'YELLOW' : 'BLUE'));
                         const accentColor = payStatus === 'GREEN' ? '#22c55e' : payStatus === 'YELLOW' ? '#eab308' : payStatus === 'RED' ? '#ef4444' : '#38bdf8';
                         const media = !isLog ? collectArtifactMedia(norm, data) : { all: [] as string[] };
+                        const card3d = !isLog ? getItem3DInfo(data) : null;
                         const mainImageUrl = media.all[0] || null;
                         const vendorColor = resolveVendorColor(norm.vendor);
 
@@ -933,6 +1022,12 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
                                     <div className="absolute top-6 left-8 flex items-center gap-2">
                                         <div className={`rounded-full ${displayMode === 'gallery' ? 'w-3 h-3' : 'w-2 h-2'}`} style={{ backgroundColor: accentColor, boxShadow: `0 0 10px ${accentColor}` }} />
                                         <span className={`${displayMode === 'gallery' ? 'text-xs' : 'text-[9px]'} font-black uppercase tracking-widest text-white/50 group-hover:text-white/80`}>{getStatusLabel(payStatus || '')}</span>
+                                        {card3d && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-black/55 backdrop-blur-md text-sky-200 border border-white/15">
+                                                <Box size={10} aria-hidden="true" />
+                                                <span>{card3d.webUsdzUrl || card3d.arReady ? 'AR' : '3D'}</span>
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                                 <div className="p-4 flex flex-col gap-4">
@@ -1002,6 +1097,16 @@ export const InventoryArtifactInner: React.FC<InventoryArtifactProps> = ({
         <div className={containerClasses}>
             {!isSidebar && <div className="absolute inset-0 bg-black/50 backdrop-blur-[80px]" onClick={onClose} />}
             {showViewer && <FullscreenImageViewer src={viewerUrls[viewerIdx]} mediaUrls={viewerUrls} initialIdx={viewerIdx} onClose={() => setShowViewer(false)} />}
+            {active3dModel?.info.viewerUrl && (
+                <Model3DModal
+                    isOpen
+                    onClose={() => setActive3dModel(null)}
+                    viewerUrl={active3dModel.info.viewerUrl}
+                    title={active3dModel.title}
+                    usdzUrl={active3dModel.info.webUsdzUrl}
+                    arReady={active3dModel.info.arReady}
+                />
+            )}
             {artifactContent}
         </div>, document.body
     );

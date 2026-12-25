@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
-import { catalogBody, cleanImageUrl, cutoutImages, isHttp, catalogCode, isVideo, num, processedImages, retailFromCost } from "./shape.ts"
+import { catalogBody, cleanImageUrl, cutoutImages, isHttp, catalogCode, isVideo, num, processedImages, publicModels3d, retailFromCost } from "./shape.ts"
 import { fullHexMapFor } from "../_shared/hexMapPreview.ts"
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ""
@@ -29,6 +29,7 @@ const PUBLIC_FIELDS = [
   'generated_color', 'generated_type',
   'media_urls', 'processed_media_urls', 'generated_png_url', 'generated_svg_url',
   'generated_image_urls', 'axo_icon_url', 'spatial_masks',
+  'models_3d', 'ar_ready',
   'status', 'book_barcode', 'book_retail', 'book_aq_code', 'book_land_code'
 ].join(',')
 
@@ -80,6 +81,8 @@ function publicArtifact(item: Record<string, unknown>) {
   const bandShades = typeof pmuObj['_band_shades'] === 'string' && pmuObj['_band_shades'].trim()
     ? pmuObj['_band_shades'].trim()
     : null
+  const models3d = publicModels3d(item.models_3d, item.ar_ready)
+  const arReady = models3d ? models3d.ar_ready : item.ar_ready === true
 
   return {
     tag,
@@ -111,6 +114,8 @@ function publicArtifact(item: Record<string, unknown>) {
     hexPngUrl,
     hexPngDims,
     bandShades,
+    arReady,
+    models3d,
   }
 }
 
@@ -298,6 +303,9 @@ serve(async (req) => {
       delete legacy.spatial_masks
       delete legacy.book_aq_code
       delete legacy.book_land_code
+      delete legacy.models_3d
+      legacy.ar_ready = artifact.arReady
+      if (artifact.models3d) legacy.models_3d = artifact.models3d
       legacy.media_urls = artifact.images.join(',')
       legacy.generated_png_url = null
       legacy.generated_image_urls = null

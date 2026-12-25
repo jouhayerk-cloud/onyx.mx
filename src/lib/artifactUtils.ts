@@ -47,6 +47,169 @@ async function fetchPublicArtifact(tagId: string): Promise<any | null> {
  * so they cannot reach this page by any path — which a signed-in visitor's
  * `select('*')` through resolveArtifact used to allow.
  */
+export interface DriveFileRef {
+    file_id: string;
+    url: string;
+    bytes?: number | null;
+    sha256?: string | null;
+}
+
+export interface Model3DSizeCm {
+    x?: number | null;
+    height?: number | null;
+    z?: number | null;
+}
+
+export interface PublicModels3D {
+    ar_ready: boolean;
+    source: 'canoe_builder' | 'hunyuan3d' | string | null;
+    viewer_url: string | null;
+    web_glb_url: string | null;
+    web_usdz_url: string | null;
+    size_cm?: Model3DSizeCm | null;
+    triangles?: number | null;
+    updated_at?: string | null;
+}
+
+export interface ItemModels3D extends PublicModels3D {
+    drive_folder_id?: string | null;
+    drive_glb?: DriveFileRef | null;
+    drive_usdz?: DriveFileRef | null;
+}
+
+export interface Item3DInfo {
+    tag: string;
+    hasModel: boolean;
+    arReady: boolean;
+    source: string | null;
+    viewerUrl: string | null;
+    webGlbUrl: string | null;
+    webUsdzUrl: string | null;
+    driveFolderId: string | null;
+    driveGlb: DriveFileRef | null;
+    driveUsdz: DriveFileRef | null;
+    sizeCm: Model3DSizeCm | null;
+    triangles: number | null;
+    updatedAt: string | null;
+    isStaticFallback: boolean;
+}
+
+// Explicit allow-list of items with real baked GLB/room pages in public/models/3d/ (NOT the 203 legacy procedural HTML stubs).
+// Canonical RC1 room template: public/models/3d/JM82629HXA.html (EM826108OLX.html is an older Dec 15 build queued for regeneration from it).
+const KNOWN_STATIC_3D_MODELS: Record<string, { source: 'canoe_builder' | 'hunyuan3d'; viewer_url: string; web_glb_url: string }> = {
+    JM82629HXA: {
+        source: 'canoe_builder',
+        viewer_url: './models/3d/JM82629HXA.html',
+        web_glb_url: './models/3d/glb/JM82629HXA_best.glb',
+    },
+    EM826108OLX: {
+        source: 'canoe_builder',
+        viewer_url: './models/3d/EM826108OLX.html',
+        web_glb_url: './models/3d/glb/EM826108OLX_best.glb',
+    },
+};
+
+function resolveWeb3DUrl(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '/');
+    if (trimmed.startsWith('./')) return `${base}${trimmed.slice(2)}`;
+    if (trimmed.startsWith('/')) return `${base}${trimmed.slice(1)}`;
+    return `${base}${trimmed}`;
+}
+
+function parseModels3DObject(raw: unknown): ItemModels3D | null {
+    if (!raw) return null;
+    if (typeof raw === 'object' && !Array.isArray(raw)) return raw as ItemModels3D;
+    if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+        try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as ItemModels3D;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+function parseDriveRef(raw: unknown): DriveFileRef | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const o = raw as Record<string, unknown>;
+    const fileId = typeof o.file_id === 'string' ? o.file_id.trim() : '';
+    const url = typeof o.url === 'string' ? o.url.trim() : (fileId ? `https://drive.google.com/uc?export=download&id=${fileId}` : '');
+    if (!fileId && !url) return null;
+    return {
+        file_id: fileId,
+        url,
+        bytes: typeof o.bytes === 'number' && Number.isFinite(o.bytes) ? o.bytes : null,
+        sha256: typeof o.sha256 === 'string' ? o.sha256 : null,
+    };
+}
+
+/**
+ * Resolves 3D/AR model metadata for either a DB inventory row (normalized or raw),
+ * a PublicArtifactRecord, or an authenticated viewer item. Falls back gracefully to
+ * known checked-in room viewer pages when models_3d has not been synced yet.
+ */
+export function getItem3DInfo(item: any): Item3DInfo | null {
+    if (!item || typeof item !== 'object') return null;
+    const raw = item.rawItem || item.data || item;
+    const tag = String(item.tag || raw.book_barcode || item.book_barcode || raw.item_id || item.item_id || '').trim().toUpperCase();
+    const parsed = parseModels3DObject(item.models3d ?? item.models_3d ?? raw.models3d ?? raw.models_3d);
+    const arReadyFlag = Boolean(item.arReady ?? item.ar_ready ?? raw.arReady ?? raw.ar_ready ?? parsed?.ar_ready);
+
+    if (parsed) {
+        const viewerUrl = resolveWeb3DUrl(parsed.viewer_url);
+        const webGlbUrl = resolveWeb3DUrl(parsed.web_glb_url);
+        const webUsdzUrl = resolveWeb3DUrl(parsed.web_usdz_url);
+        const driveGlb = parseDriveRef(parsed.drive_glb);
+        const driveUsdz = parseDriveRef(parsed.drive_usdz);
+        const hasModel = Boolean(viewerUrl || webGlbUrl || webUsdzUrl || driveGlb || driveUsdz);
+        if (hasModel) {
+            return {
+                tag,
+                hasModel,
+                arReady: arReadyFlag,
+                source: typeof parsed.source === 'string' ? parsed.source : null,
+                viewerUrl,
+                webGlbUrl,
+                webUsdzUrl,
+                driveFolderId: typeof parsed.drive_folder_id === 'string' ? parsed.drive_folder_id : null,
+                driveGlb,
+                driveUsdz,
+                sizeCm: parsed.size_cm && typeof parsed.size_cm === 'object' ? parsed.size_cm : null,
+                triangles: typeof parsed.triangles === 'number' && Number.isFinite(parsed.triangles) ? parsed.triangles : null,
+                updatedAt: typeof parsed.updated_at === 'string' ? parsed.updated_at : null,
+                isStaticFallback: false,
+            };
+        }
+    }
+
+    const fallback = tag ? KNOWN_STATIC_3D_MODELS[tag] : undefined;
+    if (fallback) {
+        return {
+            tag,
+            hasModel: true,
+            arReady: arReadyFlag,
+            source: fallback.source,
+            viewerUrl: resolveWeb3DUrl(fallback.viewer_url),
+            webGlbUrl: resolveWeb3DUrl(fallback.web_glb_url),
+            webUsdzUrl: null,
+            driveFolderId: null,
+            driveGlb: null,
+            driveUsdz: null,
+            sizeCm: null,
+            triangles: null,
+            updatedAt: null,
+            isStaticFallback: true,
+        };
+    }
+
+    return null;
+}
+
 export interface PublicArtifactRecord {
     tag: string;
     vendor: string;
@@ -72,6 +235,8 @@ export interface PublicArtifactRecord {
     hexPngUrl?: string | null;
     hexPngDims?: string | null;
     bandShades?: string | null;
+    arReady?: boolean;
+    models3d?: PublicModels3D | null;
     marketingHtml?: string | null;
     rawItem?: any;
 }
@@ -161,6 +326,8 @@ export async function fetchPublicArtifactRecord(tagId: string): Promise<PublicAr
                 hexPngUrl,
                 hexPngDims,
                 bandShades,
+                arReady: Boolean(d.ar_ready ?? d.arReady),
+                models3d: parseModels3DObject(d.models_3d ?? d.models3d),
                 marketingHtml: genDesc || null,
                 rawItem: d,
             };

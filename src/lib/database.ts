@@ -11,13 +11,13 @@ import type { Database } from './database.types';
 // 120x120 hex maps (~0.5 MB a row) and made select('*') hit the statement timeout (4 Dec 2026). Readers fall back
 // to processed_media_urls._pixel_map_hex; screens that need the per-photo maps read the row by id.
 const INVENTORY_SYNC_COLUMN_LIST = [
-    'acquired_at', 'acquired_by', 'axo_icon_url', 'top_type', 'character_ai', 'invoice_title', 'shopify_title',
+    'acquired_at', 'acquired_by', 'ar_ready', 'axo_icon_url', 'top_type', 'character_ai', 'invoice_title', 'shopify_title',
     'canonical_type', 'process_type', 'copy_status', 'reviewed_by', 'reviewed_at', 'book_acquisition',
     'book_aq_code', 'book_barcode', 'book_land_code', 'book_landed', 'book_retail', 'color', 'crate_id',
     'created_at', 'created_by', 'description', 'detailed_description', 'expires', 'generated_color',
     'generated_description', 'generated_image_urls', 'generated_png_url', 'generated_svg_url', 'generated_type',
     'height_cm', 'hidden_reason', 'id', 'invoice_id', 'is_client_visible', 'is_hidden', 'item_id', 'item_number',
-    'labels_printed_total', 'length_cm', 'lifecycle_status', 'marked_by', 'material', 'media_urls', 'ocr_raw_text',
+    'labels_printed_total', 'length_cm', 'lifecycle_status', 'marked_by', 'material', 'media_urls', 'models_3d', 'ocr_raw_text',
     'pack_date', 'packing_status', 'pay_date', 'pay_req', 'payment_ids', 'payment_requested_at', 'payment_status',
     'price_mxn', 'print_date', 'print_job_checksum', 'print_job_count', 'print_job_id', 'processed_media_urls',
     'quantity', 'rating', 'sent_date', 'sent_manifest_id', 'sent_notes', 'sent_pack', 'shape', 'shipped',
@@ -195,7 +195,7 @@ const itemSegmentationSchema = {
 
 const inventorySchema = {
     title: 'inventory schema',
-    version: 20,
+    version: 21,
     primaryKey: 'id',
     type: 'object',
     properties: {
@@ -224,7 +224,7 @@ const inventorySchema = {
         media_urls: { type: ['string', 'null'] },
         short_description: { type: ['string', 'null'] },
         processed_media_urls: { type: ['string', 'null'] },
-        top_type: { type: ['string', 'null'] },   // 826 open | closed top (lamps, vessels)
+        top_type: { type: ['string', 'null'] },   // 826 open | closed top (lamps only)
         // 826 AI copy and character columns (owner SQL, AI_PROCESS_826_PLAN). Nullable; the next sync fills them in.
         character_ai: { type: ['string', 'null'] },
         invoice_title: { type: ['string', 'null'] },
@@ -283,6 +283,8 @@ const inventorySchema = {
         is_hidden: { type: ['boolean', 'null'] },
         hidden_reason: { type: ['string', 'null'] },
         payment_ids: { type: ['string', 'null'] },
+        models_3d: { type: ['object', 'string', 'null'] },
+        ar_ready: { type: ['boolean', 'null'] },
         updated_at: { type: ['string', 'null'] },
         video_gen: { type: ['string', 'null'] }
     }
@@ -405,11 +407,14 @@ const createDatabase = async () => {
                     // so existing docs pass through and the next sync fills
                     // them in.
                     18: (oldDoc) => oldDoc,
-                    // 19: top_type (open | closed) for 826 lamps and vessels; nullable, the next sync fills it in
+                    // 19: top_type (open | closed) for 826 lamps; nullable, the next sync fills it in
                     19: (oldDoc) => oldDoc,
                     // 20: 826 AI columns (character_ai, invoice_title, shopify_title, canonical_type, process_type,
                     // copy_status, reviewed_by, reviewed_at). All nullable, so existing docs pass through.
                     20: (oldDoc) => oldDoc,
+                    // 21: 3D/AR columns (models_3d, ar_ready). Requires migration 20261225000000_inventory_3d_models.sql
+                    // before deploying this build; nullable so existing docs pass through.
+                    21: (oldDoc) => oldDoc,
                 }
             },
             // New collection, so it starts at version 0 with no migration

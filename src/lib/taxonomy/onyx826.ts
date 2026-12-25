@@ -150,7 +150,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} {Type}, {Top}, {Size} cm',
       shopify: '{Size} {Colour} {Material} Decorative Bowl - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'Top for bowls: confirm all bowls are open top (Q8 family, open). 18 bowls in 826 lack the field.',
   },
   {
@@ -168,7 +168,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Canoe Tray, {Top}, {Length} x {Width} x {Height} cm',
       shopify: '{Size} {Colour} {Material} Canoe Tray - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'Owner rule: canoes are always Decorative Trays. Width = long axis in the record (KB 2).',
   },
   {
@@ -186,7 +186,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Tray, {Top}, {Size} cm',
       shopify: '{Colour} {Material} Decorative Tray - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'Q3 decided: kept as its own id (not folded into plate).',
   },
   {
@@ -204,7 +204,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Plate, {Top}, {Size} cm',
       shopify: '{Size} {Colour} {Material} Decorative Plate - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'The "tray" alias is removed from plate (it belongs to tray).',
   },
   {
@@ -222,7 +222,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Basin, {Top}, {Size} cm',
       shopify: '{Colour} {Material} Vessel Sink Basin - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'VERIFY category path (not in the exact list checked). Client commissions: basin only when shape is Basin; names never shown.',
   },
   {
@@ -240,7 +240,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Sink, {Top}, {Size} cm',
       shopify: '{Colour} {Material} Sink - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'VERIFY category path. Proposed: fold into basin with shape Sink (decide with Q3 follow-up).',
   },
   {
@@ -276,7 +276,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Vase, {Top}, {Size} cm',
       shopify: '{Colour} {Material} Vase - {Feature}',
     },
-    openTop: 'required',
+    openTop: 'not-needed',
     note: 'Owner decision Q4: category fixed to Vases (verified path).',
   },
   {
@@ -294,7 +294,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Shot Glass, {Top}, {Size} cm',
       shopify: '{Colour} {Material} Shot Glass - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'Owner decision Q4: category Drinkware > Shot Glasses (verified). Product type decided by Q11 (to confirm with Grant).',
   },
 
@@ -720,7 +720,7 @@ export const ONYX826_TAXONOMY: readonly OnyxTaxonomyEntry[] = [
       invoice: '{Colour} {Material} Candleholder, {Top}, {Size} cm',
       shopify: '{Colour} {Material} Candleholder - {Feature}',
     },
-    openTop: 'required-confirm',
+    openTop: 'not-needed',
     note: 'Owner decision Q4: category Candle Holders (verified path under Home Fragrance Accessories).',
   },
   {
@@ -782,10 +782,8 @@ export const COLOUR_PATTERN_RULE = {
 export const TOP_FIELD = {
   name: 'top',
   values: ['open', 'closed'] as const,
-  requiredFor: [
-    'pendant', 'table-lamp', 'floor-lamp', 'bowl', 'canoe', 'tray', 'plate',
-    'basin', 'sink', 'vase', 'shot-glass', 'candleholder',
-  ] as const,
+  // Lamps only (owner, 24 Dec 2026): vessels and other Types never state an open or closed top.
+  requiredFor: ['pendant', 'table-lamp', 'floor-lamp'] as const,
   status: 'DECIDED (Q10): intake field (Add Entry and vendor XLSX) plus AI pre-fill from the item photo when empty, with a person confirming.',
   prefill: 'ai-from-photo-then-human-confirm',
 } as const;
@@ -839,21 +837,12 @@ export function getOnyx826Entry(typeIdOrAlias: unknown, shape?: unknown): OnyxTa
 }
 
 /**
- * Returns true if the type needs an open/closed top specification (lamps and vessels).
+ * Returns true if the type needs an open/closed top specification (lamps only).
  */
 export function needsTopFlag(typeIdOrAlias: unknown, shape?: unknown): boolean {
   const entry = getOnyx826Entry(typeIdOrAlias, shape);
   if (!entry) return false;
   return entry.openTop === 'required' || entry.openTop === 'required-confirm';
-}
-
-/**
- * Returns true if the type belongs to the 'lamps' or 'vessels' family.
- */
-export function isLampOrVesselFamily(typeIdOrAlias: unknown, shape?: unknown): boolean {
-  const entry = getOnyx826Entry(typeIdOrAlias, shape);
-  if (!entry) return false;
-  return entry.family === 'lamps' || entry.family === 'vessels';
 }
 
 /**
@@ -963,8 +952,7 @@ export function buildInvoiceTitle826(item: any): string {
         normShape && normShape !== 'Regular' && !label.includes(normShape) ? normShape : '',
         label,
       ].filter(Boolean).join(' ');
-      const meta = [topStr, sizeStr ? `${sizeStr} cm` : ''].filter(Boolean).join(', ');
-      return meta ? `${parts}, ${meta}` : parts;
+      return sizeStr ? `${parts}, ${sizeStr} cm` : parts;
     }
     case 'panels-mirrors': {
       if (/painted/i.test(rawType) || entry?.id === 'painted-wall-panel') {
