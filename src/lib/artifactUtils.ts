@@ -60,6 +60,15 @@ export interface Model3DSizeCm {
     z?: number | null;
 }
 
+export interface Item3DVariant {
+    name: string;
+    label: string;
+    piece: number;
+    lit: boolean;
+    isMain: boolean;
+    version: string | null;
+}
+
 export interface PublicModels3D {
     ar_ready: boolean;
     source: 'canoe_builder' | 'hunyuan3d' | string | null;
@@ -69,12 +78,14 @@ export interface PublicModels3D {
     size_cm?: Model3DSizeCm | null;
     triangles?: number | null;
     updated_at?: string | null;
+    variants?: Array<{ name: string; piece?: number; lit?: boolean; version?: string | null }> | null;
 }
 
 export interface ItemModels3D extends PublicModels3D {
     drive_folder_id?: string | null;
     drive_glb?: DriveFileRef | null;
     drive_usdz?: DriveFileRef | null;
+    other_models?: any[] | null;
 }
 
 export interface Item3DInfo {
@@ -92,6 +103,7 @@ export interface Item3DInfo {
     triangles: number | null;
     updatedAt: string | null;
     isStaticFallback: boolean;
+    variants: Item3DVariant[];
 }
 
 // Explicit allow-list of items with real baked GLB/room pages in public/models/3d/ (NOT the 203 legacy procedural HTML stubs).
@@ -148,6 +160,79 @@ function parseDriveRef(raw: unknown): DriveFileRef | null {
     };
 }
 
+const VARIANT_NAME_RE = /^[A-Z0-9-]+(?:_p(\d{1,2}))?(_lit)?$/;
+
+function parseVariants(tag: string, parsed: ItemModels3D, mainVersion: string | null): Item3DVariant[] {
+    if (!tag) return [];
+    const sourceList = Array.isArray(parsed.variants) && parsed.variants.length > 0
+        ? parsed.variants
+        : (Array.isArray(parsed.other_models) ? parsed.other_models : []);
+    if (!sourceList.length) return [];
+
+    const bySlot = new Map<string, Omit<Item3DVariant, 'label'>>();
+    for (const entry of sourceList) {
+        let rawName = '';
+        let explicitPiece: number | undefined;
+        let explicitLit: boolean | undefined;
+        let version: string | null = null;
+
+        if (typeof entry === 'string') {
+            rawName = entry;
+        } else if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+            const obj = entry as Record<string, unknown>;
+            rawName = String(obj.name ?? obj.fileName ?? obj.file_name ?? obj.model ?? '');
+            if (typeof obj.piece === 'number' && Number.isInteger(obj.piece) && obj.piece >= 1) {
+                explicitPiece = obj.piece;
+            }
+            if (typeof obj.lit === 'boolean') {
+                explicitLit = obj.lit;
+            }
+            const rawVer = obj.version ?? obj.sha256;
+            if (typeof rawVer === 'string' && rawVer.trim()) {
+                version = rawVer.trim();
+            }
+        } else {
+            continue;
+        }
+
+        const name = rawName.trim().replace(/\.(glb|usdz)$/i, '');
+        const match = VARIANT_NAME_RE.exec(name);
+        if (!match || name === tag) continue;
+
+        const piece = explicitPiece ?? (match[1] ? parseInt(match[1], 10) : 1);
+        const lit = explicitLit ?? Boolean(match[2]);
+        if (!Number.isFinite(piece) || piece < 1 || (piece === 1 && !lit)) continue;
+
+        const slot = `${piece}:${lit ? 1 : 0}`;
+        const existing = bySlot.get(slot);
+        if (!existing || (!existing.version && version)) {
+            bySlot.set(slot, { name, piece, lit, isMain: false, version });
+        }
+    }
+
+    if (bySlot.size === 0) return [];
+
+    const extras = Array.from(bySlot.values()).sort((a, b) => a.piece - b.piece || Number(a.lit) - Number(b.lit));
+    const all: Array<Omit<Item3DVariant, 'label'>> = [
+        { name: tag, piece: 1, lit: false, isMain: true, version: mainVersion },
+        ...extras,
+    ];
+    const maxPiece = Math.max(...all.map(v => v.piece));
+    const hasLit = all.some(v => v.lit);
+
+    return all.map(v => {
+        let label: string;
+        if (maxPiece > 1 && !hasLit) {
+            label = `Piece ${v.piece}`;
+        } else if (maxPiece === 1 && hasLit) {
+            label = v.lit ? 'Lights on' : 'Lights off';
+        } else {
+            label = v.lit ? `Piece ${v.piece} · Lit` : `Piece ${v.piece}`;
+        }
+        return { ...v, label };
+    });
+}
+
 /**
  * Resolves 3D/AR model metadata for either a DB inventory row (normalized or raw),
  * a PublicArtifactRecord, or an authenticated viewer item. Falls back gracefully to
@@ -166,7 +251,9 @@ export function getItem3DInfo(item: any): Item3DInfo | null {
         const webUsdzUrl = resolveWeb3DUrl(parsed.web_usdz_url);
         const driveGlb = parseDriveRef(parsed.drive_glb);
         const driveUsdz = parseDriveRef(parsed.drive_usdz);
-        const hasModel = Boolean(viewerUrl || webGlbUrl || webUsdzUrl || driveGlb || driveUsdz);
+        const updatedAt = typeof parsed.updated_at === 'string' ? parsed.updated_at : null;
+        const variants = parseVariants(tag, parsed, driveUsdz?.sha256 ?? updatedAt);
+        const hasModel = Boolean(viewerUrl || webGlbUrl || webUsdzUrl || driveGlb || driveUsdz || variants.length > 0 || arReadyFlag);
         if (hasModel) {
             return {
                 tag,
@@ -181,8 +268,9 @@ export function getItem3DInfo(item: any): Item3DInfo | null {
                 driveUsdz,
                 sizeCm: parsed.size_cm && typeof parsed.size_cm === 'object' ? parsed.size_cm : null,
                 triangles: typeof parsed.triangles === 'number' && Number.isFinite(parsed.triangles) ? parsed.triangles : null,
-                updatedAt: typeof parsed.updated_at === 'string' ? parsed.updated_at : null,
+                updatedAt,
                 isStaticFallback: false,
+                variants,
             };
         }
     }
@@ -204,6 +292,7 @@ export function getItem3DInfo(item: any): Item3DInfo | null {
             triangles: null,
             updatedAt: null,
             isStaticFallback: true,
+            variants: [],
         };
     }
 

@@ -129,3 +129,82 @@ Deno.test("publicModels3d strips Drive master ids and unsafe fields", () => {
   }
   assertEquals(publicModels3d({ source: "canoe_builder", drive_folder_id: "ONLY_DRIVE" }), null);
 });
+
+Deno.test("publicModels3d exposes allow-listed variants for Drive-only multi-model items without leaking secrets", () => {
+  const safe = publicModels3d({
+    ar_ready: true,
+    source: "photo_canoe_builder",
+    drive_folder_id: "SECRET_FOLDER_ONLY",
+    drive_glb: { file_id: "SECRET_MAIN_GLB", url: "https://drive.google.com/uc?id=SECRET_MAIN_GLB" },
+    drive_usdz: { file_id: "SECRET_MAIN_USDZ", url: "https://drive.google.com/uc?id=SECRET_MAIN_USDZ" },
+    other_models: [
+      {
+        name: "EM82665OXN_p2",
+        drive_glb: { file_id: "SECRET_P2_GLB", url: "https://drive.google.com/uc?id=SECRET_P2_GLB", sha256: "000000000000ffff" },
+        drive_usdz: { file_id: "SECRET_P2_USDZ", url: "https://drive.google.com/uc?id=SECRET_P2_USDZ", sha256: "ABCDEF0123456789abcdef" },
+      },
+      {
+        name: "EM82665OXN_p3_lit",
+        piece: 3,
+        lit: true,
+        drive_usdz: { file_id: "SECRET_P3_USDZ", sha256: "short" },
+      },
+      {
+        name: "EM82665OXN_lit",
+        drive_usdz: { url: "https://drive.google.com/uc?id=SECRET_LIT", sha256: "1234567890ab" },
+      },
+    ],
+  });
+  assertEquals(safe, {
+    ar_ready: true,
+    source: "photo_canoe_builder",
+    viewer_url: null,
+    web_glb_url: null,
+    web_usdz_url: null,
+    size_cm: null,
+    triangles: null,
+    updated_at: null,
+    variants: [
+      { name: "EM82665OXN_p2", piece: 2, lit: false, version: "abcdef012345" },
+      { name: "EM82665OXN_p3_lit", piece: 3, lit: true, version: null },
+      { name: "EM82665OXN_lit", piece: 1, lit: true, version: "1234567890ab" },
+    ],
+  });
+  const text = JSON.stringify(safe);
+  for (const secret of ["SECRET_FOLDER", "SECRET_MAIN", "SECRET_P2", "SECRET_P3", "SECRET_LIT", "file_id", "drive_usdz", "drive_glb", "drive.google.com"]) {
+    assert(!text.includes(secret), `leaked: ${secret}`);
+  }
+});
+
+Deno.test("publicModels3d rejects malformed other_models names and allows new builder sources", () => {
+  const safe = publicModels3d({
+    ar_ready: true,
+    source: "mirror_builder",
+    other_models: [
+      { name: "../evil", drive_usdz: { sha256: "abcdef0123456789" } },
+      { name: "EM82665OXN.glb" },
+      { name: "em82665oxn_p2" },
+      { name: "EM82665OXN_bad" },
+      { name: "EM82665OXN_p123" },
+      { name: "" },
+      null,
+      "EM82665OXN_p2",
+      { name: "EM82665OXN_p2", piece: 2, drive_usdz: { sha256: "fedcba9876543210" } },
+    ],
+  });
+  assertEquals(safe?.source, "mirror_builder");
+  assertEquals(safe?.variants, [
+    { name: "EM82665OXN_p2", piece: 2, lit: false, version: "fedcba987654" },
+  ]);
+  assertEquals(publicModels3d({ ar_ready: true, source: "box_builder", other_models: [{ name: "../evil" }] }), {
+    ar_ready: true,
+    source: "box_builder",
+    viewer_url: null,
+    web_glb_url: null,
+    web_usdz_url: null,
+    size_cm: null,
+    triangles: null,
+    updated_at: null,
+  });
+  assertEquals(publicModels3d({ ar_ready: false, source: "unknown_source", other_models: [{ name: "../evil" }] }), null);
+});

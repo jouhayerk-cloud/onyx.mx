@@ -402,6 +402,13 @@ export function isNativeArAvailable(): boolean {
     return Boolean(getMessageHandlers()?.onyxAR);
 }
 
+export interface ArModelRequest {
+    tag: string;
+    name?: string | null;
+    version: string | null;
+    title?: string;
+}
+
 /**
  * Opens a .usdz in native AR Quick Look (Drive links allowed). Returns false outside the companion or on failure.
  * Without a `url`, the app gets the model of `model.tag` from the private Drive folder. A new `model.version` makes it
@@ -411,18 +418,49 @@ export async function arPreview(
     url: string | null,
     title?: string,
     canonicalUrl?: string,
-    model?: { tag: string; version: string | null }
+    model?: { tag: string; name?: string | null; version: string | null }
 ): Promise<boolean> {
     const handler = getMessageHandlers()?.onyxAR;
     if (!handler) return false;
     try {
+        const cleanName = model?.name && model.name !== model.tag ? model.name : undefined;
         const res = await handler.postMessage({
             op: 'preview',
             title,
             canonicalUrl,
             // The app downloads the file itself, so a path on this site must become a full address.
             ...(url && { url: new URL(url, window.location.href).href }),
-            ...(model && { ...model, scriptUrl: SCRIPT_URL }),
+            ...(model && {
+                tag: model.tag,
+                version: model.version,
+                ...(cleanName ? { name: cleanName } : {}),
+                scriptUrl: SCRIPT_URL,
+            }),
+        });
+        return !res?.error;
+    } catch {
+        return false;
+    }
+}
+
+/** Opens multiple .usdz models in a single native AR Quick Look carousel. Returns false outside the companion or on failure. */
+export async function arPreviewMany(
+    models: ArModelRequest[],
+    canonicalUrl?: string
+): Promise<boolean> {
+    const handler = getMessageHandlers()?.onyxAR;
+    if (!handler || !models.length) return false;
+    try {
+        const res = await handler.postMessage({
+            op: 'preview',
+            models: models.map(m => ({
+                tag: m.tag,
+                ...(m.name && m.name !== m.tag ? { name: m.name } : {}),
+                version: m.version,
+                ...(m.title ? { title: m.title } : {}),
+            })),
+            scriptUrl: SCRIPT_URL,
+            ...(canonicalUrl ? { canonicalUrl } : {}),
         });
         return !res?.error;
     } catch {

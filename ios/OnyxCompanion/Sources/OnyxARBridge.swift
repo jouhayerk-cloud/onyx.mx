@@ -8,17 +8,18 @@ import WebKit
 /// Bridges `window.webkit.messageHandlers.onyxAR.postMessage(...)` to AR Quick Look.
 ///
 /// Ops:
-/// - `preview` `{ url?, tag?, scriptUrl?, version?, title?, canonicalUrl? }` -> `{ ok: true }` once Quick Look is on screen.
+/// - `preview` `{ url?, tag?, name?, scriptUrl?, version?, title?, canonicalUrl?, models? }` -> `{ ok: true }` once Quick Look is on screen.
 ///   `url` is an https `.usdz` (Google Drive file links are rewritten to the direct download host).
-///   Without `url`, the model of `tag` comes from the private Drive folder through the Apps Script at `scriptUrl`.
-///   The file is cached in `Caches/onyx-ar/<sha256 of source and version>.usdz`, so each version downloads once.
+///   Without `url`, the model of `tag` (and optional variant `name`) comes from the private Drive folder through the Apps Script at `scriptUrl`.
+///   Passing `models: [[String: Any]]` loads multiple models into a single Quick Look carousel.
+///   Each file is cached in `Caches/onyx-ar/<sha256 of source and version>.usdz`, so each version downloads once.
 /// - `isSupported` -> `{ supported }` (ARKit world tracking)
 ///
 /// Quick Look ignores transmission and emissiveIntensity; the usdz must be baked for it upstream.
 final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewControllerDataSource {
     static let handlerName = "onyxAR"
 
-    private var item: ARQuickLookPreviewItem?
+    private var items: [ARQuickLookPreviewItem] = []
 
     func userContentController(
         _ userContentController: WKUserContentController,
@@ -51,23 +52,41 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
 
     @MainActor
     private func preview(_ body: [String: Any]) async throws {
-        let version = body["version"] as? String ?? ""
-        let file: URL
-        if let urlString = body["url"] as? String, let remote = Self.directURL(urlString) {
-            file = try await cachedFile(key: remote.absoluteString + version) { try await Self.download(remote) }
-        } else if let tag = body["tag"] as? String, !tag.isEmpty,
-                  let script = (body["scriptUrl"] as? String).flatMap(URL.init(string:)),
-                  script.scheme == "https", script.host == "script.google.com" {
-            file = try await cachedFile(key: "drive:\(tag):\(version)") { try await Self.downloadFromDrive(tag: tag, script: script) }
+        let defaultScript = (body["scriptUrl"] as? String).flatMap(URL.init(string:))
+        let canonicalURL: URL? = {
+            guard let canonical = body["canonicalUrl"] as? String,
+                  let url = URL(string: canonical),
+                  url.scheme == "https" else { return nil }
+            return url
+        }()
+
+        let entries: [[String: Any]]
+        if let rawModels = body["models"] as? [[String: Any]] {
+            guard !rawModels.isEmpty else {
+                throw BridgeError.invalidPayload("preview 'models' array must not be empty")
+            }
+            entries = rawModels
         } else {
-            throw BridgeError.invalidPayload("preview needs an https 'url', or a 'tag' and 'scriptUrl'")
+            entries = [body]
         }
-        let previewItem = ARQuickLookPreviewItem(fileAt: file)
-        previewItem.allowsContentScaling = true
-        if let canonical = body["canonicalUrl"] as? String, let url = URL(string: canonical), url.scheme == "https" {
-            previewItem.canonicalWebPageURL = url
+
+        var previewItems: [ARQuickLookPreviewItem] = []
+        previewItems.reserveCapacity(entries.count)
+
+        for entry in entries {
+            let file = try await resolveFile(entry: entry, defaultScript: defaultScript)
+            let previewItem = ARQuickLookPreviewItem(fileAt: file)
+            previewItem.allowsContentScaling = true
+            let entryCanonical = (entry["canonicalUrl"] as? String).flatMap(URL.init(string:))
+            if let entryCanonical = entryCanonical, entryCanonical.scheme == "https" {
+                previewItem.canonicalWebPageURL = entryCanonical
+            } else if let canonicalURL = canonicalURL {
+                previewItem.canonicalWebPageURL = canonicalURL
+            }
+            previewItems.append(previewItem)
         }
-        item = previewItem
+
+        items = previewItems
 
         guard let presenter = Self.topViewController() else {
             throw BridgeError.engineFailed("No view controller available to present AR Quick Look")
@@ -75,6 +94,25 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
         let controller = QLPreviewController()
         controller.dataSource = self
         presenter.present(controller, animated: true)
+    }
+
+    @MainActor
+    private func resolveFile(entry: [String: Any], defaultScript: URL?) async throws -> URL {
+        let version = entry["version"] as? String ?? ""
+        if let urlString = entry["url"] as? String, let remote = Self.directURL(urlString) {
+            return try await cachedFile(key: remote.absoluteString + version) { try await Self.download(remote) }
+        }
+        let script = (entry["scriptUrl"] as? String).flatMap(URL.init(string:)) ?? defaultScript
+        if let tag = entry["tag"] as? String, !tag.isEmpty,
+           let script = script,
+           script.scheme == "https", script.host == "script.google.com" {
+            let rawName = (entry["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name: String? = (rawName?.isEmpty == false && rawName != tag) ? rawName : nil
+            return try await cachedFile(key: "drive:\(tag):\(name ?? "main"):\(version)") {
+                try await Self.downloadFromDrive(tag: tag, name: name, script: script)
+            }
+        }
+        throw BridgeError.invalidPayload("preview needs an https 'url', or a 'tag' and 'scriptUrl'")
     }
 
     private func cachedFile(key: String, download: () async throws -> URL) async throws -> URL {
@@ -113,11 +151,15 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
     }
 
     /// Action `arModel` of apps-script/Ar.gs. Off the main actor: the reply is about 15 MB of base64.
-    nonisolated private static func downloadFromDrive(tag: String, script: URL) async throws -> URL {
+    nonisolated private static func downloadFromDrive(tag: String, name: String?, script: URL) async throws -> URL {
         var request = URLRequest(url: script)
         request.httpMethod = "POST"
         request.setValue("text/plain;charset=utf-8", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["action": "arModel", "tag": tag, "kind": "usdz"])
+        var payload: [String: Any] = ["action": "arModel", "tag": tag, "kind": "usdz"]
+        if let name = name, !name.isEmpty, name != tag {
+            payload["name"] = name
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
         let (data, _) = try await URLSession.shared.data(for: request)
         let reply = try JSONDecoder().decode(DriveReply.self, from: data)
         guard reply.status == "success", let base64 = reply.base64, let bytes = Data(base64Encoded: base64) else {
@@ -150,9 +192,9 @@ final class OnyxARBridge: NSObject, WKScriptMessageHandlerWithReply, QLPreviewCo
 
     // MARK: - QLPreviewControllerDataSource
 
-    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { item == nil ? 0 : 1 }
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { items.count }
 
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
-        item!
+        items[index]
     }
 }

@@ -4,9 +4,10 @@
  * Read: for the AR page (ar.html, opened by the QR code of a printed card).
  *
  * Action `arModel` needs no sign-in: a customer's phone calls it. So it never takes a Drive id. It answers only with the
- * .glb or .usdz found directly inside `Onyx 3D/<TAG>/`; the files stay private in Drive.
+ * .glb or .usdz found directly inside `Onyx 3D/<TAG>/` (or, with optional `name`, inside `Onyx 3D/<TAG>/pieces/`);
+ * the files stay private in Drive.
  *
- * Request:  { action: 'arModel', tag: 'JM82637HAH', kind: 'glb' | 'usdz' }
+ * Request:  { action: 'arModel', tag: 'JM82637HAH', kind: 'glb' | 'usdz', name?: 'JM82637HAH_p2' | 'JM82637HAH_lit' }
  * Response: { status: 'success', base64 } or { status: 'error', message }
  *
  * shortcut: each scan of a Drive-only piece costs one script run of a few seconds and about 15 MB; move the files to
@@ -20,14 +21,30 @@ var AR_MAX_BYTES = 30 * 1024 * 1024;
 function handleArModel_(data) {
   var tag = String(data.tag || '').toUpperCase();
   var kind = String(data.kind || '');
+  var name = String(data.name || '').trim();
   if (!AR_TAG_RE.test(tag) || (kind !== 'glb' && kind !== 'usdz')) throw new Error('arModel: bad request');
+  var isPiece = Boolean(name && name !== tag);
+  if (isPiece) {
+    var nameRe = new RegExp('^' + tag.replace(/-/g, '\\-') + '((?:_p\\d{1,2})?(?:_lit)?)$');
+    var nm = nameRe.exec(name);
+    if (!nm || !nm[1]) throw new Error('arModel: bad name');
+  }
   // The name alone is not enough: anyone can share a folder called "Onyx 3D" with this account.
   var roots = DriveApp.getRootFolder().getFoldersByName(AR_ROOT_NAME);
   var items = roots.hasNext() ? roots.next().getFoldersByName(tag) : null;
-  var files = items && items.hasNext() ? items.next().getFiles() : null;
+  var itemFolder = items && items.hasNext() ? items.next() : null;
+  if (!itemFolder) return { status: 'error', message: 'No model' };
+  var folder = itemFolder;
+  if (isPiece) {
+    var pieceFolders = itemFolder.getFoldersByName('pieces');
+    folder = pieceFolders.hasNext() ? pieceFolders.next() : null;
+  }
+  var files = folder ? folder.getFiles() : null;
+  var want = isPiece ? name.toLowerCase() + '.' + kind : '';
   while (files && files.hasNext()) {
     var file = files.next();
-    if (file.getName().toLowerCase().slice(-kind.length - 1) !== '.' + kind) continue;
+    var lower = file.getName().toLowerCase();
+    if (isPiece ? lower !== want : lower.slice(-kind.length - 1) !== '.' + kind) continue;
     if (file.getSize() > AR_MAX_BYTES) throw new Error('arModel: file too large');
     return { status: 'success', base64: Utilities.base64Encode(file.getBlob().getBytes()) };
   }
@@ -71,7 +88,14 @@ function handleUploadModel_(data) {
 
 /** Run from the editor before any deploy. The tag must be one with a model in Drive. */
 function selfTestAr() {
-  [{ tag: '../notes', kind: 'glb' }, { tag: 'JM82637HAH', kind: 'gdoc' }, {}].forEach(function (bad) {
+  [
+    { tag: '../notes', kind: 'glb' },
+    { tag: 'JM82637HAH', kind: 'gdoc' },
+    { tag: 'JM82637HAH', kind: 'glb', name: '../other' },
+    { tag: 'JM82637HAH', kind: 'glb', name: 'OTHER_p2' },
+    { tag: 'JM82637HAH', kind: 'glb', name: 'JM82637HAH_bad' },
+    {},
+  ].forEach(function (bad) {
     try { handleArModel_(bad); } catch (e) { return; }
     throw new Error('SELF-TEST FAILED: accepted ' + JSON.stringify(bad));
   });
@@ -80,8 +104,12 @@ function selfTestAr() {
     try { handleUploadModel_(bad); } catch (e) { return; }
     throw new Error('SELF-TEST FAILED: accepted upload ' + JSON.stringify(bad));
   });
-  // glTF files start with "glTF", which is Z2xURg in base64.
+  // glTF files start with "glTF", which is Z2xURg in base64; USDZ is a ZIP starting with "PK\x03\x04" (UEsD).
   var glb = handleArModel_({ tag: 'JM82637HAH', kind: 'glb' });
   if (glb.status !== 'success' || glb.base64.slice(0, 5) !== 'Z2xUR') throw new Error('SELF-TEST FAILED: no GLB for JM82637HAH');
+  var pieceUsdz = handleArModel_({ tag: 'EM82665OXN', name: 'EM82665OXN_p2', kind: 'usdz' });
+  if (pieceUsdz.status !== 'success' || pieceUsdz.base64.slice(0, 4) !== 'UEsD') throw new Error('SELF-TEST FAILED: no piece USDZ for EM82665OXN_p2');
+  var pieceGlb = handleArModel_({ tag: 'EM82665OXN', name: 'EM82665OXN_p2', kind: 'glb' });
+  if (pieceGlb.status !== 'success' || pieceGlb.base64.slice(0, 5) !== 'Z2xUR') throw new Error('SELF-TEST FAILED: no piece GLB for EM82665OXN_p2');
   Logger.log('selfTestAr passed');
 }

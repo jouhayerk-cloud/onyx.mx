@@ -126,7 +126,56 @@ const isSafeWebUrl = (u: unknown): u is string => {
   return /^https?:\/\//i.test(s) || /^\.?\/models\/3d\//i.test(s)
 }
 
-export function publicModels3d(raw: unknown, arReadyFlag?: unknown) {
+const AR_VARIANT_NAME_RE = /^[A-Z0-9-]+(?:_p\d{1,2})?(?:_lit)?$/
+const SHA_PREFIX_RE = /^[0-9a-f]{12,}$/
+
+export type PublicModelVariant = {
+  name: string
+  piece: number
+  lit: boolean
+  version: string | null
+}
+
+export type PublicModels3d = {
+  ar_ready: boolean
+  source: 'canoe_builder' | 'hunyuan3d' | 'photo_canoe_builder' | 'mirror_builder' | 'box_builder' | null
+  viewer_url: string | null
+  web_glb_url: string | null
+  web_usdz_url: string | null
+  size_cm: { x: number | null; height: number | null; z: number | null } | null
+  triangles: number | null
+  updated_at: string | null
+  variants?: PublicModelVariant[]
+}
+
+function publicModelVariants(raw: unknown): PublicModelVariant[] {
+  if (!Array.isArray(raw)) return []
+  const out: PublicModelVariant[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const entry = item as Record<string, unknown>
+    const name = typeof entry.name === 'string' ? entry.name.trim() : ''
+    if (!AR_VARIANT_NAME_RE.test(name)) continue
+    const rawPiece = Number(entry.piece)
+    const pieceMatch = /_p(\d{1,2})(?:_lit)?$/.exec(name)
+    const namePiece = pieceMatch ? Number(pieceMatch[1]) : 1
+    const piece = Number.isInteger(rawPiece) && rawPiece > 0
+      ? rawPiece
+      : Number.isInteger(namePiece) && namePiece > 0
+        ? namePiece
+        : 1
+    const lit = entry.lit === true || /_lit$/.test(name)
+    const driveUsdz = entry.drive_usdz && typeof entry.drive_usdz === 'object' && !Array.isArray(entry.drive_usdz)
+      ? (entry.drive_usdz as Record<string, unknown>)
+      : null
+    const rawSha = typeof driveUsdz?.sha256 === 'string' ? driveUsdz.sha256.trim().toLowerCase() : ''
+    const version = SHA_PREFIX_RE.test(rawSha) ? rawSha.slice(0, 12) : null
+    out.push({ name, piece, lit, version })
+  }
+  return out
+}
+
+export function publicModels3d(raw: unknown, arReadyFlag?: unknown): PublicModels3d | null {
   let obj: Record<string, unknown> | null = null
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     obj = raw as Record<string, unknown>
@@ -150,16 +199,24 @@ export function publicModels3d(raw: unknown, arReadyFlag?: unknown) {
         z: num(rawSize.z),
       }
     : null
-  const source = obj.source === 'canoe_builder' || obj.source === 'hunyuan3d' ? obj.source : null
+  const source: PublicModels3d['source'] =
+    obj.source === 'canoe_builder' ||
+    obj.source === 'hunyuan3d' ||
+    obj.source === 'photo_canoe_builder' ||
+    obj.source === 'mirror_builder' ||
+    obj.source === 'box_builder'
+      ? obj.source
+      : null
   const triangles = num(obj.triangles)
   const viewer_url = isSafeWebUrl(obj.viewer_url) ? obj.viewer_url.trim() : null
   const web_glb_url = isSafeWebUrl(obj.web_glb_url) ? obj.web_glb_url.trim() : null
   const web_usdz_url = isSafeWebUrl(obj.web_usdz_url) ? obj.web_usdz_url.trim() : null
   const updated_at = typeof obj.updated_at === 'string' && obj.updated_at.trim() ? obj.updated_at.trim() : null
   const ar_ready = typeof arReadyFlag === 'boolean' ? arReadyFlag : obj.ar_ready === true
+  const variants = publicModelVariants(obj.other_models)
 
-  if (!viewer_url && !web_glb_url && !web_usdz_url) return null
-  return {
+  if (!viewer_url && !web_glb_url && !web_usdz_url && variants.length === 0 && ar_ready !== true) return null
+  const out = {
     ar_ready,
     source,
     viewer_url,
@@ -169,6 +226,7 @@ export function publicModels3d(raw: unknown, arReadyFlag?: unknown) {
     triangles: triangles !== null ? Math.round(triangles) : null,
     updated_at,
   }
+  return variants.length > 0 ? { ...out, variants } : out
 }
 
 // ── Catalog (?catalogid=) ────────────────────────────────────────────────────
