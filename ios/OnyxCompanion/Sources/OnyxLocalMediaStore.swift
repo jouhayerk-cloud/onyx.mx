@@ -105,6 +105,13 @@ final class OnyxLocalMediaStore: NSObject, WKURLSchemeHandler, @unchecked Sendab
         }
     }
 
+    func fileURL(urlString: String) -> URL? {
+        guard let id = URL(string: urlString).flatMap(extractUUID) else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[id]?.fileURL
+    }
+
     /// Deletes every stored media file (sign-out): nothing captured stays on the phone for the next user.
     func releaseAll() {
         lock.lock()

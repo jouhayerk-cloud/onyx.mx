@@ -2,7 +2,7 @@ name: OnyxCompanion
 options:
   bundleIdPrefix: com.onyx
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "27.3"
   developmentLanguage: en
   useBaseInternationalization: true
   xcodeVersion: "16.0"
@@ -14,7 +14,7 @@ targets:
   OnyxCompanion:
     type: application
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "27.3"
     sources:
       - Sources
       - Resources
@@ -45,7 +45,7 @@ targets:
   OnyxWidget:
     type: app-extension
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "27.3"
     sources:
       - OnyxWidget
       - Shared

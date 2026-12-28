@@ -518,6 +518,9 @@ export function installHardwareBridge(): () => void {
 
     (window as any).__onyxHardwareEvent = eventReceiver;
     (window as any).onyxHardware = api;
+    // Asked by the native Add Item sheet; loaded only then.
+    (window as any).onyxEntry = async (op: string, input: unknown) =>
+        (await import('../features/entry/nativeEntry')).nativeEntry(op, input);
 
     return () => {
         if ((window as any).__onyxHardwareEvent === eventReceiver) {

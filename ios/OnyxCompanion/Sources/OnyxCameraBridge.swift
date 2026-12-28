@@ -503,7 +503,7 @@ private struct LibraryPickerRepresentable: UIViewControllerRepresentable {
 
 // MARK: - Media Processing Helpers
 
-private enum MediaCaptureHelper {
+enum MediaCaptureHelper {
     static func storePhoto(
         _ image: UIImage,
         maxDimension: CGFloat?,

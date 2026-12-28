@@ -6,7 +6,7 @@ import { tr } from '../../lib/i18n';
 import { Field, Segmented, VendorPicker } from '../../components/ui';
 import { islandCommandsEnabledAtom, useRegisterTools, type ToolDescriptor } from '../../lib/toolRegistry';
 import { BatchCreateWizard } from './BatchCreateWizard';
-import { EntryScreen } from '../entry/EntryScreen';
+import { EntryScreen, entryHandoffAtom } from '../entry/EntryScreen';
 import { VENDOR_CODES, isKnownVendor } from '../entry/entryModel';
 
 type Mode = 'single' | 'batch';
@@ -32,6 +32,7 @@ export function CreateItem() {
     const [mode, setMode] = useAtom(batchCreateModeAtom);
     const isWizardOpen = useAtomValue(isUploadWizardOpenAtom);
     const user = useAtomValue(userAtom);
+    const handoff = useAtomValue(entryHandoffAtom);
     const vendorLock = user?.role === 'Vendor' && isKnownVendor(user?.name) ? String(user.name) : '';
     // Batch Create's vendor. Kept here, not in uploadItemDataAtom, which the
     // Edit Entry modal fills and clears.
@@ -83,7 +84,7 @@ export function CreateItem() {
                 and while the modal entry is open over this page, so Ctrl+S
                 saves the one on top and not both. */}
             <div className="entry-page__single" hidden={mode !== 'single'}>
-                <EntryScreen variant="page" mode="create" preset={{ workbook: 'v826' }} shortcuts={mode === 'single' && !isWizardOpen} />
+                <EntryScreen key={handoff} variant="page" mode="create" preset={{ workbook: 'v826' }} shortcuts={mode === 'single' && !isWizardOpen} />
             </div>
             {mode === 'batch' && (
                 // On the kit like the single screen (its own .ui-root panel), so

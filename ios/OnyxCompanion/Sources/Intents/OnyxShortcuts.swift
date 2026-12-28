@@ -26,6 +26,15 @@ struct OnyxShortcuts: AppShortcutsProvider {
                 systemImageName: "square.grid.2x2"
             )
             AppShortcut(
+                intent: AddItemIntent(),
+                phrases: [
+                    "Add item in \(.applicationName)",
+                    "New item in \(.applicationName)"
+                ],
+                shortTitle: "Add Item",
+                systemImageName: "plus.square"
+            )
+            AppShortcut(
                 intent: OpenCrateIntent(),
                 phrases: [
                     "Open crate in \(.applicationName)",

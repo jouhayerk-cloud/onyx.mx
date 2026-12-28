@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "OnyxCompanion",
     platforms: [
-        .iOS(.v17),
+        .iOS("27.3"),
     ],
     products: [
         .library(

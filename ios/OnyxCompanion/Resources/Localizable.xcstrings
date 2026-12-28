@@ -989,6 +989,692 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask Onyx" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Preguntar a Onyx" } }
       }
+    },
+    "The phone lost its position. Take this photo again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The phone lost its position. Take this photo again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El teléfono perdió su posición. Toma esta foto de nuevo." } }
+      }
+    },
+    "No LiDAR depth for this photo. Take it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No LiDAR depth for this photo. Take it again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esta foto no tiene profundidad LiDAR. Tómala de nuevo." } }
+      }
+    },
+    "The photo could not be saved. Take it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The photo could not be saved. Take it again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo guardar la foto. Tómala de nuevo." } }
+      }
+    },
+    "This phone has no LiDAR." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This phone has no LiDAR." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Este teléfono no tiene LiDAR." } }
+      }
+    },
+    "Angle %lld°" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Angle %lld°" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ángulo %lld°" } }
+      }
+    },
+    "Move slower" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move slower" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Muévete más despacio" } }
+      }
+    },
+    "Add light around the piece" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add light around the piece" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pon más luz alrededor de la pieza" } }
+      }
+    },
+    "Point at the piece again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Point at the piece again" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Apunta de nuevo a la pieza" } }
+      }
+    },
+    "Move the phone slowly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move the phone slowly" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mueve el teléfono despacio" } }
+      }
+    },
+    "Checking the phone, about a minute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checking the phone, about a minute" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisando el teléfono, cerca de un minuto" } }
+      }
+    },
+    "Phone check saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Phone check saved" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisión del teléfono guardada" } }
+      }
+    },
+    "Sizes in cm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sizes in cm" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Medidas en cm" } }
+      }
+    },
+    "Length" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Length" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Largo" } }
+      }
+    },
+    "Width" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Width" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ancho" } }
+      }
+    },
+    "Height" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Height" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Alto" } }
+      }
+    },
+    "Side of a printed QR code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Side of a printed QR code" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lado de un código QR impreso" } }
+      }
+    },
+    "Save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardar" } }
+      }
+    },
+    "%lld photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld fotos" } }
+      }
+    },
+    "Lock exposure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lock exposure" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bloquear exposición" } }
+      }
+    },
+    "Unlock exposure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unlock exposure" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Desbloquear exposición" } }
+      }
+    },
+    "Phone check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Phone check" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisar teléfono" } }
+      }
+    },
+    "More" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "More" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Más" } }
+      }
+    },
+    "Photo of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Photo of" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Foto de" } }
+      }
+    },
+    "Light on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Light on" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Luz encendida" } }
+      }
+    },
+    "Light off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Light off" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Luz apagada" } }
+      }
+    },
+    "Top" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Top" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Arriba" } }
+      }
+    },
+    "Side" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Side" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lado" } }
+      }
+    },
+    "Low" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Low" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bajo" } }
+      }
+    },
+    "End" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "End" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Extremo" } }
+      }
+    },
+    "Underside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Underside" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Base" } }
+      }
+    },
+    "Back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Atrás" } }
+      }
+    },
+    "Edge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edge" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Borde" } }
+      }
+    },
+    "Detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Detail" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detalle" } }
+      }
+    },
+    "%@ saved. Ready for the next one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ saved. Ready for the next one." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ guardada. Lista para la siguiente." } }
+      }
+    },
+    "%lld RAW photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld RAW photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld fotos RAW" } }
+      }
+    },
+    "Add Item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Item" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar pieza" } }
+      }
+    },
+    "Add item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add item" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar pieza" } }
+      }
+    },
+    "Auto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Auto" } }
+      }
+    },
+    "Book" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Book" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Libro" } }
+      }
+    },
+    "Camera" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Camera" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cámara" } }
+      }
+    },
+    "Cannot add items" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cannot add items" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pueden agregar piezas" } }
+      }
+    },
+    "Change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar" } }
+      }
+    },
+    "Change type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Change type" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambiar tipo" } }
+      }
+    },
+    "Choose a vendor to get the next number." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose a vendor to get the next number." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Elige un proveedor para obtener el siguiente número." } }
+      }
+    },
+    "Closed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Closed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrada" } }
+      }
+    },
+    "Colour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Colour" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Color" } }
+      }
+    },
+    "Continue in the full form" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue in the full form" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Continuar en el formulario completo" } }
+      }
+    },
+    "Depth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Depth" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fondo" } }
+      }
+    },
+    "Details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Details" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detalles" } }
+      }
+    },
+    "Discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Discard" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Descartar" } }
+      }
+    },
+    "Discard this item?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Discard this item?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Descartar esta pieza?" } }
+      }
+    },
+    "Done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Done" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Listo" } }
+      }
+    },
+    "File type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "File type" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tipo de archivo" } }
+      }
+    },
+    "Find a type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Find a type" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Buscar un tipo" } }
+      }
+    },
+    "Finish the scan and take RAW photos?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Finish the scan and take RAW photos?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Terminar el escaneo y tomar fotos RAW?" } }
+      }
+    },
+    "First photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "First photo" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Primera foto" } }
+      }
+    },
+    "Focus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Focus" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Enfoque" } }
+      }
+    },
+    "Leave the piece exactly where it is. You cannot add scan photos afterwards." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Leave the piece exactly where it is. You cannot add scan photos afterwards." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Deja la pieza exactamente donde está. Después ya no podrás agregar fotos al escaneo." } }
+      }
+    },
+    "Library" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Library" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fototeca" } }
+      }
+    },
+    "Loading types" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading types" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cargando tipos" } }
+      }
+    },
+    "Make first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Make first" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Poner primero" } }
+      }
+    },
+    "Material" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Material" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Material" } }
+      }
+    },
+    "Not available yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not available yet" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no disponible" } }
+      }
+    },
+    "Number" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Number" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Número" } }
+      }
+    },
+    "Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abierta" } }
+      }
+    },
+    "Open the full form" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open the full form" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir el formulario completo" } }
+      }
+    },
+    "Opens the form for a new inventory item in Onyx Companion." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Opens the form for a new inventory item in Onyx Companion." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre el formulario para una pieza nueva del inventario en Onyx Companion." } }
+      }
+    },
+    "Photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Photo" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Foto" } }
+      }
+    },
+    "Photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fotos" } }
+      }
+    },
+    "Price MXN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Price MXN" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Precio MXN" } }
+      }
+    },
+    "Generated texts and colour map are in the full form." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Generated texts and colour map are in the full form." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los textos generados y el mapa de color están en el formulario completo." } }
+      }
+    },
+    "Quantity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quantity" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cantidad" } }
+      }
+    },
+    "RAW photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "RAW photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fotos RAW" } }
+      }
+    },
+    "Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Quitar" } }
+      }
+    },
+    "Shape" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Shape" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Forma" } }
+      }
+    },
+    "Shutter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Shutter" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Obturador" } }
+      }
+    },
+    "Side of a printed QR code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Side of a printed QR code" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lado de un código QR impreso" } }
+      }
+    },
+    "Some photos could not be read. Check the connection to iCloud and add them again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Some photos could not be read. Check the connection to iCloud and add them again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron leer algunas fotos. Revisa la conexión con iCloud y agrégalas de nuevo." } }
+      }
+    },
+    "Start RAW photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start RAW photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Empezar fotos RAW" } }
+      }
+    },
+    "The Onyx app did not answer. It may need its next update." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The Onyx app did not answer. It may need its next update." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La app de Onyx no respondió. Puede que necesite su próxima actualización." } }
+      }
+    },
+    "The app is still loading. Try again in a moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The app is still loading. Try again in a moment." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La app todavía está cargando. Inténtalo de nuevo en un momento." } }
+      }
+    },
+    "The camera did not start. Close and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The camera did not start. Close and try again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La cámara no arrancó. Cierra e inténtalo de nuevo." } }
+      }
+    },
+    "The piece was moved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The piece was moved" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La pieza se movió" } }
+      }
+    },
+    "This camera offers no RAW photos." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This camera offers no RAW photos." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esta cámara no ofrece fotos RAW." } }
+      }
+    },
+    "This number is taken." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This number is taken." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Este número ya está ocupado." } }
+      }
+    },
+    "Tilt %lld°" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tilt %lld°" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Inclinación %lld°" } }
+      }
+    },
+    "Too bright: detail is lost" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Too bright: detail is lost" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Demasiada luz: se pierde detalle" } }
+      }
+    },
+    "Type and form" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Type and form" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tipo y forma" } }
+      }
+    },
+    "Use \"%@\" as a new type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use \"%@\" as a new type" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Usar \"%@\" como tipo nuevo" } }
+      }
+    },
+    "Use %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use %lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Usar %lld" } }
+      }
+    },
+    "Vendor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Vendor" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Proveedor" } }
+      }
+    },
+    "Vendor and number" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Vendor and number" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Proveedor y número" } }
+      }
+    },
+    "Vendor colour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Vendor colour" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Color del proveedor" } }
+      }
+    },
+    "Vendor's note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Vendor's note" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Nota del proveedor" } }
+      }
+    },
+    "Weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Weight" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Peso" } }
+      }
+    },
+    "LiDAR %lld cm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "LiDAR %lld cm" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "LiDAR %lld cm" } }
+      }
+    },
+    "LiDAR depth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "LiDAR depth" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Profundidad LiDAR" } }
+      }
+    },
+    "This phone gives no RAW photos with LiDAR. They are saved without depth." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This phone gives no RAW photos with LiDAR. They are saved without depth." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Este teléfono no da fotos RAW con LiDAR. Se guardan sin profundidad." } }
+      }
     }
   },
   "version" : "1.0"

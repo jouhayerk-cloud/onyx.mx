@@ -21,6 +21,7 @@ struct OnyxShortcutsSheet: View {
         ("clock", "Latest Items", "What is new in Onyx Companion"),
         ("magnifyingglass", "Look Up Item", "Look up [item] in Onyx Companion"),
         ("checkmark.seal", "Item Status", "Status of [item] in Onyx Companion"),
+        ("plus.square", "Add Item", "Add item in Onyx Companion"),
         ("cube.box", "Open Item", "Open [item] in Onyx Companion"),
         ("shippingbox", "Open Crate", "Open crate in Onyx Companion"),
         ("square.grid.2x2", "Open View", "Open [view] in Onyx Companion")

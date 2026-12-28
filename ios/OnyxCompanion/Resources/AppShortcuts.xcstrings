@@ -327,6 +327,27 @@
           }
         }
       }
+    },
+    "Add Item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Item" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar pieza" } }
+      }
+    },
+    "Add item in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add item in ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agrega una pieza en ${applicationName}" } }
+      }
+    },
+    "New item in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New item in ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Nueva pieza en ${applicationName}" } }
+      }
     }
   },
   "version" : "1.0"

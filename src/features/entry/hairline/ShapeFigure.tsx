@@ -13,7 +13,7 @@ import './shapeFigure.css';
  */
 const partsCache = new Map<string, FigurePart[]>();
 
-function getFigureParts(
+export function getFigureParts(
     family: Geometry,
     isMirror: boolean,
     motif: Motif | null | undefined,
@@ -49,7 +49,7 @@ function getFigureParts(
 /**
  * Canonical stone & material color tokens for hairline figures.
  */
-function getShapeColor(typeId: string | null | undefined, family: Geometry, isMirror: boolean, colorOverride?: string): string {
+export function getShapeColor(typeId: string | null | undefined, family: Geometry, isMirror: boolean, colorOverride?: string): string {
     if (colorOverride) {
         return resolveItemColor(colorOverride);
     }

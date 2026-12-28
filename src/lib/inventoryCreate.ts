@@ -106,7 +106,7 @@ const text = (v: unknown): string | null => {
     return s ? s : null;
 };
 
-const decimal = (v: unknown): number | null => {
+export const decimal = (v: unknown): number | null => {
     if (v === null || v === undefined || v === '') return null;
     // Sheets and phones type "2,850" and "12,5"; a lone comma followed by one
     // or two digits is a decimal comma, any other comma a thousands mark.

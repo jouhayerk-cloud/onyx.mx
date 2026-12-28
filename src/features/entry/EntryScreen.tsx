@@ -23,6 +23,7 @@
  *     ref checked before anything awaits.
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { atom } from 'jotai';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react';
 import { useReducedMotion } from 'framer-motion';
 import { ThinkingOrb } from 'thinking-orbs';
@@ -56,6 +57,7 @@ import { HexColorMapEditor } from './HexColorMapEditor';
 import './entry.css';
 import './generatePanel.css';
 import { useWorkGuard } from '../../lib/useWorkGuard';
+import { hasUnsavedWork } from '../../lib/workGuard';
 
 export interface EntryScreenProps {
     /** 'page': inline in Create Item. 'modal': the full-screen overlay. */
@@ -213,6 +215,20 @@ interface PageStash {
 }
 let pageStash: PageStash | null = null;
 
+const ownerKeyOf = (user: { id?: unknown; name?: unknown } | null | undefined): string | null =>
+    user?.id ? String(user.id) : user?.name ? String(user.name) : null;
+
+/** Goes up when an entry is handed over, so an already open Create Item page remounts its form with it. */
+export const entryHandoffAtom = atom(0);
+
+/** Hands an entry started elsewhere (the iPhone's Add Item sheet) to the Create Item page. False when unsaved work is open. */
+export function handOffEntry(form: EntryState, photos: EntryPhoto[], draftId: string, user: { id?: unknown; name?: unknown } | null): boolean {
+    const ownerKey = ownerKeyOf(user);
+    if (hasUnsavedWork() || pageStash?.ownerKey === ownerKey) return false;
+    pageStash = { form, photos, baseline: { form: EMPTY_ENTRY, photos: [] }, draftId, ownerKey };
+    return true;
+}
+
 function EntryEditor({ variant, mode, preset, onClose, onSaved, shortcuts = true, existing, missing }: EditorProps) {
     const user = useAtomValue(userAtom);
     const theme = useAtomValue(themeAtom);
@@ -226,7 +242,7 @@ function EntryEditor({ variant, mode, preset, onClose, onSaved, shortcuts = true
 
     const isEdit = mode === 'edit';
     const vendorLock = user?.role === 'Vendor' && isKnownVendor(user?.name) ? String(user.name) : null;
-    const ownerKey = user?.id ? String(user.id) : user?.name ? String(user.name) : null;
+    const ownerKey = ownerKeyOf(user);
     const stashes = variant === 'page' && !isEdit;
     // Read once, on mount: the inline screen coming back from another view.
     // (Cleared in an effect, not here: an initializer must stay pure.)

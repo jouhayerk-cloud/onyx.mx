@@ -88,10 +88,17 @@ struct OnyxMainView: View {
                 OnyxCameraSheet(request: req) {
                     hardwareHub.activeSheet = nil
                 }
+            case .capture(let req):
+                OnyxScanSheet(request: req) {
+                    hardwareHub.activeSheet = nil
+                }
             }
         }
         .sheet(isPresented: $hardwareHub.showShortcutsSheet) {
             OnyxShortcutsSheet()
+        }
+        .sheet(isPresented: $hardwareHub.isAddItemOpen) {
+            OnyxAddItemSheet()
         }
         .userActivity("com.onyx.companion.view-item", element: screenContext.activeItemId) { itemId, activity in
             activity.title = "Viewing Onyx Item"

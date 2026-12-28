@@ -68,7 +68,7 @@ export interface EntryFormProps {
  * to them before they are read, so the AI's category (generated_type) is never
  * offered as a value.
  */
-function manualRows(rows: readonly any[] | undefined): any[] {
+export function manualRows(rows: readonly any[] | undefined): any[] {
     return (rows || []).map(r => {
         const d = r?.data && typeof r.data === 'object' ? r.data : (r || {});
         return {
@@ -106,7 +106,7 @@ const TOP_OPTIONS = [
     { value: 'closed' as const, label: tr('Closed') },
 ];
 
-function dimsFor(value: EntryState): { w: number; h: number; d: number } | null {
+export function dimsFor(value: EntryState): { w: number; h: number; d: number } | null {
     const w = parseFloat(value.widthCm);
     const h = parseFloat(value.heightCm);
     const d = parseFloat(value.lengthCm);

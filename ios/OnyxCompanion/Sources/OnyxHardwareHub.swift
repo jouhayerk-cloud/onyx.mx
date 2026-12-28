@@ -40,15 +40,24 @@ final class OnyxHardwareHub: ObservableObject {
         let onFinish: ([String: Any]) -> Void
     }
 
+    /// LiDAR scan of one item for its 3D model.
+    struct CaptureRequest: Identifiable {
+        let id = UUID()
+        let item: ItemEntity
+    }
+
     enum ActiveSheet: Identifiable {
         case scanner(ScannerRequest)
         case camera(CameraRequest)
+        case capture(CaptureRequest)
 
         var id: UUID {
             switch self {
             case .scanner(let request):
                 return request.id
             case .camera(let request):
+                return request.id
+            case .capture(let request):
                 return request.id
             }
         }
@@ -59,6 +68,7 @@ final class OnyxHardwareHub: ObservableObject {
     /// False while a web tools tray is open at the bottom of the screen, where the trigger rests.
     @Published var isCameraTriggerVisible: Bool = true
     @Published var showShortcutsSheet: Bool = false
+    @Published var isAddItemOpen: Bool = false
     @Published var isInitialPageLoaded: Bool = false
     @Published var syncRevision: Int = 0
 
@@ -97,6 +107,31 @@ final class OnyxHardwareHub: ObservableObject {
                 print("[OnyxHardwareHub] JS eval error: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Asks the web app's Add Entry (`window.onyxEntry` in companionHardware.ts), which answers with JSON text.
+    func askWeb<Answer: Decodable>(_ op: String, _ input: some Encodable) async throws -> Answer {
+        guard let webView else { throw OnyxEntryError.notReady }
+        let json = String(decoding: try JSONEncoder().encode(input), as: UTF8.self)
+        let reply: Any?
+        do {
+            reply = try await webView.callAsyncJavaScript(
+                "return window.onyxEntry ? await window.onyxEntry(op, JSON.parse(input)) : null;",
+                arguments: ["op": op, "input": json],
+                contentWorld: .page
+            )
+        } catch {
+            // The page went away while it was working, or could not load the code (no connection).
+            throw OnyxEntryError.notReady
+        }
+        guard let text = reply as? String else { throw OnyxEntryError.notReady }
+        if let failure = try? JSONDecoder().decode(OnyxEntryFailure.self, from: Data(text.utf8)) { throw OnyxEntryError.web(failure.error) }
+        return try JSONDecoder().decode(Answer.self, from: Data(text.utf8))
+    }
+
+    func openAddItem() {
+        guard activeSheet == nil, !showShortcutsSheet else { return }
+        isAddItemOpen = true
     }
 
     func openQuickScan() {
@@ -142,6 +177,11 @@ final class OnyxHardwareHub: ObservableObject {
             onFinish: { _ in }
         )
         activeSheet = .camera(request)
+    }
+
+    func openCapture(_ item: ItemEntity) {
+        guard activeSheet == nil else { return }
+        activeSheet = .capture(CaptureRequest(item: item))
     }
 }
 

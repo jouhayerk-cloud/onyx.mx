@@ -292,15 +292,7 @@ struct OnyxScannerSheet: View {
                 Button {
                     freeze()
                 } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(.white, lineWidth: 4)
-                            .frame(width: 72, height: 72)
-                        Circle()
-                            .fill(.white)
-                            .frame(width: 58, height: 58)
-                    }
-                    .contentShape(Circle())
+                    OnyxShutterRing()
                 }
                 .disabled(session.code == nil)
                 .opacity(session.code == nil ? 0.5 : 1)
@@ -609,7 +601,22 @@ private final class CodeScannerViewController: UIViewController, AVCaptureMetada
     }
 }
 
-private extension View {
+/// Shutter of the reader and the 3D capture.
+struct OnyxShutterRing: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(.white, lineWidth: 4)
+                .frame(width: 72, height: 72)
+            Circle()
+                .fill(.white)
+                .frame(width: 58, height: 58)
+        }
+        .contentShape(Circle())
+    }
+}
+
+extension View {
     func readerButtonShape() -> some View {
         self
             .font(.system(size: 15, weight: .semibold))

@@ -269,6 +269,8 @@ struct OnyxStatusIndicatorDock: View {
 struct OnyxCameraDock: View {
     @ObservedObject var hardwareHub: OnyxHardwareHub
     @State private var isExpanded = false
+    /// The item open in the web app when the menu was opened; nil hides 3D capture.
+    @State private var captureItem: ItemEntity?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var glassNS
 
@@ -334,12 +336,36 @@ struct OnyxCameraDock: View {
             )
             .offset(x: 28)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Open Camera and Reader")
+            .accessibilityLabel("Open Add Item, Camera and Reader")
             .accessibilityAddTraits(.isButton)
     }
 
     private var expandedMenu: some View {
         VStack(alignment: .trailing, spacing: 10) {
+            menuCapsule(
+                id: "camera-add",
+                icon: "plus",
+                title: String(localized: "Add item"),
+                accessibilityLabel: String(localized: "Add item"),
+                staggerDelay: isExpanded ? (captureItem == nil ? 0.08 : 0.12) : 0
+            ) {
+                setExpanded(false)
+                hardwareHub.openAddItem()
+            }
+
+            if let captureItem {
+                menuCapsule(
+                    id: "camera-scan",
+                    icon: "cube.transparent",
+                    title: "3D capture",
+                    accessibilityLabel: "Open 3D Capture",
+                    staggerDelay: isExpanded ? 0.08 : 0
+                ) {
+                    setExpanded(false)
+                    hardwareHub.openCapture(captureItem)
+                }
+            }
+
             menuCapsule(
                 id: "camera-reader",
                 icon: "barcode.viewfinder",
@@ -413,6 +439,8 @@ struct OnyxCameraDock: View {
     private func open() {
         guard !isExpanded else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let id = OnyxScreenContext.shared.activeItemId
+        captureItem = id == nil ? nil : ItemIndexStore.load().first { $0.id == id && OnyxCaptureFolder(tag: $0.barcode) != nil }
         setExpanded(true)
     }
 
