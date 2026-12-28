@@ -1,4 +1,5 @@
 import PhotosUI
+import simd
 import SwiftUI
 import UIKit
 
@@ -33,6 +34,14 @@ final class OnyxAddItemModel: ObservableObject {
         let preview: UIImage
     }
 
+    /// The 3D scan of this item. Its files stay on the phone, under a draft name until the item is saved.
+    struct Scan {
+        var photoCount: Int
+        /// By LiDAR, whole centimetres: long side, short side, height.
+        var size: simd_int3?
+        var isBusy = true
+    }
+
     enum Phase: Equatable {
         case loading, ready
         case failed(String)
@@ -46,8 +55,13 @@ final class OnyxAddItemModel: ObservableObject {
     @Published private(set) var details: OnyxEntryDetails?
     @Published private(set) var numbers: OnyxEntryNumbers?
     @Published private(set) var photos: [Photo] = []
+    @Published private(set) var scan: Scan?
+    /// The tag the last saved item's scan was filed under.
+    @Published private(set) var savedScan: String?
     @Published private(set) var isSaving = false
     @Published private(set) var savedLabel: String?
+    /// The item just saved, when it has the barcode a 3D capture is filed under.
+    @Published private(set) var savedItem: ItemEntity?
     @Published var message: String?
 
     private let hub = OnyxHardwareHub.shared
@@ -62,11 +76,11 @@ final class OnyxAddItemModel: ObservableObject {
         // The sheet fills these in by itself.
         (typed.vendorId, typed.workbook, typed.itemNumber) = ("", "", "")
         (start.vendorId, start.workbook, start.itemNumber) = ("", "", "")
-        return typed != start || !photos.isEmpty
+        return typed != start || !photos.isEmpty || scan != nil
     }
 
     var canSave: Bool {
-        phase == .ready && !isSaving && !form.vendorId.isEmpty && (Int(form.itemNumber) ?? 0) > 0 && numbers?.taken != true
+        phase == .ready && !isSaving && scan?.isBusy != true && !form.vendorId.isEmpty && (Int(form.itemNumber) ?? 0) > 0 && numbers?.taken != true
     }
 
     func start() async {
@@ -194,6 +208,73 @@ final class OnyxAddItemModel: ObservableObject {
     func discard() {
         photos.forEach { OnyxLocalMediaStore.shared.release(urlString: $0.id) }
         photos = []
+        removeScan()
+    }
+
+    // MARK: - 3D scan
+
+    private var draftTag: String { OnyxCaptureFolder.draftTag(draftID) }
+
+    /// The item as the scan sees it, before it is saved.
+    var scanItem: ItemEntity? { item(barcode: draftTag) }
+
+    /// A further scan of the same piece adds to the first one.
+    func addScan(_ result: OnyxScanResult) async {
+        let draft = draftID
+        scan = Scan(photoCount: (scan?.photoCount ?? 0) + result.folder.photoCount, size: scan?.size)
+        let size = await Task.detached(priority: .userInitiated) { result.measure() }.value
+        guard draft == draftID, scan != nil else { return }
+        // The form holds the size of the first piece of a set.
+        if let size, result.isFirstPiece || scan?.size == nil { scan?.size = simd_int3(size.rounded(.toNearestOrAwayFromZero)) }
+        if isSizeEmpty {
+            // In the web app the long side is the width and the short side the depth.
+            (form.widthCm, form.heightCm, form.lengthCm) = (result.tape.length, result.tape.height, result.tape.width)
+            if isSizeEmpty { useScanSize() }
+        }
+        for picture in result.best {
+            let file = result.folder.url.appending(path: picture.name)
+            let url = await Task.detached(priority: .userInitiated) {
+                UIImage(contentsOfFile: file.path)?.cgImage.flatMap {
+                    MediaCaptureHelper.storePhoto(UIImage(cgImage: $0, scale: 1, orientation: picture.orientation), maxDimension: nil, quality: 0.9)["url"] as? String
+                }
+            }.value
+            guard draft == draftID, scan != nil else { return url.map { OnyxLocalMediaStore.shared.release(urlString: $0) } ?? () }
+            if let url { await addStored(url) }
+        }
+        scan?.isBusy = false
+    }
+
+    func removeScan() {
+        guard scan != nil else { return }
+        scan = nil
+        OnyxCaptureFolder.delete(draft: draftTag)
+    }
+
+    var isSizeEmpty: Bool { form.widthCm.isEmpty && form.heightCm.isEmpty && form.lengthCm.isEmpty }
+
+    var hasScanSize: Bool {
+        guard let size = scan?.size else { return false }
+        return [form.widthCm, form.heightCm, form.lengthCm] == [String(size.x), String(size.z), String(size.y)]
+    }
+
+    func useScanSize() {
+        guard let size = scan?.size else { return }
+        (form.widthCm, form.heightCm, form.lengthCm) = (String(size.x), String(size.z), String(size.y))
+    }
+
+    /// Without a price there is no barcode yet, so the scan goes under the start of it: vendor, book and number.
+    private func fileScan(barcode: String) {
+        savedScan = nil
+        guard scan != nil else { return }
+        scan = nil
+        let series = form.vendorId.isEmpty || form.itemNumber.isEmpty ? "" : form.vendorId + form.workbook.filter(\.isNumber) + form.itemNumber
+        guard let item = item(barcode: barcode.isEmpty ? series : barcode) else { return }
+        do {
+            try OnyxCaptureFolder.file(draft: draftTag, as: item)
+            savedScan = item.barcode
+        } catch {
+            message = String(localized: "The item is saved. Its 3D scan stays on this phone as \(draftTag): \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Save
@@ -214,12 +295,23 @@ final class OnyxAddItemModel: ObservableObject {
             let saved: OnyxEntrySaved = try await hub.askWeb("save", draft)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             savedLabel = saved.label
+            fileScan(barcode: saved.barcode ?? "")
+            savedItem = savedScan == nil ? item(barcode: saved.barcode ?? "") : nil
             startNext()
         } catch {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             message = error.localizedDescription
             await refreshNumbers()
         }
+    }
+
+    private func item(barcode: String) -> ItemEntity? {
+        guard OnyxCaptureFolder(tag: barcode) != nil else { return nil }
+        let size = [form.widthCm, form.heightCm, form.lengthCm].filter { !$0.isEmpty }.joined(separator: " x ").replacing(",", with: ".")
+        return ItemEntity(
+            id: "inventory:\(draftID.uuidString.lowercased())", barcode: barcode, shape: form.shape, shortDescription: "",
+            stone: form.color, status: form.status, crateId: "", size: size, vendorCode: form.vendorId, book: form.workbook
+        )
     }
 
     /// Vendor, book, status, type, shape and stone stay for the next piece of the lot, as in the web form.
@@ -241,6 +333,7 @@ final class OnyxAddItemModel: ObservableObject {
         defer { isSaving = false }
         do {
             let _: OnyxEntryNothing = try await hub.askWeb("full", draft)
+            fileScan(barcode: "") // the web form saves the row under the same id, which the scan's notes also hold
             return true
         } catch {
             message = error.localizedDescription
@@ -307,7 +400,11 @@ struct OnyxEntryNumbers: Decodable {
     let taken: Bool
 }
 
-struct OnyxEntrySaved: Decodable { let label: String }
+struct OnyxEntrySaved: Decodable {
+    let label: String
+    /// Empty without a price.
+    let barcode: String?
+}
 struct OnyxEntryNothing: Decodable {}
 struct OnyxEntryFailure: Decodable { let error: String }
 
@@ -332,6 +429,8 @@ struct OnyxAddItemSheet: View {
     @State private var detent = PresentationDetent.medium
     @State private var picked: [PhotosPickerItem] = []
     @State private var camera: OnyxHardwareHub.CameraRequest?
+    @State private var scan: OnyxHardwareHub.CaptureRequest?
+    @State private var isAskingScan = false
     @State private var isAskingDiscard = false
     /// Set when a finished choice is opened again.
     @State private var openChoice: Choice?
@@ -366,6 +465,9 @@ struct OnyxAddItemSheet: View {
         .fullScreenCover(item: $camera) { request in
             OnyxCameraSheet(request: request) { camera = nil }
         }
+        .fullScreenCover(item: $scan) { request in
+            OnyxScanSheet(request: request) { scan = nil }
+        }
         .alert(
             model.message ?? "",
             isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
@@ -386,6 +488,8 @@ struct OnyxAddItemSheet: View {
                     model.discard()
                     dismiss()
                 }
+            } message: {
+                if model.scan != nil { Text("Its 3D scan is deleted too.") }
             }
         }
         ToolbarItem(placement: .confirmationAction) {
@@ -439,8 +543,19 @@ struct OnyxAddItemSheet: View {
     private var form: some View {
         Form {
             if let label = model.savedLabel, !model.isDirty {
-                Label("\(label) saved. Ready for the next one.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Section {
+                    Label("\(label) saved. Ready for the next one.", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    if let tag = model.savedScan {
+                        Label("3D scan saved as \(tag)", systemImage: "cube.transparent")
+                    }
+                    if let item = model.savedItem {
+                        Button("3D capture of \(label)", systemImage: "cube.transparent") {
+                            OnyxHardwareHub.shared.captureAfterAdding = item
+                            dismiss()
+                        }
+                    }
+                }
             }
             photoSection
             typeSection
@@ -457,6 +572,7 @@ struct OnyxAddItemSheet: View {
                 Button("Continue in the full form", systemImage: "arrow.up.forward.app") {
                     Task { if await model.continueInFullForm() { dismiss() } }
                 }
+                .disabled(model.scan?.isBusy == true)
             }
         }
         .id(model.draftID) // the next item starts at the top
@@ -479,22 +595,57 @@ struct OnyxAddItemSheet: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            HStack(spacing: 10) {
-                Button {
-                    camera = OnyxHardwareHub.CameraRequest(
-                        mode: .photo, source: .camera, maxDimension: nil, quality: 0.9, maxDurationSec: nil
-                    ) { payload in model.addTaken(payload) }
-                } label: {
-                    Label("Camera", systemImage: "camera").frame(maxWidth: .infinity, minHeight: 32)
-                }
-                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                // Compatible: JPEG instead of HEIC, which not every step after this can open.
-                PhotosPicker(selection: $picked, maxSelectionCount: 12, matching: .images, preferredItemEncoding: .compatible) {
-                    Label("Library", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity, minHeight: 32)
-                }
+            if let scan = model.scan { scanRow(scan) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { photoButtons }
+                VStack(spacing: 10) { photoButtons } // large text
             }
+            .labelStyle(OnyxStackedLabel())
             .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
+            .buttonBorderShape(.roundedRectangle(radius: 16))
+        }
+    }
+
+    @ViewBuilder
+    private var photoButtons: some View {
+        Button {
+            camera = OnyxHardwareHub.CameraRequest(
+                mode: .photo, source: .camera, maxDimension: nil, quality: 0.9, maxDurationSec: nil
+            ) { payload in model.addTaken(payload) }
+        } label: {
+            Label("Camera", systemImage: "camera").frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+        // Compatible: JPEG instead of HEIC, which not every step after this can open.
+        PhotosPicker(selection: $picked, maxSelectionCount: 12, matching: .images, preferredItemEncoding: .compatible) {
+            Label("Library", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity, minHeight: 32)
+        }
+        Button {
+            guard let item = model.scanItem else { return }
+            scan = OnyxHardwareHub.CaptureRequest(item: item, pieces: Int(model.form.quantity) ?? 1) { result in Task { await model.addScan(result) } }
+        } label: {
+            Label("3D scan", systemImage: "cube.transparent").frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .disabled(!OnyxScanModel.isSupported || model.scan?.isBusy == true)
+    }
+
+    private func scanRow(_ scan: OnyxAddItemModel.Scan) -> some View {
+        HStack {
+            Label("3D scan · \(scan.photoCount) photos", systemImage: "cube.transparent")
+            Spacer()
+            if scan.isBusy {
+                ProgressView().accessibilityLabel(Text("Measuring"))
+            } else {
+                Button("Delete the 3D scan", systemImage: "trash", role: .destructive) { isAskingScan = true }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .confirmationDialog("Delete the 3D scan?", isPresented: $isAskingScan, titleVisibility: .visible) {
+                        Button("Delete", role: .destructive) { model.removeScan() }
+                    } message: {
+                        Text("The photos and the size in this form stay.")
+                    }
+            }
         }
     }
 
@@ -711,8 +862,15 @@ struct OnyxAddItemSheet: View {
     private var detailSection: some View {
         Section("Details") {
             sizeRow
+            if let size = model.scan?.size {
+                if model.hasScanSize {
+                    Text("Measured by LiDAR, good to about 1 cm. Check it with the tape.").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Button("Use LiDAR size: \(Int(size.x)) × \(Int(size.z)) × \(Int(size.y)) cm", systemImage: "ruler") { model.useScanSize() }
+                }
+            }
             let sizes = model.details?.sizes ?? []
-            if !sizes.isEmpty && isSizeEmpty {
+            if !sizes.isEmpty && model.isSizeEmpty {
                 suggestions(sizes, label: \.label) { size in
                     let text = { (value: Double?) in value.map { $0.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) } ?? "" }
                     model.form.widthCm = text(size.widthCm)
@@ -754,10 +912,6 @@ struct OnyxAddItemSheet: View {
             sizeField("Depth", unit: "cm", text: $model.form.lengthCm)
             sizeField("Weight", unit: "kg", text: $model.form.weightKg)
         }
-    }
-
-    private var isSizeEmpty: Bool {
-        model.form.widthCm.isEmpty && model.form.heightCm.isEmpty && model.form.lengthCm.isEmpty
     }
 
     private func sizeField(_ title: LocalizedStringKey, unit: String, text: Binding<String>) -> some View {
@@ -818,6 +972,16 @@ struct OnyxAddItemSheet: View {
     private var numberKey: [String] {
         let form = model.form
         return [String(model.phase == .ready), model.draftID.uuidString, form.vendorId, form.workbook, model.isNumberTyped ? form.itemNumber : ""]
+    }
+}
+
+/// Icon over a short title, so three buttons fit side by side in both languages.
+private struct OnyxStackedLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(spacing: 4) {
+            configuration.icon.font(.title3)
+            configuration.title.font(.footnote.weight(.medium)).lineLimit(1)
+        }
     }
 }
 

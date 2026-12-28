@@ -44,6 +44,10 @@ final class OnyxHardwareHub: ObservableObject {
     struct CaptureRequest: Identifiable {
         let id = UUID()
         let item: ItemEntity
+        /// Pieces the item is a set of, as far as the form knows.
+        var pieces = 1
+        /// Set by Add Item, which goes on with the photos and the size.
+        var onFinish: ((OnyxScanResult) -> Void)?
     }
 
     enum ActiveSheet: Identifiable {
@@ -69,6 +73,7 @@ final class OnyxHardwareHub: ObservableObject {
     @Published var isCameraTriggerVisible: Bool = true
     @Published var showShortcutsSheet: Bool = false
     @Published var isAddItemOpen: Bool = false
+    var captureAfterAdding: ItemEntity?
     @Published var isInitialPageLoaded: Bool = false
     @Published var syncRevision: Int = 0
 
@@ -177,6 +182,13 @@ final class OnyxHardwareHub: ObservableObject {
             onFinish: { _ in }
         )
         activeSheet = .camera(request)
+    }
+
+    /// The capture can only open once the Add Item sheet is gone.
+    func openCaptureAfterAdding() {
+        guard let item = captureAfterAdding else { return }
+        captureAfterAdding = nil
+        openCapture(item)
     }
 
     func openCapture(_ item: ItemEntity) {

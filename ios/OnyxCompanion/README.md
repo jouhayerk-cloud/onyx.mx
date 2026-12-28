@@ -8,7 +8,7 @@ Onyx Companion is a native iOS companion app that wraps the Onyx.mx React PWA (`
 - **Native Bridge**: Registers `window.webkit.messageHandlers.onyxEmbed.postMessage(msg)` conforming to `WKScriptMessageHandlerWithReply`.
 - **Inference Runtime**: Manages a background `EmbeddingEngine` via an isolated Swift `actor` (`EmbeddingWorker`) ensuring non-blocking, serialised embeddings.
 - **Add Item**: `OnyxAddItemView.swift` is a native sheet over the web app's Add Entry (`src/features/entry/nativeEntry.ts`, `window.onyxEntry`). A typed price goes to the web app with the save; stored prices and vendor names never come to native code.
-- **3D capture**: `OnyxScanView.swift` (ARKit and LiDAR) and `OnyxRawView.swift` (DNG with the LiDAR depth and phone tilt of the same moment, `OnyxCaptureSensors.swift`) write to `Documents/Captures/<TAG>/<time>/`. The files are fetched over USB and deleted by hand.
+- **3D capture**: `OnyxScanView.swift` (ARKit and LiDAR) and `OnyxScanGuide.swift` (ring of photographed sides, photo review), `OnyxDepthRecorder.swift` (LiDAR between the photos), `OnyxPiece.swift` (finds the piece in the LiDAR points: size, aim, cut-off; also used by Add Item), `OnyxRawView.swift` (DNG with the LiDAR depth and phone tilt of the same moment, `OnyxCaptureSensors.swift`) write to `Documents/Captures/<TAG>/<time>/`. The files are fetched over USB and deleted by hand.
 - **Model Discovery**: Looks up `.litertlm` models in `Documents/Models/` (iTunes/Finder file sharing, USB sideload), then `Bundle.main`, before falling back to download.
 
 ## Windows Development & Sideloading

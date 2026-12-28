@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import SwiftUI
 
 /// RAW photos of one item after its LiDAR scan: per shot the untouched DNG, a normal photo, the LiDAR depth, and the
@@ -24,15 +25,17 @@ final class OnyxRawModel: NSObject, ObservableObject {
         case iso, shutter, whiteBalance, focus
     }
 
-    @Published var role = OnyxScanModel.Role.top
+    /// Nil: the angle of the phone decides.
+    @Published var pickedRole: OnyxScanModel.Role?
+    @Published private(set) var angleDown = 90.0
     /// The new light needs a new exposure, so the lock is released until the next shot.
     @Published var isLightOn = false { didSet { hold(false) } }
     @Published var format = Format.proRaw48
-    @Published var isPieceMoved = false { didSet { if shots > 0 { save() } } }
+    @Published var isPieceMoved = false { didSet { if !photos.isEmpty { save() } } }
     @Published var message: String?
     @Published private(set) var formats: [Format] = []
     @Published private(set) var labels: [Control: String] = [:]
-    @Published private(set) var shots = 0
+    @Published private(set) var photos: [OnyxTakenPhoto] = []
     @Published private(set) var status = ""
     @Published private(set) var isTooBright = false
     @Published private(set) var isReady = false
@@ -50,6 +53,8 @@ final class OnyxRawModel: NSObject, ObservableObject {
     private let startedAt = Date.now
     private var device: AVCaptureDevice?
     private var isClosed = false
+    /// Never reused, also not after a photo was deleted.
+    private var lastNumber = 0
     private var manual: Set<Control> = []
     /// The camera keeps only a weak reference to whoever waits for the photo.
     private var waiting: RawShot?
@@ -268,6 +273,7 @@ final class OnyxRawModel: NSObject, ObservableObject {
         guard let device else { return }
         isReady = isLive && !formats.isEmpty && folder != nil
         isTooBright = frames.reading.clipped > 0.005
+        if let gravity = sensors.gravity { angleDown = OnyxCaptureSensors.angles(gravity).down }
         let seconds = device.exposureDuration.seconds
         labels = [
             .iso: "\(Int(device.iso.rounded()))",
@@ -302,8 +308,10 @@ final class OnyxRawModel: NSObject, ObservableObject {
         settings.photoQualityPrioritization = format.isBayer ? .speed : .quality // Bayer RAW accepts nothing else
         settings.maxPhotoDimensions = size
 
-        let shot = shots + 1
+        let shot = lastNumber + 1
         let name = String(format: "raw_%03d", shot)
+        let (role, turn) = (role, OnyxTakenPhoto.turn)
+        let title = role.title + " · " + (isLightOn ? String(localized: "Light on") : String(localized: "Light off")) + " · " + format.title
         let reading = frames.reading
         var record: [String: Any] = [
             "shot": shot,
@@ -328,8 +336,8 @@ final class OnyxRawModel: NSObject, ObservableObject {
             waiting = delegate
             defer { isBusy = false; waiting = nil; sensors.resume() }
             do {
-                let photos = try await delegate.take(with: output, settings: settings)
-                guard let dng = photos.first(where: \.isRawPhoto), let normal = photos.first(where: { !$0.isRawPhoto }) else {
+                let taken = try await delegate.take(with: output, settings: settings)
+                guard let dng = taken.first(where: \.isRawPhoto), let normal = taken.first(where: { !$0.isRawPhoto }) else {
                     throw OnyxCaptureError.encoding
                 }
                 let apple = normal.metadata[kCGImagePropertyMakerAppleDictionary as String] as? [String: Any]
@@ -345,15 +353,17 @@ final class OnyxRawModel: NSObject, ObservableObject {
                     record["depth"] = depth.picture.notes.merging(["file": "\(name)_depth.f32", "secondsFromPhoto": depth.gap]) { _, new in new }
                 }
                 let pixels = depth?.picture.pixels
-                try await Task.detached(priority: .userInitiated) {
+                let small = try await Task.detached(priority: .userInitiated) {
                     if let pixels { try folder.write(pixels, "\(name)_depth.f32") }
                     // Exactly as the camera delivered them.
                     guard let raw = dng.fileDataRepresentation(), let jpeg = normal.fileDataRepresentation() else { throw OnyxCaptureError.encoding }
                     try folder.write(raw, "\(name).dng")
                     try folder.write(jpeg, "\(name).jpg")
+                    return OnyxTakenPhoto.small(jpeg, turn: turn)
                 }.value
+                lastNumber = shot
                 try folder.writeJSON(record, "\(name).json") // last: a shot without it is incomplete
-                shots = shot
+                photos.append(OnyxTakenPhoto(id: name, title: title, image: small))
                 save()
                 // The photo is kept either way; its notes say how far off the depth is.
                 if usesLidar, abs(depth?.gap ?? 1) > 0.1 { throw OnyxCaptureError.noDepth }
@@ -365,6 +375,15 @@ final class OnyxRawModel: NSObject, ObservableObject {
         }
     }
 
+    var role: OnyxScanModel.Role { pickedRole ?? .init(angleDown: angleDown) }
+
+    func delete(_ id: String) {
+        guard !isBusy, let folder else { return }
+        do { try folder.remove(id) } catch { return message = error.localizedDescription }
+        photos.removeAll { $0.id == id }
+        save()
+    }
+
     private func save() {
         guard let folder else { return }
         var notes: [String: Any] = [
@@ -372,7 +391,7 @@ final class OnyxRawModel: NSObject, ObservableObject {
             "tag": item.barcode,
             "startedAt": startedAt.ISO8601Format(),
             "savedAt": Date.now.ISO8601Format(),
-            "shots": shots,
+            "shots": photos.count,
             "conventions": [
                 "dng": "as delivered by the camera, sensor direction",
                 "lens": "pixels of lensSize (the live picture), origin top left; scale by width to use it on the photo",
@@ -442,28 +461,12 @@ private final class RawFrameReader: NSObject, AVCaptureVideoDataOutputSampleBuff
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         count += 1
         guard count % 10 == 0, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        var reading = Reading(clipped: Self.clipped(pixels), lensSize: OnyxCaptureFormat.size(pixels))
+        var reading = Reading(clipped: OnyxCaptureFormat.clipped(pixels), lensSize: OnyxCaptureFormat.size(pixels))
         if let matrix = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix, attachmentModeOut: nil) as? Data,
            matrix.count >= MemoryLayout<matrix_float3x3>.size {
             reading.lens = OnyxCaptureFormat.lens(matrix.withUnsafeBytes { $0.loadUnaligned(as: matrix_float3x3.self) })
         }
         lock.withLock { latest = reading }
-    }
-
-    /// Share of brightness samples at pure white, one pixel in 64.
-    private static func clipped(_ buffer: CVPixelBuffer) -> Double {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self) else { return 0 }
-        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
-        var (white, total) = (0, 0)
-        for y in Swift.stride(from: 0, to: CVPixelBufferGetHeightOfPlane(buffer, 0), by: 8) {
-            for x in Swift.stride(from: 0, to: CVPixelBufferGetWidthOfPlane(buffer, 0), by: 8) {
-                if base[y * stride + x] >= 252 { white += 1 }
-                total += 1
-            }
-        }
-        return total > 0 ? Double(white) / Double(total) : 0
     }
 }
 
@@ -476,6 +479,7 @@ struct OnyxRawView: View {
     @StateObject private var model: OnyxRawModel
     @State private var control: OnyxRawModel.Control?
     @State private var level = 0.0
+    @State private var isReviewing = false
 
     init(item: ItemEntity, folder: OnyxCaptureFolder?, hasScan: Bool, onDismiss: @escaping () -> Void) {
         self.onDismiss = onDismiss
@@ -506,6 +510,8 @@ struct OnyxRawView: View {
             }
         }
         .onDisappear { model.stop() }
+        .onCameraCaptureEvent(isEnabled: !isReviewing) { if $0.phase == .ended { model.capture() } }
+        .sheet(isPresented: $isReviewing) { OnyxShotReview(photos: model.photos, onDelete: model.delete) }
         .alert(
             model.message ?? "",
             isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })
@@ -517,9 +523,9 @@ struct OnyxRawView: View {
     private var topHUD: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: model.item.barcode)
+                Text(verbatim: model.item.captureTitle)
                     .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                Text("\(model.shots) RAW photos")
+                Text("\(model.photos.count) RAW photos")
                     .font(.system(size: 13))
                     .opacity(0.75)
             }
@@ -548,17 +554,9 @@ struct OnyxRawView: View {
     private var bottomHUD: some View {
         VStack(spacing: 14) {
             VStack(spacing: 12) {
-                if model.isTooBright {
-                    Label("Too bright: detail is lost", systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.yellow)
-                } else {
-                    Text(verbatim: model.status)
-                        .font(.system(size: 15, weight: .semibold))
-                        .monospacedDigit()
-                }
+                OnyxHudStatus(text: model.isTooBright ? String(localized: "Too bright: detail is lost") : model.status, isWarning: model.isTooBright)
 
-                OnyxShotLabels(role: $model.role, isLightOn: $model.isLightOn)
+                OnyxShotLabels(picked: $model.pickedRole, current: model.role, isLightOn: $model.isLightOn)
 
                 HStack(spacing: 8) {
                     ForEach(OnyxRawModel.Control.allCases, id: \.self) { chip($0) }
@@ -591,6 +589,16 @@ struct OnyxRawView: View {
             .disabled(!model.isReady)
             .opacity(model.isReady && !model.isBusy ? 1 : 0.5)
             .accessibilityLabel(Text("Capture"))
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .leading) {
+                Button {
+                    isReviewing = true
+                } label: {
+                    OnyxLastPhoto(photo: model.photos.last?.image)
+                }
+                .disabled(model.photos.isEmpty)
+                .accessibilityLabel(Text("Look through the photos"))
+            }
         }
         .disabled(model.isBusy)
     }

@@ -75,15 +75,8 @@ struct OnyxStatusIndicatorDock: View {
         }
     }
 
-    @ViewBuilder
     private var dockContainer: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
-                dockContent
-            }
-        } else {
-            dockContent
-        }
+        GlassEffectContainer(spacing: 8) { dockContent }
     }
 
     private var dockContent: some View {
@@ -108,7 +101,7 @@ struct OnyxStatusIndicatorDock: View {
             }
 
             if WidgetSnapshot.hasAppGroup {
-                statusSegment(color: .green, text: "Widget: Synced")
+                statusSegment(color: .green, text: String(localized: "Widget: Synced"))
             }
         }
         .padding(.horizontal, 12)
@@ -129,8 +122,8 @@ struct OnyxStatusIndicatorDock: View {
         HStack(spacing: 5) {
             statusDot(color: appleAIStatusColor, label: appleAIStatusText)
             statusDot(color: statusIndicatorColor(for: modelStore.state), label: embeddingStatusText)
-            if isReady(modelStore.chatState) {
-                statusDot(color: .green, label: compatibleSLMSummaryLabel)
+            if case .ready(let url) = modelStore.chatState {
+                statusDot(color: .green, label: compatibleSLMStatusText(for: url))
             }
         }
         .padding(.horizontal, 8)
@@ -164,7 +157,7 @@ struct OnyxStatusIndicatorDock: View {
                 }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isExpanded ? "Collapse Local Model Status" : "Expand Local Model Status")
+        .accessibilityLabel(isExpanded ? Text("Hide AI status") : Text("Show AI status"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { setExpanded(!isExpanded) }
     }
@@ -189,8 +182,8 @@ struct OnyxStatusIndicatorDock: View {
                 .frame(width: 7, height: 7)
 
             Text(text)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.secondary)
+                .font(.footnote.weight(.medium))
+                .monospacedDigit()
                 .lineLimit(1)
         }
     }
@@ -212,52 +205,37 @@ struct OnyxStatusIndicatorDock: View {
 
     private var appleAIStatusText: String {
         if OnyxAppleModel.isAvailable {
-            return "Apple AI: Ready"
+            return String(localized: "Apple AI: Ready")
         }
         let reason = OnyxAppleModel.unavailableReason() ?? "Unavailable"
         let lower = reason.lowercased()
-        if lower.contains("disabled") { return "Apple AI: Disabled" }
-        if lower.contains("downloading") || lower.contains("not ready") { return "Apple AI: Downloading" }
-        if lower.contains("not eligible") { return "Apple AI: Unsupported" }
-        if lower.contains("ios 26") { return "Apple AI: iOS 26+" }
-        return "Apple AI: Off"
+        if lower.contains("disabled") { return String(localized: "Apple AI: Disabled") }
+        if lower.contains("downloading") || lower.contains("not ready") { return String(localized: "Apple AI: Downloading") }
+        if lower.contains("not eligible") { return String(localized: "Apple AI: Unsupported") }
+        return String(localized: "Apple AI: Off")
     }
 
     private var embeddingStatusText: String {
         switch modelStore.state {
         case .ready(let url):
             if let mb = modelStore.fileSizeMB(for: url) {
-                return "Embed: Ready (\(mb) MB)"
+                return String(localized: "Search model: Ready (\(mb) MB)")
             }
-            return "Embed: Ready"
+            return String(localized: "Search model: Ready")
         case .downloading(let progress):
-            return "Embed: \(Int(progress * 100))%"
+            return String(localized: "Search model: \(Int(progress * 100))%")
         case .missing:
-            return "Embed: Missing"
+            return String(localized: "Search model: Missing")
         }
-    }
-
-    private var compatibleSLMSummaryLabel: String {
-        if case .ready(let url) = modelStore.chatState {
-            return compatibleSLMStatusText(for: url)
-        }
-        return "SLM: None"
     }
 
     private func compatibleSLMStatusText(for url: URL) -> String {
         let base = url.deletingPathExtension().lastPathComponent
         let shortName = base.count > 18 ? String(base.prefix(15)) + "…" : base
         if let mb = modelStore.fileSizeMB(for: url) {
-            return "SLM: \(shortName) (\(mb) MB)"
+            return String(localized: "Chat model: \(shortName) (\(mb) MB)")
         }
-        return "SLM: \(shortName)"
-    }
-
-    private func isReady(_ state: ModelStore.State) -> Bool {
-        if case .ready = state {
-            return true
-        }
-        return false
+        return String(localized: "Chat model: \(shortName)")
     }
 }
 
@@ -265,7 +243,7 @@ struct OnyxStatusIndicatorDock: View {
 
 /// Liquid Glass half bubble peeking from the right edge, mirroring the web sidebar's bubble.
 /// Expands with MaterialGlass GlassFabMenu motion: Reader and Camera bead out as separate floating
-/// glass capsules while the anchor droplet morphs into an accented circular close button.
+/// glass capsules while the anchor droplet morphs into the close button. Only Add item carries the accent.
 struct OnyxCameraDock: View {
     @ObservedObject var hardwareHub: OnyxHardwareHub
     @State private var isExpanded = false
@@ -282,15 +260,8 @@ struct OnyxCameraDock: View {
         }
     }
 
-    @ViewBuilder
     private var dockContainer: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 10) {
-                dockContent
-            }
-        } else {
-            dockContent
-        }
+        GlassEffectContainer(spacing: 10) { dockContent }
     }
 
     @ViewBuilder
@@ -336,7 +307,7 @@ struct OnyxCameraDock: View {
             )
             .offset(x: 28)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Open Add Item, Camera and Reader")
+            .accessibilityLabel(Text("Add item, camera and reader"))
             .accessibilityAddTraits(.isButton)
     }
 
@@ -346,7 +317,7 @@ struct OnyxCameraDock: View {
                 id: "camera-add",
                 icon: "plus",
                 title: String(localized: "Add item"),
-                accessibilityLabel: String(localized: "Add item"),
+                isMain: true,
                 staggerDelay: isExpanded ? (captureItem == nil ? 0.08 : 0.12) : 0
             ) {
                 setExpanded(false)
@@ -357,8 +328,7 @@ struct OnyxCameraDock: View {
                 menuCapsule(
                     id: "camera-scan",
                     icon: "cube.transparent",
-                    title: "3D capture",
-                    accessibilityLabel: "Open 3D Capture",
+                    title: String(localized: "3D capture"),
                     staggerDelay: isExpanded ? 0.08 : 0
                 ) {
                     setExpanded(false)
@@ -369,8 +339,7 @@ struct OnyxCameraDock: View {
             menuCapsule(
                 id: "camera-reader",
                 icon: "barcode.viewfinder",
-                title: "Reader",
-                accessibilityLabel: "Open Barcode and QR Reader",
+                title: String(localized: "Reader"),
                 staggerDelay: isExpanded ? 0.04 : 0
             ) {
                 setExpanded(false)
@@ -380,8 +349,7 @@ struct OnyxCameraDock: View {
             menuCapsule(
                 id: "camera-capture",
                 icon: "camera.fill",
-                title: "Camera",
-                accessibilityLabel: "Open Camera",
+                title: String(localized: "Camera"),
                 staggerDelay: 0
             ) {
                 setExpanded(false)
@@ -399,8 +367,8 @@ struct OnyxCameraDock: View {
                     .contentShape(Circle())
             }
             .buttonStyle(OnyxGlassPressStyle())
-            .onyxDockAccentCircleChrome(id: "camera-fab", namespace: glassNS)
-            .accessibilityLabel("Collapse Camera Menu")
+            .onyxDockCircleChrome(id: "camera-fab", namespace: glassNS)
+            .accessibilityLabel(Text("Close"))
         }
         .padding(.bottom, 6)
     }
@@ -409,7 +377,7 @@ struct OnyxCameraDock: View {
         id: String,
         icon: String,
         title: String,
-        accessibilityLabel: String,
+        isMain: Bool = false,
         staggerDelay: Double = 0,
         action: @escaping () -> Void
     ) -> some View {
@@ -421,19 +389,18 @@ struct OnyxCameraDock: View {
         return Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.headline)
+                Text(verbatim: title)
+                    .font(.subheadline.weight(.semibold))
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 18)
-            .frame(height: 52)
+            .frame(minHeight: 52)
             .contentShape(Capsule())
         }
         .buttonStyle(OnyxGlassPressStyle())
-        .onyxDockPillChrome(id: id, namespace: glassNS)
+        .onyxDockPillChrome(id: id, namespace: glassNS, tint: isMain ? Color.accentColor.opacity(0.28) : nil)
         .transition(capsuleTransition)
-        .accessibilityLabel(accessibilityLabel)
     }
 
     private func open() {
@@ -457,7 +424,8 @@ private extension View {
     /// Collapses an expanded dock after 4 s; the timer pauses while a sheet is up.
     func onyxAutoCollapse(_ isExpanded: Binding<Bool>, paused: Bool, reduceMotion: Bool) -> some View {
         task(id: [isExpanded.wrappedValue, paused]) {
-            guard isExpanded.wrappedValue, !paused else { return }
+            // VoiceOver needs longer than 4 s to read the menu.
+            guard isExpanded.wrappedValue, !paused, !UIAccessibility.isVoiceOverRunning else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             withAnimation(onyxDockCollapseSpring(reduceMotion)) {
@@ -466,68 +434,15 @@ private extension View {
         }
     }
 
-    @ViewBuilder
-    func onyxDockPillChrome(id: String, namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .glassEffectID(id, in: namespace)
-        } else {
-            self
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-                )
-        }
+    func onyxDockPillChrome(id: String, namespace: Namespace.ID, tint: Color? = nil) -> some View {
+        glassEffect(.regular.tint(tint).interactive(), in: .capsule).glassEffectID(id, in: namespace)
     }
 
-    @ViewBuilder
     func onyxDockCircleChrome(id: String, namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectID(id, in: namespace)
-        } else {
-            self
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
-                )
-        }
+        glassEffect(.regular.interactive(), in: .circle).glassEffectID(id, in: namespace)
     }
 
-    @ViewBuilder
-    func onyxDockAccentCircleChrome(id: String, namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self
-                .glassEffect(.regular.tint(Color.accentColor.opacity(0.28)).interactive(), in: .circle)
-                .glassEffectID(id, in: namespace)
-        } else {
-            self
-                .background(.ultraThinMaterial, in: Circle())
-                .background(Color.accentColor.opacity(0.18), in: Circle())
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.accentColor.opacity(0.42), lineWidth: 0.75)
-                )
-        }
-    }
-
-    @ViewBuilder
     func onyxDockCardChrome(id: String, namespace: Namespace.ID) -> some View {
-        if #available(iOS 26.0, *) {
-            self
-                .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                .glassEffectID(id, in: namespace)
-        } else {
-            self
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-                )
-        }
+        glassEffect(.regular, in: .rect(cornerRadius: 16)).glassEffectID(id, in: namespace)
     }
 }

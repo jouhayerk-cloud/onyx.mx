@@ -1675,6 +1675,384 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "This phone gives no RAW photos with LiDAR. They are saved without depth." } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Este teléfono no da fotos RAW con LiDAR. Se guardan sin profundidad." } }
       }
+    },
+    "%lld of %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld of %lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld de %lld" } }
+      }
+    },
+    "3D capture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "3D capture" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Captura 3D" } }
+      }
+    },
+    "3D capture of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "3D capture of %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Captura 3D de %@" } }
+      }
+    },
+    "Add item, camera and reader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add item, camera and reader" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agregar pieza, cámara y lector" } }
+      }
+    },
+    "Apple AI: Disabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple AI: Disabled" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "IA de Apple: desactivada" } }
+      }
+    },
+    "Apple AI: Downloading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple AI: Downloading" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "IA de Apple: descargando" } }
+      }
+    },
+    "Apple AI: Off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple AI: Off" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "IA de Apple: apagada" } }
+      }
+    },
+    "Apple AI: Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple AI: Ready" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "IA de Apple: lista" } }
+      }
+    },
+    "Apple AI: Unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apple AI: Unsupported" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "IA de Apple: no compatible" } }
+      }
+    },
+    "Automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Automatic" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Automático" } }
+      }
+    },
+    "Chat model: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Chat model: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo de chat: %@" } }
+      }
+    },
+    "Chat model: %@ (%lld MB)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Chat model: %@ (%lld MB)" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo de chat: %@ (%lld MB)" } }
+      }
+    },
+    "Delete photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete photo" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar foto" } }
+      }
+    },
+    "Delete this photo?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete this photo?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Eliminar esta foto?" } }
+      }
+    },
+    "Hide AI status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide AI status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ocultar estado de la IA" } }
+      }
+    },
+    "Show AI status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show AI status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar estado de la IA" } }
+      }
+    },
+    "Hold still" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hold still" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No te muevas" } }
+      }
+    },
+    "Look through the photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Look through the photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ver las fotos" } }
+      }
+    },
+    "Photo taken from here. Walk on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Photo taken from here. Walk on." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ya hay foto desde aquí. Avanza." } }
+      }
+    },
+    "Reader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reader" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lector" } }
+      }
+    },
+    "Search model: %lld%%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search model: %lld%%" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo de búsqueda: %lld%%" } }
+      }
+    },
+    "Search model: Missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search model: Missing" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo de búsqueda: falta" } }
+      }
+    },
+    "Search model: Ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search model: Ready" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo de búsqueda: listo" } }
+      }
+    },
+    "Search model: Ready (%lld MB)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search model: Ready (%lld MB)" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo de búsqueda: listo (%lld MB)" } }
+      }
+    },
+    "Too close: move back a little" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Too close: move back a little" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Muy cerca: aléjate un poco" } }
+      }
+    },
+    "Widget: Synced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Widget: Synced" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Widget: sincronizado" } }
+      }
+    },
+    "%lld photos · %lld LiDAR" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld photos · %lld LiDAR" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld fotos · %lld LiDAR" } }
+      }
+    },
+    "Automatic photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Automatic photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fotos automáticas" } }
+      }
+    },
+    "Blurred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Movida" } }
+      }
+    },
+    "Finding the position. One moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Finding the position. One moment." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Buscando la posición. Un momento." } }
+      }
+    },
+    "Point at the piece" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Point at the piece" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Apunta a la pieza" } }
+      }
+    },
+    "Take the first photo yourself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Take the first photo yourself" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Toma tú la primera foto" } }
+      }
+    },
+    "New item" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New item" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Artículo nuevo" } }
+      }
+    },
+    "Use this scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use this scan" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Usar este escaneo" } }
+      }
+    },
+    "3D scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "3D scan" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Escaneo 3D" } }
+      }
+    },
+    "Delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Borrar" } }
+      }
+    },
+    "3D scan · %lld photos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "3D scan · %lld photos" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Escaneo 3D · %lld fotos" } }
+      }
+    },
+    "3D scan saved as %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "3D scan saved as %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Escaneo 3D guardado como %@" } }
+      }
+    },
+    "Its 3D scan is deleted too." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Its 3D scan is deleted too." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "También se borra su escaneo 3D." } }
+      }
+    },
+    "Measuring" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Measuring" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Midiendo" } }
+      }
+    },
+    "Delete the 3D scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete the 3D scan" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Borrar el escaneo 3D" } }
+      }
+    },
+    "Delete the 3D scan?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete the 3D scan?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Borrar el escaneo 3D?" } }
+      }
+    },
+    "The photos and the size in this form stay." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The photos and the size in this form stay." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Las fotos y la medida de este formulario se quedan." } }
+      }
+    },
+    "Measured by LiDAR, good to about 1 cm. Check it with the tape." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Measured by LiDAR, good to about 1 cm. Check it with the tape." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Medido con LiDAR, con un margen de 1 cm. Revísalo con la cinta." } }
+      }
+    },
+    "Use LiDAR size: %lld × %lld × %lld cm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Use LiDAR size: %lld × %lld × %lld cm" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Usar medida LiDAR: %lld × %lld × %lld cm" } }
+      }
+    },
+    "The item is saved. Its 3D scan stays on this phone as %@: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The item is saved. Its 3D scan stays on this phone as %@: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El artículo está guardado. Su escaneo 3D sigue en este teléfono como %@: %@" } }
+      }
+    },
+    "All sides have a photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All sides have a photo" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Todos los lados tienen foto" } }
+      }
+    },
+    "Now once around at table height" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Now once around at table height" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ahora una vuelta a la altura de la mesa" } }
+      }
+    },
+    "The piece is cut off: move back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The piece is cut off: move back" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La pieza sale cortada: aléjate" } }
+      }
+    },
+    "Still without a photo: %lld of 8 sides, and %lld of 8 at table height." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Still without a photo: %lld of 8 sides, and %lld of 8 at table height." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún sin foto: %lld de 8 lados y %lld de 8 a la altura de la mesa." } }
+      }
+    },
+    "%lld of 8 sides, %lld of 8 at table height" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld of 8 sides, %lld of 8 at table height" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld de 8 lados, %lld de 8 a la altura de la mesa" } }
+      }
+    },
+    "Set of pieces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set of pieces" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Juego de piezas" } }
+      }
+    },
+    "Pieces in the set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pieces in the set" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Piezas del juego" } }
+      }
+    },
+    "This piece" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This piece" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esta pieza" } }
+      }
     }
   },
   "version" : "1.0"

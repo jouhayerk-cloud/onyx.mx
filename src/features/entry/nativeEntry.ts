@@ -192,7 +192,9 @@ async function save(draft: Draft) {
         }
         store.set(InventoryVersionAtom, v => v + 1);
         forget(draft.photos);
-        return { label };
+        // The database makes the barcode; without a price there is none yet.
+        const added = await loadInventoryRow(draft.id).catch(() => null);
+        return { label, barcode: added?.book_barcode ?? '' };
     } finally {
         setWorkHeld(work, false);
     }

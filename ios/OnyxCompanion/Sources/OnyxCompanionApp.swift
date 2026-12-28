@@ -97,7 +97,7 @@ struct OnyxMainView: View {
         .sheet(isPresented: $hardwareHub.showShortcutsSheet) {
             OnyxShortcutsSheet()
         }
-        .sheet(isPresented: $hardwareHub.isAddItemOpen) {
+        .sheet(isPresented: $hardwareHub.isAddItemOpen, onDismiss: hardwareHub.openCaptureAfterAdding) {
             OnyxAddItemSheet()
         }
         .userActivity("com.onyx.companion.view-item", element: screenContext.activeItemId) { itemId, activity in
