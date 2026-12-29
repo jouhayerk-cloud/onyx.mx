@@ -86,6 +86,9 @@ export interface ItemModels3D extends PublicModels3D {
     drive_glb?: DriveFileRef | null;
     drive_usdz?: DriveFileRef | null;
     other_models?: any[] | null;
+    main_lit?: boolean | null;
+    main_name?: string | null;
+    main_piece?: number | null;
 }
 
 export interface Item3DInfo {
@@ -187,7 +190,10 @@ function parseVariants(tag: string, parsed: ItemModels3D, mainVersion: string | 
             if (typeof obj.lit === 'boolean') {
                 explicitLit = obj.lit;
             }
-            const rawVer = obj.version ?? obj.sha256;
+            const driveUsdzRef = obj.drive_usdz && typeof obj.drive_usdz === 'object' && !Array.isArray(obj.drive_usdz)
+                ? (obj.drive_usdz as Record<string, unknown>)
+                : null;
+            const rawVer = obj.version ?? obj.sha256 ?? driveUsdzRef?.sha256;
             if (typeof rawVer === 'string' && rawVer.trim()) {
                 version = rawVer.trim();
             }
@@ -213,18 +219,19 @@ function parseVariants(tag: string, parsed: ItemModels3D, mainVersion: string | 
     if (bySlot.size === 0) return [];
 
     const extras = Array.from(bySlot.values()).sort((a, b) => a.piece - b.piece || Number(a.lit) - Number(b.lit));
+    const mainLit = parsed.main_lit === true;
     const all: Array<Omit<Item3DVariant, 'label'>> = [
-        { name: tag, piece: 1, lit: false, isMain: true, version: mainVersion },
+        { name: tag, piece: 1, lit: mainLit, isMain: true, version: mainVersion },
         ...extras,
     ];
     const maxPiece = Math.max(...all.map(v => v.piece));
-    const hasLit = all.some(v => v.lit);
+    const hasMixedLit = all.some(v => v.lit) && all.some(v => !v.lit);
 
     return all.map(v => {
         let label: string;
-        if (maxPiece > 1 && !hasLit) {
+        if (maxPiece > 1 && !hasMixedLit) {
             label = `Piece ${v.piece}`;
-        } else if (maxPiece === 1 && hasLit) {
+        } else if (maxPiece === 1 && hasMixedLit) {
             label = v.lit ? 'Lights on' : 'Lights off';
         } else {
             label = v.lit ? `Piece ${v.piece} · Lit` : `Piece ${v.piece}`;

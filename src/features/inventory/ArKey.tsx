@@ -7,9 +7,9 @@ import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
 import { tr, trf } from '../../lib/i18n';
 import toast from '../onyxIsland/notify/toast';
 
-function formatVariantLabel(v: Item3DVariant, hasLit: boolean, maxPiece: number): string {
-    if (maxPiece === 1 && hasLit) return v.lit ? tr('Lights on') : tr('Lights off');
-    if (maxPiece > 1 && hasLit && v.lit) return trf('Piece {n} · Lit', { n: v.piece });
+function formatVariantLabel(v: Item3DVariant, hasMixedLit: boolean, maxPiece: number): string {
+    if (maxPiece === 1 && hasMixedLit) return v.lit ? tr('Lights on') : tr('Lights off');
+    if (maxPiece > 1 && hasMixedLit && v.lit) return trf('Piece {n} · Lit', { n: v.piece });
     return trf('Piece {n}', { n: v.piece });
 }
 
@@ -24,6 +24,7 @@ export function ArKey({ info, title, onRoom }: { info: Item3DInfo | null; title:
     const hasMulti = variants.length > 1;
     const maxPiece = useMemo(() => variants.reduce((max, v) => Math.max(max, v.piece), 1), [variants]);
     const hasLit = useMemo(() => variants.some(v => v.lit), [variants]);
+    const hasMixedLit = useMemo(() => hasLit && variants.some(v => !v.lit), [hasLit, variants]);
     const pieceCount = useMemo(() => new Set(variants.map(v => v.piece)).size, [variants]);
 
     useEffect(() => {
@@ -67,7 +68,7 @@ export function ArKey({ info, title, onRoom }: { info: Item3DInfo | null; title:
         if (busyVariant) return;
         if (isNativeArAvailable()) {
             setBusyVariant(v.name);
-            const label = formatVariantLabel(v, hasLit, maxPiece);
+            const label = formatVariantLabel(v, hasMixedLit, maxPiece);
             const shown = await arPreview(
                 v.isMain ? info.webUsdzUrl : null,
                 `${title} · ${label}`,
@@ -93,7 +94,7 @@ export function ArKey({ info, title, onRoom }: { info: Item3DInfo | null; title:
         window.open(url, '_blank', 'noopener');
     };
 
-    const visibleVariants = hasLit && maxPiece > 1
+    const visibleVariants = hasMixedLit && maxPiece > 1
         ? (() => {
             const byPiece = new Map<number, Item3DVariant>();
             for (const v of variants) {
@@ -156,7 +157,7 @@ export function ArKey({ info, title, onRoom }: { info: Item3DInfo | null; title:
                             </button>
                         </div>
 
-                        {hasLit && maxPiece > 1 && (
+                        {hasMixedLit && maxPiece > 1 && (
                             <div className="px-4 pt-3">
                                 <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-white/10" role="group" aria-label={tr('Version')}>
                                     <button
@@ -184,8 +185,8 @@ export function ArKey({ info, title, onRoom }: { info: Item3DInfo | null; title:
                         <div className="max-h-[55vh] overflow-y-auto p-3 flex flex-col gap-1.5">
                             {visibleVariants.map(v => {
                                 const isBusyRow = busyVariant === v.name;
-                                const RowIcon = isBusyRow ? LoaderCircle : (v.lit ? Lightbulb : (maxPiece === 1 && hasLit ? Sun : View));
-                                const rowLabel = formatVariantLabel(v, hasLit, maxPiece);
+                                const RowIcon = isBusyRow ? LoaderCircle : (v.lit ? Lightbulb : (maxPiece === 1 && hasMixedLit ? Sun : View));
+                                const rowLabel = formatVariantLabel(v, hasMixedLit, maxPiece);
                                 return (
                                     <button
                                         key={v.name}
