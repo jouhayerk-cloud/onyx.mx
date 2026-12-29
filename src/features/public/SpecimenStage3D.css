@@ -1,0 +1,341 @@
+/* SpecimenStage3D: Apple Store Studio matte backdrop with floating glass HUD controls */
+.sp3d {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 280px;
+    border-radius: 20px;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse 80% 60% at 50% 42%, var(--c-bg) 0%, var(--c-surface) 78%);
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.sp3d--compact {
+    min-height: 200px;
+    border-radius: 20px;
+}
+
+.sp3d-poster {
+    position: absolute;
+    inset: clamp(18px, 5%, 42px);
+    width: calc(100% - 2 * clamp(18px, 5%, 42px));
+    height: calc(100% - 2 * clamp(18px, 5%, 42px));
+    object-fit: contain;
+    opacity: 1;
+    transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+.sp3d.is-ready .sp3d-poster {
+    opacity: 0;
+}
+
+.sp3d-canvas-host {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp3d.is-ready .sp3d-canvas-host {
+    opacity: 1;
+}
+
+.sp3d-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+}
+
+.sp3d-canvas:active {
+    cursor: grabbing;
+}
+
+.sp3d-shimmer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(
+        110deg,
+        transparent 22%,
+        color-mix(in srgb, var(--c-ink) 5%, transparent) 46%,
+        color-mix(in srgb, var(--c-ink) 8%, transparent) 52%,
+        transparent 76%
+    );
+    background-size: 220% 100%;
+    animation: sp3d-sweep 1.8s ease-in-out infinite;
+}
+
+@keyframes sp3d-sweep {
+    0% { background-position: 120% 0; }
+    100% { background-position: -120% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sp3d-shimmer { animation: none; opacity: 0; }
+}
+
+.sp3d-status,
+.sp3d-error {
+    position: absolute;
+    left: 50%;
+    top: 16px;
+    translate: -50% 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--c-ink);
+    z-index: 3;
+    white-space: nowrap;
+}
+
+.sp3d-status-bar {
+    position: relative;
+    width: 36px;
+    height: 3px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--c-border);
+}
+
+.sp3d-status-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 50%;
+    border-radius: inherit;
+    background: var(--c-accent);
+    animation: sp3d-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes sp3d-indeterminate {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(220%); }
+}
+
+.sp3d-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--c-glass-edge);
+    border-radius: 999px;
+    background: var(--c-glass-btn);
+    color: var(--c-glass-ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sp3d-reset {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--c-glass-ink);
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.2s ease;
+}
+.sp3d-reset:hover {
+    background: var(--c-glass-btn-hover);
+}
+
+.sp3d-reset:active {
+    transform: scale(0.96);
+}
+
+.sp3d-hud {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.sp3d-hud > * {
+    pointer-events: auto;
+}
+
+.sp3d-variants {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px;
+    border-radius: 999px;
+}
+
+.sp3d-pieces,
+.sp3d-lit {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.sp3d-pieces::-webkit-scrollbar,
+.sp3d-lit::-webkit-scrollbar {
+    display: none;
+}
+
+.sp3d-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--c-glass-ink);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.sp3d-pill:hover:not(:disabled) {
+    background: var(--c-glass-btn-hover);
+}
+
+.sp3d-pill.is-active {
+    background: var(--c-glass-btn-active);
+    color: var(--c-ink);
+}
+
+.sp3d-pill:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.sp3d-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.sp3d-ar-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 0 18px;
+    border: 1px solid var(--c-glass-edge-strong);
+    border-radius: 999px;
+    background: var(--c-glass-btn-active);
+    -webkit-backdrop-filter: blur(18px) saturate(var(--saturation));
+    backdrop-filter: blur(18px) saturate(var(--saturation));
+    box-shadow: inset 0 1px 0 var(--c-glass-hi), 0 4px 16px var(--c-shadow);
+    color: var(--c-ink);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.sp3d-ar-cta:hover:not(:disabled) {
+    background: var(--c-glass-btn-hover);
+}
+
+.sp3d-ar-cta:active {
+    transform: scale(0.97);
+}
+
+.sp3d-ar-cta:disabled {
+    opacity: 0.65;
+    cursor: progress;
+}
+
+.sp3d-card-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 999px;
+    color: var(--c-glass-ink);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.sp3d-card-link:hover {
+    background: var(--c-glass-btn-hover);
+}
+
+.sp3d-hint {
+    position: absolute;
+    left: 16px;
+    top: 14px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--c-dim);
+    pointer-events: none;
+}
+
+@media (max-width: 760px) {
+    .sp3d {
+        border-radius: 16px;
+        min-height: 240px;
+    }
+    .sp3d-hud {
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+    }
+    .sp3d-ar-cta,
+    .sp3d-card-link {
+        min-height: 36px;
+        padding: 0 14px;
+        font-size: 12.5px;
+    }
+    .sp3d-pill {
+        min-height: 32px;
+        padding: 0 9px;
+        font-size: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sp3d-poster,
+    .sp3d-canvas-host,
+    .sp3d-status-bar::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

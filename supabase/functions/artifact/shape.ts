@@ -136,9 +136,34 @@ export type PublicModelVariant = {
   version: string | null
 }
 
+export type PublicModelSource =
+  | 'canoe_builder'
+  | 'hunyuan3d'
+  | 'photo_canoe_builder'
+  | 'mirror_builder'
+  | 'box_builder'
+  | 'table_builder'
+  | 'fountain_builder'
+  | 'wall_builder'
+  | 'canoe_v5'
+  | null
+
+const ALLOWED_MODEL_SOURCES = new Set<string>([
+  'canoe_builder',
+  'hunyuan3d',
+  'photo_canoe_builder',
+  'mirror_builder',
+  'box_builder',
+  'table_builder',
+  'fountain_builder',
+  'wall_builder',
+  'canoe_v5',
+])
+
 export type PublicModels3d = {
   ar_ready: boolean
-  source: 'canoe_builder' | 'hunyuan3d' | 'photo_canoe_builder' | 'mirror_builder' | 'box_builder' | null
+  main_lit?: boolean
+  source: PublicModelSource
   viewer_url: string | null
   web_glb_url: string | null
   web_usdz_url: string | null
@@ -200,12 +225,8 @@ export function publicModels3d(raw: unknown, arReadyFlag?: unknown): PublicModel
       }
     : null
   const source: PublicModels3d['source'] =
-    obj.source === 'canoe_builder' ||
-    obj.source === 'hunyuan3d' ||
-    obj.source === 'photo_canoe_builder' ||
-    obj.source === 'mirror_builder' ||
-    obj.source === 'box_builder'
-      ? obj.source
+    typeof obj.source === 'string' && ALLOWED_MODEL_SOURCES.has(obj.source)
+      ? (obj.source as PublicModels3d['source'])
       : null
   const triangles = num(obj.triangles)
   const viewer_url = isSafeWebUrl(obj.viewer_url) ? obj.viewer_url.trim() : null
@@ -213,11 +234,13 @@ export function publicModels3d(raw: unknown, arReadyFlag?: unknown): PublicModel
   const web_usdz_url = isSafeWebUrl(obj.web_usdz_url) ? obj.web_usdz_url.trim() : null
   const updated_at = typeof obj.updated_at === 'string' && obj.updated_at.trim() ? obj.updated_at.trim() : null
   const ar_ready = typeof arReadyFlag === 'boolean' ? arReadyFlag : obj.ar_ready === true
+  const main_lit = obj.main_lit === true
   const variants = publicModelVariants(obj.other_models)
 
   if (!viewer_url && !web_glb_url && !web_usdz_url && variants.length === 0 && ar_ready !== true) return null
-  const out = {
+  const out: PublicModels3d = {
     ar_ready,
+    ...(main_lit ? { main_lit: true } : {}),
     source,
     viewer_url,
     web_glb_url,
@@ -255,6 +278,18 @@ export function catalogCard(row: Record<string, unknown>) {
   const fig = obj(entry.fig)
   const retail = num(row.book_retail ?? retailFromCost(Number(row.price_mxn ?? 0)))
   const aq = text(row.book_aq_code)
+  const m3d = obj(row.models_3d)
+  const arReady = row.ar_ready === true || m3d.ar_ready === true
+  const rawOtherCount = Number(m3d.other_count)
+  const otherLen = Array.isArray(m3d.other_models) ? m3d.other_models.length : 0
+  const variantCount = arReady ? 1 + Math.max(0, Math.floor(Number.isFinite(rawOtherCount) ? rawOtherCount : otherLen)) : 0
+  const hasLit = arReady && (m3d.has_lit === true || m3d.main_lit === true)
+  const rawSize3d = obj(m3d.size_cm)
+  const sizeX = num(rawSize3d.x)
+  const sizeH = num(rawSize3d.height)
+  const sizeZ = num(rawSize3d.z)
+  const sizeCm = arReady && (sizeX || sizeH || sizeZ) ? { x: sizeX, height: sizeH, z: sizeZ } : null
+  const webGlbUrl = arReady && isSafeWebUrl(m3d.web_glb_url) ? m3d.web_glb_url.trim() : null
   return {
     tag,
     codeSuffix: `${(retail && onyxRound(retail)) || ''}${aq === '-' ? '' : aq}`,
@@ -282,6 +317,11 @@ export function catalogCard(row: Record<string, unknown>) {
       weightKg: num(row.weight_kg),
     },
     thumb: cutoutImages(row)[0] ?? processedImages(row)[0] ?? null,
+    arReady,
+    variantCount,
+    hasLit,
+    sizeCm,
+    webGlbUrl,
   }
 }
 

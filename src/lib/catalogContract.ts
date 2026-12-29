@@ -52,6 +52,12 @@ export interface CatalogCard {
     specs: { widthCm: number | null; heightCm: number | null; lengthCm: number | null; weightKg: number | null };
     /** First transparent cutout, else first clean-room photo. Never a raw upload. */
     thumb: string | null;
+    /** 3D/AR availability summary (no Drive file IDs or URLs). */
+    arReady?: boolean;
+    variantCount?: number;
+    hasLit?: boolean;
+    sizeCm?: { x: number | null; height: number | null; z: number | null } | null;
+    webGlbUrl?: string | null;
 }
 
 /** GET /functions/v1/artifact?catalogid=<Label>-<code>&format=json. Unknown, revoked or expired: 404 {found:false}. */

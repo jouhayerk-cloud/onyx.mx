@@ -145,8 +145,8 @@ export default defineConfig(({ mode }) => {
                 // 2026-05-02 to 2026-09-30 offline mode never ran.
                 navigateFallback: 'index.html',
                 navigateFallbackAllowlist: [/^(?!\/__).*/],
-                // The Phomemo designer, the public crate manifest and the public catalog are their own pages: never answer them with the app shell.
-                navigateFallbackDenylist: [/\/phomemo-designer\//, /\/crate\.html/, /\/catalog\.html/, /\/ar\.html/],
+                // The Phomemo designer, 3D model viewers, the public crate manifest and the public catalog are their own pages: never answer them with the app shell.
+                navigateFallbackDenylist: [/\/phomemo-designer\//, /\/models\/3d\//, /\/crate\.html/, /\/catalog\.html/, /\/ar\.html/],
             },
             // Every path here is RELATIVE, and that is the whole point. The site
             // is served from /onyx.mx/, not from the domain root, so a leading

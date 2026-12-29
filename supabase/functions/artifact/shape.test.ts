@@ -42,6 +42,18 @@ const row = {
   spatial_masks: { angle_0: [{ cutoutUrl: CUTOUT }] },
   spatial_points: "#0A0B0C",
   sold: true,
+  ar_ready: true,
+  models_3d: {
+    ar_ready: true,
+    main_lit: true,
+    source: "fountain_builder",
+    size_cm: { x: 40, height: 17, z: 32 },
+    other_count: 2,
+    has_lit: true,
+    web_glb_url: "./models/3d/glb/EM826111MLF_best.glb",
+    drive_folder_id: "SECRET_CATALOG_FOLDER",
+    drive_glb: { file_id: "SECRET_CATALOG_GLB", url: "https://drive.google.com/uc?id=SECRET_CATALOG_GLB" },
+  },
 };
 
 Deno.test("catalog card carries only the contract fields", () => {
@@ -68,9 +80,14 @@ Deno.test("catalog card carries only the contract fields", () => {
     sold: true,
     specs: { widthCm: 10, heightCm: null, lengthCm: null, weightKg: 1.5 },
     thumb: "https://lh3.googleusercontent.com/d/CUTOUTCUTOUTCUTOUT001",
+    arReady: true,
+    variantCount: 3,
+    hasLit: true,
+    sizeCm: { x: 40, height: 17, z: 32 },
+    webGlbUrl: "./models/3d/glb/EM826111MLF_best.glb",
   }]);
   const out = JSON.stringify(body);
-  for (const secret of ["RAWRAW", "#010203", "#0A0B0C", "11111111", "987654", "CRATE-SECRET", "Warehouse", "Secret Vendor", "price_mxn", "media_urls"]) {
+  for (const secret of ["RAWRAW", "#010203", "#0A0B0C", "11111111", "987654", "CRATE-SECRET", "Warehouse", "Secret Vendor", "price_mxn", "media_urls", "SECRET_CATALOG", "drive.google.com", "drive_glb", "drive_folder_id"]) {
     assert(!out.includes(secret), `leaked: ${secret}`);
   }
 });
@@ -207,4 +224,26 @@ Deno.test("publicModels3d rejects malformed other_models names and allows new bu
     updated_at: null,
   });
   assertEquals(publicModels3d({ ar_ready: false, source: "unknown_source", other_models: [{ name: "../evil" }] }), null);
+});
+
+Deno.test("publicModels3d supports extended builder sources and main_lit flag", () => {
+  for (const src of ["fountain_builder", "table_builder", "wall_builder", "canoe_v5"] as const) {
+    const m = publicModels3d({ ar_ready: true, source: src, main_lit: true });
+    assertEquals(m?.source, src);
+    assertEquals(m?.main_lit, true);
+  }
+});
+
+Deno.test("catalogCard blocks Drive web_glb_url and zeros 3D summary when not arReady", () => {
+  const driveAttempt = catalogCard({
+    ...row,
+    models_3d: { ...row.models_3d, web_glb_url: "javascript:alert(1)" },
+  });
+  assertEquals(driveAttempt?.webGlbUrl, null);
+  const no3d = catalogCard({ ...row, ar_ready: false, models_3d: null });
+  assertEquals(no3d?.arReady, false);
+  assertEquals(no3d?.variantCount, 0);
+  assertEquals(no3d?.hasLit, false);
+  assertEquals(no3d?.sizeCm, null);
+  assertEquals(no3d?.webGlbUrl, null);
 });

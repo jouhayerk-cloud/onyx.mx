@@ -16,7 +16,7 @@ const initialTheme = (): TagTheme => {
         if (saved === 'light' || saved === 'dark') return saved;
         if (saved === 'dim') return 'dark'; // visitors who had picked Fluorite
     } catch (e) { /* private mode: fall through */ }
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'light'; // Light-first Apple Store Studio default; visitors can switch to dark (Talan).
 };
 
 // One store, not per-component state: the catalog stays mounted under the tag view and must follow its switcher.

@@ -2,7 +2,6 @@ import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { getProductCategoryAndType, normalizeInventoryData, onyxRound } from '../../lib/utils';
 import { vendors } from '../../lib/consts';
 import { fetchPublicArtifactRecord, getItem3DInfo, PublicArtifactRecord } from '../../lib/artifactUtils';
-import { arPreview, isNativeArAvailable } from '../../lib/companionHardware';
 import { Model3DModal } from '../../components/Model3DModal';
 import {
     getAdvancedAxoDataUrl,
@@ -24,16 +23,31 @@ import {
     ZoomIn,
     ZoomOut,
     FileDown,
-    Loader2,
     RotateCw,
     Box,
-    View
+    View,
+    ArrowDown
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
 import { decodeHexPngFromUrl } from '../../lib/hexMapStorage';
+import { arModelUrl } from '../../lib/arModel';
+import { BorderBeam } from 'border-beam';
 import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
+import { hasHtml3dFallback } from './html3dFallback';
+import { LivingStoneBar } from './LivingStoneBar';
 import '../logistics/TagView.css';
 import './TagPublicView.css';
+
+const SpecimenStage3D = React.lazy(() => import('./SpecimenStage3D'));
+const HtmlStage3D = React.lazy(() => import('./HtmlStage3D'));
+const StoneFxVeil = React.lazy(() => import('./StoneFxVeil'));
+
+function extractDriveId(url: string): string | null {
+    const m1 = url.match(/\/d\/([A-Za-z0-9_-]{15,})/);
+    if (m1) return m1[1];
+    const m2 = url.match(/[?&]id=([A-Za-z0-9_-]{15,})/);
+    return m2 ? m2[1] : null;
+}
 
 export interface TagPublicViewProps {
     tagId: string;
@@ -71,11 +85,11 @@ export function validateTagColor(color: unknown, fallback = '#9CA3AF'): string {
 }
 
 const toImpStr = (val: any, type: 'in' | 'lbs' = 'in'): string => {
-    if (val == null || isNaN(parseFloat(val))) return '—';
+    if (val == null || isNaN(parseFloat(val))) return '-';
     const num = parseFloat(val);
     if (type === 'in') return `${(num / 2.54).toFixed(1)}"`;
     if (type === 'lbs') return `${(num * 2.20462).toFixed(1)} lbs`;
-    return '—';
+    return '-';
 };
 
 // ── Fullscreen zoomable gallery ──────────────────────────────────────────────
@@ -270,6 +284,10 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const [activeIndex, setActiveIndex] = useState(0);
+    const [activeSlide, setActiveSlide] = useState<number | '3d'>(0);
+    const [loadedSrcs, setLoadedSrcs] = useState<Record<string, true>>({});
+    const [glbPreload, setGlbPreload] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+    const [mobileArBusy, setMobileArBusy] = useState(false);
     const [axoDataUrl, setAxoDataUrl] = useState<string | null>(null);
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [model3dOpen, setModel3dOpen] = useState(false);
@@ -279,6 +297,17 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const [headEl, setHeadEl] = useState<HTMLElement | null>(null);
     const [collapsed, setCollapsed] = useState(false);
     const [pdfProgress, setPdfProgress] = useState<number | null>(null);
+    const [activeChapter, setActiveChapter] = useState<'overview' | 'material' | 'specs'>('overview');
+    const storyRef = useRef<HTMLDivElement | null>(null);
+    const overviewRef = useRef<HTMLElement | null>(null);
+    const materialRef = useRef<HTMLElement | null>(null);
+    const specsRef = useRef<HTMLElement | null>(null);
+    const galleryRef = useRef<HTMLElement | null>(null);
+    const stagePinRef = useRef<HTMLDivElement | null>(null);
+    const heroImgRef = useRef<HTMLImageElement | null>(null);
+    const swipeRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+    const progressBarRef = useRef<HTMLDivElement | null>(null);
+    const scrollProgressRef = useRef(0);
 
     // The title block collapses into the bar once it scrolls under it (#tagview is the scroller).
     useEffect(() => {
@@ -318,6 +347,9 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
             if (!alive) return;
             setRecord(r);
             setActiveIndex(0);
+            setActiveSlide(0);
+            setLoadedSrcs({});
+            setGlbPreload('idle');
             setLoading(false);
         }).catch(() => {
             if (!alive) return;
@@ -399,15 +431,43 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const mainTitleStr = aiTitle || specStr;
     const subtitle = aiTitle ? specStr : '';
 
-    // ── Images: every clean room photo the public record carries ────────────
-    // record.images is the server's processed-only list; the raw upload (cleanPhotoUrl) is never shown.
+    // ── Images: clean-room studio photos ONLY (PNG cutouts stay exclusively in title miniature) ──
     const galleryImages = useMemo(() => {
         if (!record) return [];
-        const list = record.images.length ? record.images : (record.cutouts ?? []);
-        return Array.from(new Set(list.filter(Boolean)));
+        const cutoutList = [
+            ...(record.cutouts ?? []),
+            ...(record.cutoutUrl ? [record.cutoutUrl] : []),
+        ].filter(Boolean);
+        const cutoutUrls = new Set(cutoutList);
+        const cutoutIds = new Set(cutoutList.map(extractDriveId).filter((id): id is string => Boolean(id)));
+        const filtered = (record.images ?? []).filter(u => {
+            if (!u) return false;
+            if (cutoutUrls.has(u)) return false;
+            const id = extractDriveId(u);
+            if (id && cutoutIds.has(id)) return false;
+            return true;
+        });
+        return Array.from(new Set(filtered));
     }, [record]);
-    const headerCutouts = useMemo(() => (record?.cutouts ?? []).slice(0, 3), [record]);
+    const headerCutouts = useMemo(() => {
+        if (!record) return [];
+        const list = (record.cutouts ?? []).length ? record.cutouts! : (record.cutoutUrl ? [record.cutoutUrl] : []);
+        return list.filter(Boolean).slice(0, 3);
+    }, [record]);
     const heroSrc = galleryImages[activeIndex] || galleryImages[0] || '';
+    const heroLoaded = Boolean(heroSrc && loadedSrcs[heroSrc]);
+
+    const markSrcLoaded = useCallback((src: string) => {
+        if (!src) return;
+        setLoadedSrcs(prev => (prev[src] ? prev : { ...prev, [src]: true }));
+    }, []);
+
+    useEffect(() => {
+        const img = heroImgRef.current;
+        if (heroSrc && img && img.complete && img.naturalWidth > 0) {
+            markSrcLoaded(heroSrc);
+        }
+    }, [heroSrc, activeSlide, markSrcLoaded]);
 
     // ── Colors: extracted bubbles + the PDF's stone band ────────────────────
     const extractedColors: ExtractedColorInfo[] = useMemo(() => {
@@ -478,13 +538,213 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     }, [record]);
     const weightStr = record?.specs.weightKg ? `${record.specs.weightKg} kg` : '';
     const model3dInfo = useMemo(() => (record ? getItem3DInfo(record) : null), [record]);
+    const hasGlb3d = Boolean(model3dInfo?.hasModel || record?.arReady);
+    const hasHtml3d = !hasGlb3d && Boolean(record && hasHtml3dFallback(tagText));
+    const has3d = hasGlb3d || hasHtml3d;
+    const posterSrc = headerCutouts[0] || heroSrc || record?.cutoutUrl || null;
 
-    const handleArClick = useCallback((e: React.MouseEvent<HTMLAnchorElement>) => {
-        const url = model3dInfo?.webUsdzUrl;
-        if (!url || !isNativeArAvailable()) return;
-        e.preventDefault();
-        void arPreview(url, mainTitleStr, shareUrl);
-    }, [model3dInfo?.webUsdzUrl, mainTitleStr, shareUrl]);
+    // Default to Photo 1 when clean-room photos exist; fall straight to 3D only if zero photos.
+    useEffect(() => {
+        if (!record) return;
+        if (galleryImages.length > 0) {
+            setActiveSlide(0);
+            setActiveIndex(0);
+        } else if (has3d) {
+            setActiveSlide('3d');
+        }
+    }, [record?.tag, galleryImages.length, has3d]);
+
+    // Preload the 3D stage chunks and GLB bytes immediately on page load in the background.
+    useEffect(() => {
+        if (!record || !hasGlb3d) {
+            setGlbPreload('idle');
+            return;
+        }
+        let alive = true;
+        setGlbPreload('loading');
+        void import('./SpecimenStage3D');
+        void import('./specimenScene');
+        arModelUrl(tagText, 'glb', model3dInfo?.webGlbUrl, null)
+            .then(() => { if (alive) setGlbPreload('ready'); })
+            .catch(() => { if (alive) setGlbPreload('error'); });
+        return () => { alive = false; };
+    }, [record, hasGlb3d, tagText, model3dInfo?.webGlbUrl]);
+    const scannedSizeStr = useMemo(() => {
+        const s = model3dInfo?.sizeCm;
+        if (!s) return '';
+        const parts = [s.x, s.height, s.z].filter((v): v is number => typeof v === 'number' && v > 0);
+        return parts.length ? `${parts.map(n => n.toFixed(1)).join(' × ')} cm` : '';
+    }, [model3dInfo?.sizeCm]);
+
+    // Scrub 3D camera progress, chromatic bar progress, and chapter reveals via GSAP ScrollTrigger (zero React state updates).
+    useEffect(() => {
+        if (!has3d || !rootEl || !storyRef.current) return;
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        if (reduced) {
+            scrollProgressRef.current = 0;
+            if (progressBarRef.current) progressBarRef.current.style.transform = 'scaleX(1)';
+            return;
+        }
+        let cancelled = false;
+        let cleanup: (() => void) | undefined;
+
+        Promise.all([import('gsap'), import('gsap/ScrollTrigger')]).then(([{ gsap }, { ScrollTrigger }]) => {
+            if (cancelled || !rootEl || !storyRef.current) return;
+            gsap.registerPlugin(ScrollTrigger);
+            const ctx = gsap.context(() => {
+                // Drive the 3D camera across the 3 narrative chapters
+                ScrollTrigger.create({
+                    trigger: storyRef.current,
+                    scroller: rootEl,
+                    start: 'top top',
+                    end: 'bottom bottom',
+                    scrub: true,
+                    invalidateOnRefresh: true,
+                    onUpdate: self => {
+                        scrollProgressRef.current = self.progress;
+                    },
+                });
+                // Drive the living stone chromatic bar across the full document scroll
+                const pageEl = rootEl.querySelector<HTMLElement>('.tv-page');
+                if (pageEl && progressBarRef.current) {
+                    progressBarRef.current.style.transform = 'scaleX(0.08)';
+                    ScrollTrigger.create({
+                        trigger: pageEl,
+                        scroller: rootEl,
+                        start: 'top top',
+                        end: 'bottom bottom',
+                        scrub: true,
+                        invalidateOnRefresh: true,
+                        onUpdate: self => {
+                            if (progressBarRef.current) {
+                                const scale = Math.max(0.06, Math.min(1, self.progress));
+                                progressBarRef.current.style.transform = `scaleX(${scale})`;
+                            }
+                        },
+                    });
+                }
+                // Subtle chapter reveals (excluding above-the-fold hero)
+                gsap.utils.toArray<HTMLElement>('.tv-reveal').forEach(el => {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0.25, y: 18 },
+                        {
+                            opacity: 1,
+                            y: 0,
+                            duration: 0.65,
+                            ease: 'power2.out',
+                            scrollTrigger: {
+                                trigger: el,
+                                scroller: rootEl,
+                                start: 'top 86%',
+                                once: true,
+                            },
+                        },
+                    );
+                });
+            }, rootEl);
+            cleanup = () => ctx.revert();
+        }).catch(() => { /* graceful static fallback */ });
+
+        return () => {
+            cancelled = true;
+            cleanup?.();
+        };
+    }, [has3d, rootEl, tagText]);
+
+    // Track active chapter for desktop top-bar navigation pills (zero scroll listeners).
+    useEffect(() => {
+        if (!has3d || !rootEl || typeof IntersectionObserver === 'undefined') return;
+        const map: [typeof activeChapter, HTMLElement | null][] = [
+            ['overview', overviewRef.current],
+            ['material', materialRef.current],
+            ['specs', specsRef.current],
+        ];
+        const els = map.filter((entry): entry is [typeof activeChapter, HTMLElement] => Boolean(entry[1]));
+        if (!els.length) return;
+        const io = new IntersectionObserver(
+            entries => {
+                const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+                if (!visible.length) return;
+                const found = els.find(([, el]) => el === visible[0].target);
+                if (found) setActiveChapter(found[0]);
+            },
+            { root: rootEl, rootMargin: '-22% 0px -45% 0px', threshold: [0.1, 0.35, 0.6] },
+        );
+        els.forEach(([, el]) => io.observe(el));
+        return () => io.disconnect();
+    }, [has3d, rootEl, record?.body]);
+
+    const scrollToSection = useCallback((el: HTMLElement | null) => {
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, []);
+
+    const selectPhoto = useCallback((index: number) => {
+        setActiveIndex(index);
+        setActiveSlide(index);
+    }, []);
+
+    const toggleStageMode = useCallback((next: '3d' | 'photo') => {
+        if (next === '3d') {
+            setActiveSlide('3d');
+        } else if (galleryImages.length > 0) {
+            setActiveSlide(activeIndex);
+        }
+        if (window.innerWidth <= 959) {
+            stagePinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, [galleryImages.length, activeIndex]);
+
+    const handleStagePointerDown = useCallback((e: React.PointerEvent) => {
+        if (activeSlide === '3d') return;
+        swipeRef.current = { x: e.clientX, y: e.clientY, moved: false };
+    }, [activeSlide]);
+
+    const handleStagePointerUp = useCallback((e: React.PointerEvent) => {
+        const s = swipeRef.current;
+        if (!s || activeSlide === '3d') return;
+        const dx = e.clientX - s.x;
+        const dy = e.clientY - s.y;
+        const isSwipe = Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25;
+        if (isSwipe) {
+            s.moved = true;
+            if (dx < 0) {
+                if (activeIndex < galleryImages.length - 1) selectPhoto(activeIndex + 1);
+                else if (has3d) setActiveSlide('3d');
+            } else if (activeIndex > 0) {
+                selectPhoto(activeIndex - 1);
+            }
+        }
+    }, [activeSlide, activeIndex, galleryImages.length, has3d, selectPhoto]);
+
+    const handleHeroClick = useCallback(() => {
+        if (swipeRef.current?.moved) {
+            swipeRef.current = null;
+            return;
+        }
+        setLightboxOpen(true);
+    }, []);
+
+    const handleMobileAr = useCallback(async () => {
+        if (mobileArBusy || !record) return;
+        if (!hasGlb3d || !(model3dInfo?.arReady || record.arReady || model3dInfo?.webUsdzUrl)) {
+            toggleStageMode('3d');
+            return;
+        }
+        setMobileArBusy(true);
+        try {
+            const { launchArForTag } = await import('./SpecimenStage3D');
+            await launchArForTag({
+                tag: tagText,
+                title: mainTitleStr,
+                webUsdzUrl: model3dInfo?.webUsdzUrl,
+                webGlbUrl: model3dInfo?.webGlbUrl,
+                shareUrl,
+            });
+        } finally {
+            setMobileArBusy(false);
+        }
+    }, [mobileArBusy, record, hasGlb3d, model3dInfo, toggleStageMode, tagText, mainTitleStr, shareUrl]);
 
     // The item's catalog page as a PDF (landscape catalog layout, no summary), built in the browser from the public record.
     const handleDownloadPdf = useCallback(async () => {
@@ -524,72 +784,98 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
         }
     }, [record, rawItem, pdfProgress, tagText, tagAq, tagRetail, galleryImages]);
 
+    const chapterItems = useMemo(() => {
+        if (!has3d || !record) return [];
+        const items: { id: 'overview' | 'material' | 'specs'; label: string; ref: React.RefObject<HTMLElement | null> }[] = [
+            { id: 'overview', label: 'Overview', ref: overviewRef },
+        ];
+        if (record.body) items.push({ id: 'material', label: 'Material', ref: materialRef });
+        items.push({ id: 'specs', label: 'Specs', ref: specsRef });
+        return items;
+    }, [has3d, record]);
+
+    const pdfRingOffset = pdfProgress !== null ? 62.83 * (1 - Math.min(100, Math.max(0, pdfProgress)) / 100) : 62.83;
+
     const renderBar = (
-        <header className={`tv-bar ${collapsed ? 'is-expanded' : ''}`}>
+        <header className={`tv-bar ${collapsed ? 'is-scrolled onyx-glass' : ''}`}>
             <div className="tv-bar-l">
                 {onBack && (
-                    <button type="button" className="tv-btn tv-btn--icon" onClick={onBack} aria-label={tr("Back")}>
-                        <ChevronLeft size={18} strokeWidth={2.5} />
+                    <button type="button" className="tv-bar-icon-btn" onClick={onBack} aria-label={tr("Back")}>
+                        <ChevronLeft size={18} strokeWidth={2.2} aria-hidden="true" />
                     </button>
+                )}
+                {record && (
+                    <span className={`tv-bar-title ${collapsed ? 'is-on' : ''}`} aria-hidden={!collapsed}>
+                        {mainTitleStr}
+                    </span>
                 )}
             </div>
 
-            <div className="tv-bar-c">
-                {record && (
-                    <div className={`tv-bar-mini ${collapsed ? 'is-on' : ''}`} aria-hidden={!collapsed}>
-                        <span className="tv-bar-mini-row">
-                            <span className="tv-bar-mini-title">{mainTitleStr}</span>
-                            {extractedColors.length > 0 && (
-                                <span className="tv-bar-mini-dots">
-                                    {extractedColors.map((c, i) => (
-                                        <span key={i} className="tv-bubble" title={c.name} style={{ backgroundColor: `rgb(${c.rgb.join(',')})` }} />
-                                    ))}
-                                </span>
-                            )}
-                        </span>
-                        {subtitle && <span className="tv-bar-mini-sub">{subtitle}</span>}
-                    </div>
-                )}
-            </div>
+            {chapterItems.length > 1 && (
+                <nav className="tv-chapter-nav" aria-label="Page sections">
+                    {chapterItems.map(item => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            className={`tv-ch-pill ${activeChapter === item.id ? 'is-active' : ''}`}
+                            aria-current={activeChapter === item.id ? 'true' : undefined}
+                            onClick={() => scrollToSection(item.ref.current)}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </nav>
+            )}
 
             <div className="tv-bar-r">
                 {record && (
                     <button
                         type="button"
-                        className="tv-btn tv-btn--icon tv-pdf"
+                        className={`tv-bar-icon-btn tv-pdf-btn ${pdfProgress !== null ? 'is-busy' : ''}`}
                         onClick={handleDownloadPdf}
                         disabled={pdfProgress !== null}
                         title={tr('Download catalog PDF')}
-                        aria-label={tr('Download catalog PDF')}
+                        aria-label={pdfProgress !== null ? `${tr('Creating PDF')} ${Math.round(pdfProgress)}%` : tr('Download catalog PDF')}
                     >
-                        {pdfProgress !== null
-                            ? <><Loader2 size={20} strokeWidth={2.25} className="tv-spin" /><span className="tv-pdf-pct">{Math.round(pdfProgress)}%</span></>
-                            : <FileDown size={23} strokeWidth={2} />}
+                        {pdfProgress !== null ? (
+                            <svg className="tv-pdf-ring" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10" className="tv-pdf-ring-bg" />
+                                <circle cx="12" cy="12" r="10" className="tv-pdf-ring-fg" style={{ strokeDashoffset: pdfRingOffset }} />
+                            </svg>
+                        ) : (
+                            <FileDown size={17} strokeWidth={2} aria-hidden="true" />
+                        )}
                     </button>
                 )}
                 <span className="tv-sr" aria-live="polite">{pdfProgress !== null ? tr('Creating PDF') : ''}</span>
                 <button
                     type="button"
-                    className={`tv-tag tv-tag--sm tv-tag-copy ${copiedShare ? 'is-copied' : ''}`}
+                    className={`tv-tag-capsule ${copiedShare ? 'is-copied' : ''}`}
                     onClick={handleCopyShare}
                     title={tr("Copy link")}
                     aria-label={`${tr("Copy link")}: ${tagText}${tagSuffix ? '-' + tagSuffix : ''}`}
                 >
-                    <span className="tv-tag-v" style={{ backgroundColor: vendorColor }}>{tagText.slice(0, 2)}</span>
-                    <span className="tv-tag-c">
-                        <b>{tagNum[1]}</b><span className="tv-tag-r">{tagNum[2]}{tagSuffix && '-'}</span>
+                    <span className="tv-vendor-dot" style={{ backgroundColor: vendorColor }} aria-hidden="true" />
+                    <span className="tv-tag-code">
+                        <span className="tv-tag-prefix">{tagText.slice(0, 2)}</span>
+                        <b>{tagNum[1]}</b>
+                        <span className="tv-tag-r">{tagNum[2]}{tagSuffix && '-'}</span>
                         {tagRetail && <b>{tagRetail}</b>}
                         {tagAq && <span className="tv-tag-r">{tagAq}</span>}
-                        <span className="tv-tag-ok" aria-hidden>{copiedShare ? <Check size={14} strokeWidth={3} /> : <Copy size={13} strokeWidth={2.25} />}</span>
+                    </span>
+                    <span className="tv-tag-ok" aria-hidden="true">
+                        {copiedShare ? <Check size={13} strokeWidth={2.8} /> : <Copy size={12} strokeWidth={2.1} />}
                     </span>
                 </button>
                 <span className="tv-sr" aria-live="polite">{copiedShare ? tr("Link copied") : ''}</span>
                 <ThemeSwitcher value={theme} onChange={changeTheme} legend={tr('Theme')} />
             </div>
-            {/* Stone color bar, along the bottom edge of the top bar */}
+            {/* Living stone pixel color-shift scroll progress bar along bottom edge */}
             {bandShades.length > 0 && (
-                <div className="tv-band" role="img" aria-label={tr('Stone color band')}>
-                    {bandShades.map((hex, i) => <span key={i} style={{ backgroundColor: hex }} />)}
+                <div className="tv-band-track" role="img" aria-label={tr('Stone color band')}>
+                    <div ref={progressBarRef} className={`tv-band-fill ${has3d ? 'is-scroll' : ''}`}>
+                        <LivingStoneBar shades={bandShades} width={240} height={8} variant="hairline" speed={5} />
+                    </div>
                 </div>
             )}
         </header>
@@ -637,11 +923,136 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
 
     const { specs } = record;
     const dimRows: [string, string, string][] = [
-        [tr('Width'), toImpStr(specs.widthCm, 'in'), specs.widthCm != null ? `${specs.widthCm} cm` : '—'],
-        [tr('Height'), toImpStr(specs.heightCm, 'in'), specs.heightCm != null ? `${specs.heightCm} cm` : '—'],
-        [tr('Depth'), toImpStr(specs.lengthCm, 'in'), specs.lengthCm != null ? `${specs.lengthCm} cm` : '—'],
-        [tr('Weight'), toImpStr(specs.weightKg, 'lbs'), specs.weightKg != null ? `${specs.weightKg} kg` : '—'],
+        [tr('Width'), toImpStr(specs.widthCm, 'in'), specs.widthCm != null ? `${specs.widthCm} cm` : '-'],
+        [tr('Height'), toImpStr(specs.heightCm, 'in'), specs.heightCm != null ? `${specs.heightCm} cm` : '-'],
+        [tr('Depth'), toImpStr(specs.lengthCm, 'in'), specs.lengthCm != null ? `${specs.lengthCm} cm` : '-'],
+        [tr('Weight'), toImpStr(specs.weightKg, 'lbs'), specs.weightKg != null ? `${specs.weightKg} kg` : '-'],
     ];
+
+    const renderTitleContent = (
+        <>
+            {sold && <p className="tv-sold">{tr('Sold')}</p>}
+            {bandShades.length > 0 && (
+                <div className="tv-palette-living">
+                    <LivingStoneBar
+                        shades={bandShades}
+                        width={280}
+                        height={28}
+                        variant="bar"
+                        speed={5.5}
+                        ariaLabel={tr('Stone color band')}
+                    />
+                </div>
+            )}
+            <h1 className="tv-title">{mainTitleStr}</h1>
+            {(subtitle || dimsStr) && (
+                <p className="tv-subtitle">
+                    {subtitle}
+                    {dimsStr && <span className="tv-subtitle-dims">{subtitle && ' · '}{dimsStr}</span>}
+                </p>
+            )}
+            <p className="tv-class">
+                {[classificationStr, weightStr, (record.quantity || 1) > 1 ? `${tr('Qty')} ${record.quantity}` : '']
+                    .filter(Boolean).join(' · ')}
+            </p>
+            {extractedColors.length > 0 && (
+                <ul className="tv-bubbles" aria-label={tr('Colors')}>
+                    {extractedColors.map((c, i) => (
+                        <li key={i}>
+                            <span className="tv-bubble" style={{ backgroundColor: `rgb(${c.rgb.join(',')})` }} />
+                            {c.name}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </>
+    );
+
+    const renderSpecTiles = (
+        <div className="tv-dims">
+            <dl>
+                {dimRows.map(([label, imp, metric]) => (
+                    <div key={label} className="tv-dim-tile">
+                        <dt>{label}</dt>
+                        <dd><strong>{imp}</strong><span>{metric}</span></dd>
+                    </div>
+                ))}
+            </dl>
+            {has3d && (scannedSizeStr || model3dInfo?.triangles || (model3dInfo?.variants?.length ?? 0) > 1) && (
+                <div className="tv-scan-meta">
+                    <span className="tv-scan-label">3D Scan</span>
+                    <div className="tv-scan-values">
+                        {scannedSizeStr && <span>{scannedSizeStr}</span>}
+                        {model3dInfo?.triangles && <span>{model3dInfo.triangles.toLocaleString()} tris</span>}
+                        {(model3dInfo?.variants?.length ?? 0) > 1 && <span>{model3dInfo!.variants.length} models</span>}
+                    </div>
+                </div>
+            )}
+            <p className="tv-provenance">
+                <Lock size={13} strokeWidth={2} aria-hidden />
+                <span className="tv-mono">{archiveCode}</span>
+                <span>{tr('Verified provenance')}</span>
+            </p>
+        </div>
+    );
+
+    const renderGallerySection = (
+        <section ref={galleryRef} className={`tv-gallery-section ${has3d ? 'is-secondary tv-reveal' : ''}`} aria-label={tr("Product Visuals")}>
+            {has3d && galleryImages.length > 0 && (
+                <h2 className="tv-section-heading">Studio Photography</h2>
+            )}
+            <div className="tv-gallery">
+                {heroSrc ? (
+                    <div className="tv-hero-wrap">
+                        <button type="button" className={`tv-hero ${sold ? 'is-sold' : ''}`} onClick={() => setLightboxOpen(true)} aria-label={tr("Open in Fullscreen")}>
+                            <img src={heroSrc} alt={mainTitleStr} />
+                            {galleryImages.length > 1 && <span className="tv-hero-count">{activeIndex + 1} / {galleryImages.length}</span>}
+                        </button>
+                        {galleryImages.length > 1 && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="tv-hero-nav is-prev onyx-glass"
+                                    onClick={() => setActiveIndex(i => (i - 1 + galleryImages.length) % galleryImages.length)}
+                                    aria-label={tr('Previous photo')}
+                                >
+                                    <ChevronLeft size={20} strokeWidth={2.2} aria-hidden="true" />
+                                </button>
+                                <button
+                                    type="button"
+                                    className="tv-hero-nav is-next onyx-glass"
+                                    onClick={() => setActiveIndex(i => (i + 1) % galleryImages.length)}
+                                    aria-label={tr('Next photo')}
+                                >
+                                    <ChevronRight size={20} strokeWidth={2.2} aria-hidden="true" />
+                                </button>
+                            </>
+                        )}
+                    </div>
+                ) : (
+                    <div className="tv-hero tv-hero--empty"><Package size={48} strokeWidth={1.25} /></div>
+                )}
+
+                {galleryImages.length > 1 && (
+                    <div className="tv-thumbs">
+                        {galleryImages.map((u, i) => (
+                            <button
+                                key={u}
+                                type="button"
+                                className={`tv-thumb ${i === activeIndex ? 'is-active' : ''}`}
+                                onClick={() => setActiveIndex(i)}
+                                onDoubleClick={() => { setActiveIndex(i); setLightboxOpen(true); }}
+                                aria-label={`${tr('Photo')} ${i + 1}`}
+                                aria-current={i === activeIndex}
+                            >
+                                <img src={u} alt="" loading="lazy" />
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </section>
+    );
 
     return (
         <div id="tagview" ref={setRootEl} className="ui-root" data-theme={theme}>
@@ -667,129 +1078,290 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
 
             {renderBar}
 
-            <main className="tv-page">
-                {/* ── Header, as on the PDF catalog page: cutout · title block · codes ── */}
-                <section className="tv-head" ref={setHeadEl}>
-                    {headerCutouts.length > 0 && (
-                        <div className="tv-head-cutouts" aria-hidden>
-                            {headerCutouts.map(u => <img key={u} src={u} alt="" />)}
-                        </div>
-                    )}
-
-                    <div className="tv-head-title">
-                        {sold && <p className="tv-sold">{tr('Sold')}</p>}
-                        <h1 className="tv-title">{mainTitleStr}</h1>
-                        {(subtitle || dimsStr) && (
-                            <p className="tv-subtitle">
-                                {subtitle}
-                                {dimsStr && <span className="tv-subtitle-dims">{subtitle && ' · '}{dimsStr}</span>}
-                            </p>
-                        )}
-                        <p className="tv-class">
-                            {[classificationStr, weightStr, (record.quantity || 1) > 1 ? `${tr('Qty')} ${record.quantity}` : '']
-                                .filter(Boolean).join(' · ')}
-                        </p>
-                        {extractedColors.length > 0 && (
-                            <ul className="tv-bubbles" aria-label={tr('Colors')}>
-                                {extractedColors.map((c, i) => (
-                                    <li key={i}>
-                                        <span className="tv-bubble" style={{ backgroundColor: `rgb(${c.rgb.join(',')})` }} />
-                                        {c.name}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {(model3dInfo?.viewerUrl || model3dInfo?.webUsdzUrl) && (
-                            <div className="tv-3d-actions">
-                                {model3dInfo.viewerUrl && (
-                                    <button
-                                        type="button"
-                                        className="tv-3d-btn"
-                                        onClick={() => setModel3dOpen(true)}
+            <main className={`tv-page ${has3d ? 'has-3d' : ''}`}>
+                {has3d ? (
+                    /* ── Unified Photos-First Hero Stage + 3D Slide at End of Gallery Row ── */
+                    <section className="tv-showcase">
+                        <div ref={stagePinRef} className="tv-stage-pin">
+                            <div
+                                className={`tv-stage-main ${activeSlide === '3d' ? 'is-3d' : 'is-photo'}`}
+                                onPointerDown={handleStagePointerDown}
+                                onPointerUp={handleStagePointerUp}
+                            >
+                                {activeSlide === '3d' ? (
+                                    <React.Suspense
+                                        fallback={
+                                            <div className="sp3d-fallback">
+                                                {posterSrc && <img src={posterSrc} alt={mainTitleStr} />}
+                                            </div>
+                                        }
                                     >
-                                        <Box size={15} strokeWidth={2.2} aria-hidden="true" />
-                                        <span>{tr('View in 3D')}</span>
-                                    </button>
-                                )}
-                                {model3dInfo.webUsdzUrl && (
-                                    <a
-                                        rel="ar"
-                                        href={model3dInfo.webUsdzUrl}
-                                        className="tv-3d-btn tv-3d-btn--ar"
-                                        onClick={handleArClick}
-                                    >
-                                        <View size={15} strokeWidth={2.2} aria-hidden="true" />
-                                        <span>{model3dInfo.arReady ? tr('AR Ready') : tr('AR')}</span>
-                                    </a>
+                                        {hasGlb3d ? (
+                                            <SpecimenStage3D
+                                                tag={tagText}
+                                                title={mainTitleStr}
+                                                posterUrl={posterSrc}
+                                                webGlbUrl={model3dInfo?.webGlbUrl}
+                                                webUsdzUrl={model3dInfo?.webUsdzUrl}
+                                                variants={model3dInfo?.variants ?? []}
+                                                mode="scroll"
+                                                scrollProgressRef={scrollProgressRef}
+                                                theme={theme}
+                                                arReady={Boolean(model3dInfo?.arReady || record.arReady)}
+                                                hasHexMap={Boolean(record.hexMap)}
+                                                shareUrl={shareUrl}
+                                                sizeCm={model3dInfo?.sizeCm}
+                                                triangles={model3dInfo?.triangles}
+                                                shades={bandShades}
+                                            />
+                                        ) : (
+                                            <HtmlStage3D
+                                                tag={tagText}
+                                                title={mainTitleStr}
+                                                posterUrl={posterSrc}
+                                                theme={theme}
+                                                scrollProgressRef={scrollProgressRef}
+                                            />
+                                        )}
+                                    </React.Suspense>
+                                ) : heroSrc ? (
+                                    <div className="tv-stage-photo-wrap">
+                                        <button
+                                            type="button"
+                                            className={`tv-stage-photo-btn ${sold ? 'is-sold' : ''}`}
+                                            onClick={handleHeroClick}
+                                            aria-label={tr("Open in Fullscreen")}
+                                        >
+                                            <img
+                                                ref={heroImgRef}
+                                                key={heroSrc}
+                                                src={heroSrc}
+                                                alt={mainTitleStr}
+                                                decoding="async"
+                                                onLoad={() => markSrcLoaded(heroSrc)}
+                                                onError={() => markSrcLoaded(heroSrc)}
+                                                className={heroLoaded ? 'is-loaded' : ''}
+                                            />
+                                        </button>
+                                        {!heroLoaded && (
+                                            <React.Suspense fallback={null}>
+                                                <StoneFxVeil colors={bandShades} theme={theme} borderRadius={20} />
+                                            </React.Suspense>
+                                        )}
+                                        {galleryImages.length > 1 && (
+                                            <>
+                                                <span className="tv-hero-count">{activeIndex + 1} / {galleryImages.length}</span>
+                                                <button
+                                                    type="button"
+                                                    className="tv-hero-nav is-prev onyx-glass"
+                                                    onClick={() => selectPhoto((activeIndex - 1 + galleryImages.length) % galleryImages.length)}
+                                                    aria-label={tr('Previous photo')}
+                                                >
+                                                    <ChevronLeft size={20} strokeWidth={2.2} aria-hidden="true" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="tv-hero-nav is-next onyx-glass"
+                                                    onClick={() => selectPhoto((activeIndex + 1) % galleryImages.length)}
+                                                    aria-label={tr('Next photo')}
+                                                >
+                                                    <ChevronRight size={20} strokeWidth={2.2} aria-hidden="true" />
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="tv-hero tv-hero--empty"><Package size={48} strokeWidth={1.25} /></div>
                                 )}
                             </div>
-                        )}
-                    </div>
-                </section>
 
-
-                {/* ── Clean room gallery ───────────────────────────────────── */}
-                <section className="tv-gallery" aria-label={tr("Product Visuals")}>
-                    {heroSrc ? (
-                        <button type="button" className={`tv-hero ${sold ? 'is-sold' : ''}`} onClick={() => setLightboxOpen(true)} aria-label={tr("Open in Fullscreen")}>
-                            <img src={heroSrc} alt={mainTitleStr} />
-                            {galleryImages.length > 1 && <span className="tv-hero-count">{activeIndex + 1} / {galleryImages.length}</span>}
-                        </button>
-                    ) : (
-                        <div className="tv-hero tv-hero--empty"><Package size={48} strokeWidth={1.25} /></div>
-                    )}
-
-                    {galleryImages.length > 1 && (
-                        <div className="tv-thumbs">
-                            {galleryImages.map((u, i) => (
-                                <button
-                                    key={u}
-                                    type="button"
-                                    className={`tv-thumb ${i === activeIndex ? 'is-active' : ''}`}
-                                    onClick={() => setActiveIndex(i)}
-                                    onDoubleClick={() => { setActiveIndex(i); setLightboxOpen(true); }}
-                                    aria-label={`${tr('Photo')} ${i + 1}`}
-                                    aria-current={i === activeIndex}
-                                >
-                                    <img src={u} alt="" loading="lazy" />
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </section>
-
-                {/* ── Description beside a compact stack: axonometric over dimensions ── */}
-                <section className={`tv-detail ${record.body ? '' : 'is-solo'}`}>
-                    {record.body && (
-                        <div className="tv-copy">
-                            <p>{record.body}</p>
-                        </div>
-                    )}
-
-                    <aside className="tv-specs" aria-label={tr("Technical Specifications")}>
-                        <div className="tv-axo">
-                            {axoDataUrl
-                                ? <img src={axoDataUrl} alt={tr("3D Axonometric Projection")} />
-                                : <div className="tv-skeleton" style={{ width: '100%', height: '100%' }} />}
+                            {(galleryImages.length > 0 || has3d) && (
+                                <div className="tv-stage-rail" role="tablist" aria-label="Media gallery">
+                                    {galleryImages.map((u, i) => (
+                                        <button
+                                            key={u}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={activeSlide === i}
+                                            className={`tv-thumb ${activeSlide === i ? 'is-active' : ''}`}
+                                            onClick={() => selectPhoto(i)}
+                                            onDoubleClick={() => { selectPhoto(i); setLightboxOpen(true); }}
+                                            aria-label={`${tr('Photo')} ${i + 1}`}
+                                        >
+                                            <img src={u} alt="" loading="lazy" />
+                                        </button>
+                                    ))}
+                                    <BorderBeam
+                                        active={glbPreload === 'loading' || activeSlide === '3d'}
+                                        theme={theme}
+                                        size="sm"
+                                        colorVariant="mono"
+                                        borderRadius={14}
+                                        strength={activeSlide === '3d' ? 0.92 : 0.72}
+                                        className="tv-3d-beam"
+                                    >
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={activeSlide === '3d'}
+                                            className={`tv-thumb tv-thumb--3d ${activeSlide === '3d' ? 'is-active' : ''}`}
+                                            onClick={() => setActiveSlide('3d')}
+                                            aria-label="Inspect 3D model"
+                                        >
+                                            <Box size={18} strokeWidth={2.1} aria-hidden="true" />
+                                            <span>3D</span>
+                                            {hasGlb3d && glbPreload !== 'idle' && (
+                                                <span
+                                                    className={`tv-3d-dot is-${glbPreload}`}
+                                                    aria-hidden="true"
+                                                />
+                                            )}
+                                        </button>
+                                    </BorderBeam>
+                                </div>
+                            )}
                         </div>
 
-                        <div className="tv-dims">
-                            <dl>
-                                {dimRows.map(([label, imp, metric]) => (
-                                    <div key={label}>
-                                        <dt>{label}</dt>
-                                        <dd><strong>{imp}</strong><span>{metric}</span></dd>
+                        <div ref={storyRef} className="tv-story">
+                            {/* Chapter 1: Overview */}
+                            <article className="tv-chapter tv-chapter--hero" ref={el => { setHeadEl(el); overviewRef.current = el; }}>
+                                <div className="tv-identity-strip">
+                                    {headerCutouts.length > 0 && (
+                                        <div className="tv-identity-thumb" aria-hidden="true">
+                                            <img src={headerCutouts[0]} alt="" />
+                                        </div>
+                                    )}
+                                    <div className="tv-identity-meta">
+                                        {classificationStr && <span className="tv-identity-crumb">{classificationStr}</span>}
+                                        {sold && <span className="tv-sold-pill">{tr('Sold')}</span>}
                                     </div>
-                                ))}
-                            </dl>
-                            <p className="tv-provenance">
-                                <Lock size={13} strokeWidth={2} aria-hidden />
-                                <span className="tv-mono">{archiveCode}</span>
-                                <span>{tr('Verified provenance')}</span>
-                            </p>
+                                </div>
+                                <div className="tv-head-title">
+                                    {bandShades.length > 0 && (
+                                        <div className="tv-palette-living">
+                                            <LivingStoneBar
+                                                shades={bandShades}
+                                                width={280}
+                                                height={28}
+                                                variant="bar"
+                                                speed={5.5}
+                                                ariaLabel={tr('Stone color band')}
+                                            />
+                                        </div>
+                                    )}
+                                    <h1 className="tv-title">{mainTitleStr}</h1>
+                                    {(subtitle || dimsStr) && (
+                                        <p className="tv-subtitle">
+                                            {subtitle}
+                                            {dimsStr && <span className="tv-subtitle-dims">{subtitle && ' · '}{dimsStr}</span>}
+                                        </p>
+                                    )}
+                                    {(weightStr || (record.quantity || 1) > 1) && (
+                                        <p className="tv-class">
+                                            {[weightStr, (record.quantity || 1) > 1 ? `${tr('Qty')} ${record.quantity}` : '']
+                                                .filter(Boolean).join(' · ')}
+                                        </p>
+                                    )}
+                                    {extractedColors.length > 0 && (
+                                        <ul className="tv-bubbles" aria-label={tr('Colors')}>
+                                            {extractedColors.map((c, i) => (
+                                                <li key={i} className="tv-color-chip">
+                                                    <span className="tv-bubble" style={{ backgroundColor: `rgb(${c.rgb.join(',')})` }} />
+                                                    <span>{c.name}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                    <div className="tv-3d-actions">
+                                        {activeSlide !== '3d' ? (
+                                            <button
+                                                type="button"
+                                                className="tv-3d-btn tv-3d-btn--primary"
+                                                onClick={() => toggleStageMode('3d')}
+                                            >
+                                                <Box size={15} strokeWidth={2.1} aria-hidden="true" />
+                                                <span>{glbPreload === 'ready' ? 'Inspect 3D' : glbPreload === 'loading' ? 'Inspect 3D' : 'Open 3D'}</span>
+                                            </button>
+                                        ) : galleryImages.length > 0 ? (
+                                            <button
+                                                type="button"
+                                                className="tv-3d-btn"
+                                                onClick={() => toggleStageMode('photo')}
+                                            >
+                                                <ArrowDown size={15} strokeWidth={2.1} aria-hidden="true" />
+                                                <span>Photos</span>
+                                            </button>
+                                        ) : null}
+                                        {model3dInfo?.viewerUrl && (
+                                            <button
+                                                type="button"
+                                                className="tv-3d-btn"
+                                                onClick={() => setModel3dOpen(true)}
+                                            >
+                                                <View size={15} strokeWidth={2.1} aria-hidden="true" />
+                                                <span>{tr('Room Viewer')}</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </article>
+
+                            {/* Chapter 2: Material & Story */}
+                            {record.body && (
+                                <article ref={materialRef} className="tv-chapter tv-reveal">
+                                    <h2 className="tv-chapter-heading">Stone & Character</h2>
+                                    <div className="tv-copy">
+                                        <p>{record.body}</p>
+                                    </div>
+                                </article>
+                            )}
+
+                            {/* Chapter 3: Form & Specifications */}
+                            <article ref={specsRef} className="tv-chapter tv-reveal">
+                                <h2 className="tv-chapter-heading">Form & Specifications</h2>
+                                <figure className="tv-axo-card">
+                                    <div className="tv-axo">
+                                        {axoDataUrl
+                                            ? <img src={axoDataUrl} alt={tr("3D Axonometric Projection")} />
+                                            : <div className="tv-skeleton" style={{ width: '100%', height: '100%' }} />}
+                                    </div>
+                                    <figcaption className="tv-axo-caption">Orthographic proportion</figcaption>
+                                </figure>
+                                {renderSpecTiles}
+                            </article>
                         </div>
-                    </aside>
-                </section>
+                    </section>
+                ) : (
+                    /* ── Standard Editorial Layout (non-3D items) ── */
+                    <>
+                        <section className="tv-head" ref={setHeadEl}>
+                            {headerCutouts.length > 0 && (
+                                <div className="tv-head-cutouts" aria-hidden="true">
+                                    {headerCutouts.map(u => <img key={u} src={u} alt="" />)}
+                                </div>
+                            )}
+                            <div className="tv-head-title">{renderTitleContent}</div>
+                        </section>
+
+                        {renderGallerySection}
+
+                        <section className={`tv-detail ${record.body ? '' : 'is-solo'}`}>
+                            {record.body && (
+                                <div className="tv-copy">
+                                    <p>{record.body}</p>
+                                </div>
+                            )}
+                            <aside className="tv-specs" aria-label={tr("Technical Specifications")}>
+                                <div className="tv-axo">
+                                    {axoDataUrl
+                                        ? <img src={axoDataUrl} alt={tr("3D Axonometric Projection")} />
+                                        : <div className="tv-skeleton" style={{ width: '100%', height: '100%' }} />}
+                                </div>
+                                {renderSpecTiles}
+                            </aside>
+                        </section>
+                    </>
+                )}
 
                 {/* ── Footer ───────────────────────────────────────────────── */}
                 <footer className="tv-foot">
@@ -800,6 +1372,32 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                     </div>
                 </footer>
             </main>
+
+            {has3d && (
+                <div className="tv-mobile-dock onyx-glass" role="toolbar" aria-label="Quick actions">
+                    <button
+                        type="button"
+                        className="tv-dock-btn"
+                        onClick={() => toggleStageMode(activeSlide === '3d' ? 'photo' : '3d')}
+                        disabled={activeSlide === '3d' && galleryImages.length === 0}
+                    >
+                        <Box size={16} strokeWidth={2.1} aria-hidden="true" />
+                        <span>{activeSlide === '3d' ? 'Photos' : '3D'}</span>
+                        {activeSlide !== '3d' && hasGlb3d && glbPreload !== 'idle' && (
+                            <span className={`tv-3d-dot is-${glbPreload}`} aria-hidden="true" />
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        className="tv-dock-btn tv-dock-btn--primary"
+                        onClick={handleMobileAr}
+                        disabled={mobileArBusy}
+                    >
+                        <View size={16} strokeWidth={2.2} aria-hidden="true" />
+                        <span>{mobileArBusy ? 'Preparing AR' : (model3dInfo?.arReady || record.arReady || model3dInfo?.webUsdzUrl) ? 'View in AR' : 'Open 3D'}</span>
+                    </button>
+                </div>
+            )}
         </div>
     );
 };

@@ -1016,8 +1016,107 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+/* ONYX_EMBED_BRIDGE_V1 */
+const __onyxParams = new URLSearchParams(location.search);
+const __onyxEmbed = __onyxParams.get('embed') === '1';
+const __onyxReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let __onyxScrollTarget = 0;
+let __onyxUserControlled = false;
+let __onyxCurAz = 0.52;
+let __onyxCurPo = 1.18;
+let __onyxCurDist = camDist * 1.15;
+const __onyxActs = [
+  { t: 0.0, az: 0.52, po: 1.18, dm: 1.15 },
+  { t: 0.34, az: 2.08, po: 1.02, dm: 0.92 },
+  { t: 0.68, az: 3.65, po: 0.72, dm: 1.08 },
+  { t: 1.0, az: 5.55, po: 1.14, dm: 1.2 },
+];
+function __onyxApplyTheme(theme) {
+  const dark = theme === 'dark';
+  const bg = dark ? '#0b0c0e' : '#f5f5f7';
+  const grad = dark
+    ? 'radial-gradient(ellipse 80% 60% at 50% 42%, #14161a 0%, #0b0c0e 78%)'
+    : 'radial-gradient(ellipse 80% 60% at 50% 42%, #ffffff 0%, #f5f5f7 78%)';
+  document.documentElement.style.background = bg;
+  document.body.style.background = bg;
+  const wrap = document.getElementById('canvas-wrap');
+  if (wrap) wrap.style.background = grad;
+  if (typeof floorMat !== 'undefined' && floorMat && floorMat.color) {
+    floorMat.color.setHex(dark ? 0x0c0e14 : 0xf4f4f6);
+    floorMat.roughness = dark ? 0.85 : 1.0;
+    floorMat.metalness = dark ? 0.1 : 0.0;
+    floorMat.needsUpdate = true;
+  }
+}
+function __onyxLerpActs(p) {
+  const clamped = Math.min(1, Math.max(0, p));
+  for (let i = 0; i < __onyxActs.length - 1; i++) {
+    const a = __onyxActs[i];
+    const b = __onyxActs[i + 1];
+    if (clamped <= b.t) {
+      const u = (clamped - a.t) / (b.t - a.t || 1);
+      const e = u * u * (3 - 2 * u);
+      return {
+        az: a.az + (b.az - a.az) * e,
+        po: a.po + (b.po - a.po) * e,
+        dm: a.dm + (b.dm - a.dm) * e,
+      };
+    }
+  }
+  const last = __onyxActs[__onyxActs.length - 1];
+  return { az: last.az, po: last.po, dm: last.dm };
+}
+function __onyxTickEmbed() {
+  if (!__onyxEmbed || __onyxUserControlled || __onyxReduced) return;
+  const act = __onyxLerpActs(__onyxScrollTarget);
+  const k = 0.085;
+  __onyxCurAz += (act.az - __onyxCurAz) * k;
+  __onyxCurPo += (act.po - __onyxCurPo) * k;
+  __onyxCurDist += (camDist * act.dm - __onyxCurDist) * k;
+  const sinP = Math.sin(__onyxCurPo);
+  camera.position.set(
+    __onyxCurDist * sinP * Math.sin(__onyxCurAz),
+    centerY + __onyxCurDist * Math.cos(__onyxCurPo),
+    __onyxCurDist * sinP * Math.cos(__onyxCurAz)
+  );
+  controls.target.set(0, centerY, 0);
+}
+if (__onyxEmbed) {
+  const style = document.createElement('style');
+  style.textContent = '.hud-top, .hud-bottom { display: none !important; }';
+  document.head.appendChild(style);
+  __onyxApplyTheme(__onyxParams.get('theme') === 'dark' ? 'dark' : 'light');
+  controls.autoRotate = false;
+  const notifyUser = () => {
+    if (!__onyxUserControlled) {
+      __onyxUserControlled = true;
+      window.parent && window.parent.postMessage({ type: 'onyx:userOrbit', active: true }, '*');
+    }
+  };
+  renderer.domElement.addEventListener('pointerdown', notifyUser, { passive: true });
+  renderer.domElement.addEventListener('wheel', notifyUser, { passive: true });
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'onyx:theme') {
+      __onyxApplyTheme(d.theme === 'dark' ? 'dark' : 'light');
+    } else if (d.type === 'onyx:scroll' && typeof d.progress === 'number') {
+      __onyxScrollTarget = Math.min(1, Math.max(0, d.progress));
+    } else if (d.type === 'onyx:reset') {
+      __onyxUserControlled = false;
+      window.parent && window.parent.postMessage({ type: 'onyx:userOrbit', active: false }, '*');
+    } else if (d.type === 'onyx:backlight') {
+      const btn = document.getElementById('btn-backlight');
+      if (btn && typeof d.on === 'boolean' && btn.classList.contains('active') !== d.on) {
+        btn.click();
+      }
+    }
+  });
+}
+
 function animate() {
   requestAnimationFrame(animate);
+  __onyxTickEmbed();
   controls.update();
   renderer.render(scene, camera);
 }
