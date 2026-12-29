@@ -1,14 +1,15 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import { Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Gamepad2, ScanBarcode, Send, SlidersHorizontal, Smile } from 'lucide-react';
+import { Bluetooth, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crosshair, Gamepad2, ScanBarcode, Send, SlidersHorizontal, Smile } from 'lucide-react';
 import { Input, ItemTag, Key, resolveItemTag } from '../../../components/ui';
 import { devicesPanelOpenAtom, inventoryAtom, storeInventoryAtom, userAtom } from '../../../lib/atoms';
 import { findItemByCode } from '../../../lib/companionHardware';
 import { vendors } from '../../../lib/consts';
 import { tr, trf } from '../../../lib/i18n';
 import { hasDevices } from '../../../lib/navAccess';
-import { openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendServo, sendText, undoSave } from '../live/robotLink';
+import { connectStickDirectBle, disconnectStickDirectBle, openItem, retryNow, robotAtom, robotEnabledAtom, saveWeight, sendFace, sendGesture, sendServo, sendText, stickBleStatusAtom, undoSave } from '../live/robotLink';
+import { isStickBleAvailable } from '../live/stickBle';
 import { engaged, IDLE_MS, offerKg, pairedRead, scaleOn, settingsOf, stickOf, stirred, type Scan, type Status } from '../live/robotModel';
 import { ChanFace } from './ChanFace';
 import type { Look } from './DeviceFace';
@@ -61,6 +62,8 @@ function DeviceChip({ name, icon, state, dot, onOpen }: { name: string; icon: Re
  */
 export const DevicesPanel: React.FC = () => {
   const robot = useAtomValue(robotAtom);
+  const stickBleStatus = useAtomValue(stickBleStatusAtom);
+  const stickBleSupported = isStickBleAvailable();
   const [choice, setEnabled] = useAtom(robotEnabledAtom);
   const role = useAtomValue(userAtom)?.role;
   // findItemByCode reads these from the store: subscribe so a tag is found once the inventory arrives.
@@ -174,6 +177,20 @@ export const DevicesPanel: React.FC = () => {
     if (text.trim() && sendText(text.trim())) setText('');
   };
 
+  const bleButton = stickBleSupported ? (
+    <Key
+      icon={<Bluetooth size={15} aria-hidden="true" />}
+      variant={stickBleStatus === 'connected' ? 'go' : 'default'}
+      disabled={stickBleStatus === 'connecting'}
+      onClick={() => {
+        if (stickBleStatus === 'connected') void disconnectStickDirectBle();
+        else void connectStickDirectBle();
+      }}
+    >
+      {tr(stickBleStatus === 'connecting' ? 'Connecting BLE...' : stickBleStatus === 'connected' ? 'Disconnect BLE' : 'Stick BLE')}
+    </Key>
+  ) : null;
+
   return (
     <section className="gb-card dev-root">
       <div className={`dev-view${linked && !open ? ' dev-view--folded' : ''}`}>
@@ -198,12 +215,20 @@ export const DevicesPanel: React.FC = () => {
                   name={tr('Stick')}
                   icon={<ScanBarcode size={18} aria-hidden="true" />}
                   dot={stick.online ? 'on' : 'off'}
-                  state={!stick.online ? tr('Off') : stick.bat === undefined ? tr('On') : `${stick.bat} %`}
+                  state={
+                    !stick.online
+                      ? tr('Off')
+                      : stickBleStatus === 'connected'
+                        ? (stick.bat === undefined ? 'BLE' : `${stick.bat} % · BLE`)
+                        : stick.bat === undefined ? tr('On') : `${stick.bat} %`
+                  }
                   onOpen={stick.online ? () => setPanel('stick') : undefined}
                 />
                 <DeviceChip name={tr('Scales')} icon={<ScaleGlyph size={18} />} dot={scaleOn(robot) ? 'on' : 'off'} state={tr(scaleOn(robot) ? 'On' : 'Off')} />
               </>
             )}
+            {bleButton && !stick.online && bleButton}
+            {bleButton && stickBleStatus === 'connected' && bleButton}
           </div>
         </header>
 
@@ -217,7 +242,10 @@ export const DevicesPanel: React.FC = () => {
             <div className="dev-empty">
               <h3>{empty.title}</h3>
               {empty.note && <p>{empty.note}</p>}
-              {empty.action}
+              <div className="dev-act">
+                {empty.action}
+                {bleButton}
+              </div>
             </div>
           )}
 

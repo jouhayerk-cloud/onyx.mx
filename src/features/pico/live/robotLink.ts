@@ -19,6 +19,7 @@ import { dismissNotification } from '../../onyxIsland/notify/store';
 import { islandItemAtom, islandModeAtom, islandPaneAtom } from '../../onyxIsland/islandState';
 import { applyMessage, dropLink, initialRobotState, offerKg, pairedRead, RobotState, savableKg } from './robotModel';
 import { showRobotToast } from './robotToasts';
+import { connectStickBle, disconnectStickBle, isStickBleConnected, sendStickBle } from './stickBle';
 
 /** Cloud relay (Cloudflare Workers + Durable Object) joined by Chan, the stick and their owner's app from any network. */
 export const ONYXCHAN_RELAY_URL = 'wss://onyxchan-relay.onyxchan-relay.workers.dev/app';
@@ -66,6 +67,7 @@ const store = getDefaultStore();
 
 export const robotAtom = atom<RobotState>(initialRobotState);
 export const robotEnabledAtom = atomWithStorage<boolean | null>('onyxchan.live.auto', null, undefined, { getOnInit: true });
+export const stickBleStatusAtom = atom<'off' | 'connecting' | 'connected'>('off');
 
 function savedAddress() {
   const old = localStorage.getItem('onyxchan.live.address') || '';
@@ -122,16 +124,24 @@ function close() {
     ws.close();
     ws = null;
   }
-  store.set(robotAtom, dropLink(store.get(robotAtom)));
-  dismissNotification('robot-live');
-  showRobotToast('clear', store.get(robotAtom));
+  const prev = store.get(robotAtom);
+  if (isStickBleConnected() && prev.stick) {
+    // Keep the live BLE Stick link intact even when Wi-Fi/relay drops.
+    store.set(robotAtom, { ...dropLink(prev), status: 'linked', stick: prev.stick });
+  } else {
+    store.set(robotAtom, dropLink(prev));
+    dismissNotification('robot-live');
+    showRobotToast('clear', store.get(robotAtom));
+  }
 }
 
 function fail(opened: boolean) {
   const was = store.get(robotAtom).status;
   close();
   if (!opened) failures++;
-  patch({ status: was === 'linked' || was === 'lost' ? 'lost' : 'offline' });
+  if (!isStickBleConnected()) {
+    patch({ status: was === 'linked' || was === 'lost' ? 'lost' : 'offline' });
+  }
   const wait = viewOpen ? 4000 : Math.min(2000 * 2 ** Math.max(failures - 1, 0), 60_000);
   retryTimer = setTimeout(open, wait);
 }
@@ -351,9 +361,75 @@ export function sendText(text: string): boolean {
   return true;
 }
 
+/** Handles a direct BLE message from Onyx Stick (offline lookup reply uses non-financial fields only). */
+function handleStickBleMessage(msg: any) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'lookup' && typeof msg.tagId === 'string') {
+    const tag = msg.tagId.trim().toUpperCase();
+    const item = tag ? findItemByCode(tag) : undefined;
+    if (!item) return;
+    const d = (item.data ?? item) as Record<string, any>;
+    const rawVendor = String(d.vendor_id ?? d.vendor ?? tag.slice(0, 2)).trim().toUpperCase();
+    const vendorCode = /^[A-Z]{2}$/.test(rawVendor) ? rawVendor : tag.slice(0, 2);
+    const slim: Record<string, unknown> = {
+      item_id: String(d.item_id ?? item.item_id ?? tag),
+      book_barcode: String(d.book_barcode ?? item.book_barcode ?? tag),
+      vendor_id: vendorCode,
+      short_description: String(d.short_description ?? d.shortDescription ?? ''),
+      shape: String(d.shape ?? ''),
+      color: String(d.color ?? ''),
+      material: String(d.material ?? ''),
+      status: String(d.status ?? ''),
+      quantity: Number(d.quantity ?? item.quantity ?? 1) || 1,
+    };
+    if (d.height_cm != null) slim.height_cm = Number(d.height_cm) || 0;
+    if (d.width_cm != null) slim.width_cm = Number(d.width_cm) || 0;
+    if (d.length_cm != null) slim.length_cm = Number(d.length_cm) || 0;
+    if (d.weight_kg != null || d.weightKg != null) slim.weight_kg = Number(d.weight_kg ?? d.weightKg) || 0;
+    void sendStickBle({ type: 'item', item: slim });
+    return;
+  }
+  silent.stick = 0;
+  take(msg);
+}
+
+/** Connects directly to an Onyx Stick (StickS3) over BLE GATT when off Wi-Fi. */
+export async function connectStickDirectBle(): Promise<boolean> {
+  if (store.get(stickBleStatusAtom) === 'connecting') return false;
+  store.set(stickBleStatusAtom, 'connecting');
+  try {
+    const name = await connectStickBle(handleStickBleMessage, () => {
+      store.set(stickBleStatusAtom, 'off');
+      if (ws?.readyState !== WebSocket.OPEN) {
+        take({ type: 'here', robot: store.get(robotAtom).chan, stick: false });
+      }
+    });
+    store.set(stickBleStatusAtom, 'connected');
+    patch({ status: 'linked' });
+    toast.success(trf('Connected to {name} via Bluetooth', { name }));
+    void sendStickBle({ type: 'ping' });
+    return true;
+  } catch (e) {
+    store.set(stickBleStatusAtom, 'off');
+    toast.error((e as Error)?.message || tr('Could not connect to Stick over Bluetooth'));
+    return false;
+  }
+}
+
+export async function disconnectStickDirectBle(): Promise<void> {
+  await disconnectStickBle();
+  store.set(stickBleStatusAtom, 'off');
+  if (ws?.readyState !== WebSocket.OPEN) {
+    take({ type: 'here', robot: store.get(robotAtom).chan, stick: false });
+  }
+}
+
 export function sendSetting(device: 'robot' | 'stick', key: string, value: number | boolean | string): boolean {
   const id = ++setId;
-  if (!send({ type: 'set', target: device, key, value, id })) return false;
+  const sent = device === 'stick' && isStickBleConnected()
+    ? (void sendStickBle({ type: 'set', key, value, id }), true)
+    : send({ type: 'set', target: device, key, value, id });
+  if (!sent) return false;
   patch({ pending: { id, device, key }, setError: null });
   clearTimeout(setTimer);
   setTimer = setTimeout(() => {

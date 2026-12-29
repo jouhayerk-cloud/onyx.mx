@@ -62,7 +62,9 @@ export class M110Driver {
             if (res?.error) throw new Error(res.error);
             if (!this.native) {
                 window.addEventListener('onyx:hardware', (e: Event) => {
-                    if ((e as CustomEvent).detail?.type !== 'bleDisconnected' || !this.native) return;
+                    const detail = (e as CustomEvent).detail;
+                    if (detail?.type !== 'bleDisconnected' || !this.native) return;
+                    if (detail?.deviceKey && detail.deviceKey !== 'printer') return;
                     this.native = undefined;
                     this.onDisconnect?.();
                 });
