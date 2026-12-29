@@ -10,6 +10,7 @@ export type SpecimenMode = 'scroll' | 'turntable';
 export interface SpecimenSceneOptions {
     mode: SpecimenMode;
     theme: 'light' | 'dark';
+    paused?: boolean;
     onInteractionChange?: (userControlled: boolean) => void;
 }
 
@@ -122,6 +123,9 @@ export class SpecimenScene {
     private userControlled = false;
     private loadToken = 0;
     private disposed = false;
+    private paused = false;
+    private hidden = typeof document !== 'undefined' ? document.hidden : false;
+    private contextLost = false;
     private arriveStart = 0;
     private arriving = false;
     private arriveAzimuthOffset = 0;
@@ -196,12 +200,32 @@ export class SpecimenScene {
         this.resize();
         this.applyTheme(options.theme);
 
-        this.renderer.setAnimationLoop(this.tick);
+        this.paused = Boolean(options.paused);
+        document.addEventListener('visibilitychange', this.handleVisibility);
+        this.syncLoop();
+    }
+
+    private handleVisibility = () => {
+        this.hidden = document.hidden;
+        this.syncLoop();
+    };
+
+    private syncLoop() {
+        this.renderer.setAnimationLoop(
+            !this.disposed && !this.paused && !this.hidden && !this.contextLost ? this.tick : null,
+        );
+    }
+
+    setPaused(paused: boolean) {
+        if (this.paused === paused) return;
+        this.paused = paused;
+        this.syncLoop();
     }
 
     private handleContextLost = (e: Event) => {
         e.preventDefault();
-        this.renderer.setAnimationLoop(null);
+        this.contextLost = true;
+        this.syncLoop();
     };
 
     private handleUserInteract = () => {
@@ -384,11 +408,12 @@ export class SpecimenScene {
     dispose() {
         this.disposed = true;
         this.loadToken++;
+        document.removeEventListener('visibilitychange', this.handleVisibility);
         this.resizeObserver.disconnect();
         this.renderer.domElement.removeEventListener('pointerdown', this.handleUserInteract);
         this.renderer.domElement.removeEventListener('wheel', this.handleUserInteract);
         this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost, false);
-        this.renderer.setAnimationLoop(null);
+        this.syncLoop();
         if (this.modelRoot) {
             disposeObjectTree(this.modelRoot);
             this.modelRoot = null;

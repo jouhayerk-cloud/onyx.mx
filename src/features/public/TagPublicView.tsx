@@ -40,7 +40,7 @@ import './TagPublicView.css';
 
 const SpecimenStage3D = React.lazy(() => import('./SpecimenStage3D'));
 const HtmlStage3D = React.lazy(() => import('./HtmlStage3D'));
-const StoneFxVeil = React.lazy(() => import('./StoneFxVeil'));
+const EMPTY_RAW: Record<string, any> = {};
 
 function extractDriveId(url: string): string | null {
     const m1 = url.match(/\/d\/([A-Za-z0-9_-]{15,})/);
@@ -300,6 +300,10 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const [activeChapter, setActiveChapter] = useState<'overview' | 'material' | 'specs'>('overview');
     const storyRef = useRef<HTMLDivElement | null>(null);
     const overviewRef = useRef<HTMLElement | null>(null);
+    const setHeroHeadRef = useCallback((el: HTMLElement | null) => {
+        overviewRef.current = el;
+        setHeadEl(el);
+    }, []);
     const materialRef = useRef<HTMLElement | null>(null);
     const specsRef = useRef<HTMLElement | null>(null);
     const galleryRef = useRef<HTMLElement | null>(null);
@@ -392,7 +396,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     }, [shareUrl]);
 
     // ── Title & Classification ───────────────────────────────────────────────
-    const rawItem = record?.rawItem || {};
+    const rawItem = record?.rawItem || EMPTY_RAW;
     const shape = (rawItem.shape || record?.name || '').trim();
     const shortDesc = (rawItem.short_description && rawItem.short_description !== shape ? rawItem.short_description : '').trim();
     const color = (rawItem.color || '').trim();
@@ -1143,11 +1147,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                                                 className={heroLoaded ? 'is-loaded' : ''}
                                             />
                                         </button>
-                                        {!heroLoaded && (
-                                            <React.Suspense fallback={null}>
-                                                <StoneFxVeil colors={bandShades} theme={theme} borderRadius={20} />
-                                            </React.Suspense>
-                                        )}
+                                        {!heroLoaded && <div className="sp3d-shimmer" aria-hidden="true" />}
                                         {galleryImages.length > 1 && (
                                             <>
                                                 <span className="tv-hero-count">{activeIndex + 1} / {galleryImages.length}</span>
@@ -1224,7 +1224,7 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
 
                         <div ref={storyRef} className="tv-story">
                             {/* Chapter 1: Overview */}
-                            <article className="tv-chapter tv-chapter--hero" ref={el => { setHeadEl(el); overviewRef.current = el; }}>
+                            <article className="tv-chapter tv-chapter--hero" ref={setHeroHeadRef}>
                                 <div className="tv-identity-strip">
                                     {headerCutouts.length > 0 && (
                                         <div className="tv-identity-thumb" aria-hidden="true">

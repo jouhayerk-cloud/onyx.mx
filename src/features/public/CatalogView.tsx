@@ -133,7 +133,7 @@ const ItemCard: React.FC<{ card: CatalogCard }> = ({ card }) => {
     );
 };
 
-const FeaturedShowcase: React.FC<{ items: CatalogCard[] }> = ({ items }) => {
+const FeaturedShowcase: React.FC<{ items: CatalogCard[]; paused?: boolean }> = ({ items, paused = false }) => {
     const [theme] = useTagTheme();
     const [idx, setIdx] = useState(0);
     const card = items[idx] ?? items[0];
@@ -163,6 +163,7 @@ const FeaturedShowcase: React.FC<{ items: CatalogCard[] }> = ({ items }) => {
                         mode="turntable"
                         theme={theme}
                         arReady={Boolean(card.arReady)}
+                        paused={paused}
                         compact
                     />
                 </Suspense>
@@ -285,7 +286,7 @@ const Cover: React.FC<{ data: Catalog; types: [string, CatalogCard[]][]; covered
                 </div>
 
                 {featured.length > 0 ? (
-                    <FeaturedShowcase items={featured} />
+                    <FeaturedShowcase items={featured} paused={covered} />
                 ) : (
                     data.items[0]?.thumb && (
                         <div className="cat-hero-stage">

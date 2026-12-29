@@ -85,6 +85,8 @@ export interface SpecimenStage3DProps {
     onStatusChange?: (status: 'loading' | 'ready' | 'error') => void;
     /** Hide AR button when embedded as a compact preview (e.g. catalog cover hero). */
     compact?: boolean;
+    /** Pause animation loop when covered or offscreen (saves GPU/CPU). */
+    paused?: boolean;
     /** Optional callback when user wants to open full item page from compact showcase. */
     onOpenItem?: () => void;
 }
@@ -105,6 +107,7 @@ export const SpecimenStage3D: React.FC<SpecimenStage3DProps> = ({
     shades,
     onStatusChange,
     compact = false,
+    paused = false,
 }) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const sceneRef = useRef<SpecimenScene | null>(null);
@@ -149,6 +152,7 @@ export const SpecimenStage3D: React.FC<SpecimenStage3DProps> = ({
             const inst = new SceneClass(hostRef.current, {
                 mode,
                 theme,
+                paused,
                 onInteractionChange: setUserControlled,
             });
             sceneRef.current = inst;
@@ -169,9 +173,14 @@ export const SpecimenStage3D: React.FC<SpecimenStage3DProps> = ({
         sceneRef.current?.setTheme(theme);
     }, [theme]);
 
+    // Pause WebGL render loop when covered by an overlay or modal
+    useEffect(() => {
+        sceneRef.current?.setPaused(Boolean(paused));
+    }, [paused]);
+
     // Sample scrollProgressRef on animation frames without touching React state
     useEffect(() => {
-        if (mode !== 'scroll' || !scrollProgressRef) return;
+        if (mode !== 'scroll' || !scrollProgressRef || paused) return;
         let raf = 0;
         const loop = () => {
             sceneRef.current?.setScrollProgress(scrollProgressRef.current);
