@@ -129,7 +129,7 @@ export async function connectStickBle(
       notifyCharacteristic: STICK_BLE_TX_CHAR,
       peripheralId: savedId,
       scanByService: true,
-      timeoutSec: savedId ? 6 : 10,
+      timeoutSec: 30,
     });
 
     // If a cached peripheral UUID went stale (e.g. re-flashed or different Stick), fall back to scan.
@@ -143,7 +143,7 @@ export async function connectStickBle(
         characteristic: STICK_BLE_RX_CHAR,
         notifyCharacteristic: STICK_BLE_TX_CHAR,
         scanByService: true,
-        timeoutSec: 10,
+        timeoutSec: 30,
       });
     }
 
@@ -217,14 +217,22 @@ export function sendStickBle(payload: Record<string, unknown>): Promise<boolean>
       return !res?.error;
     }
     if (!webRxChar) return false;
-    const chunk = 180;
-    for (let off = 0; off < bytes.length; off += chunk) {
-      const slice = bytes.subarray(off, Math.min(off + chunk, bytes.length));
-      if (webRxChar.writeValueWithoutResponse) {
-        await webRxChar.writeValueWithoutResponse(slice);
-      } else {
-        await webRxChar.writeValue(slice);
+    const writeChunked = async (chunkSize: number) => {
+      for (let off = 0; off < bytes.length; off += chunkSize) {
+        const slice = bytes.subarray(off, Math.min(off + chunkSize, bytes.length));
+        if (webRxChar.properties?.writeWithoutResponse && webRxChar.writeValueWithoutResponse) {
+          await webRxChar.writeValueWithoutResponse(slice);
+        } else if (webRxChar.writeValueWithResponse) {
+          await webRxChar.writeValueWithResponse(slice);
+        } else {
+          await webRxChar.writeValue(slice);
+        }
       }
+    };
+    try {
+      await writeChunked(180);
+    } catch {
+      await writeChunked(20);
     }
     return true;
   }).catch(() => false);

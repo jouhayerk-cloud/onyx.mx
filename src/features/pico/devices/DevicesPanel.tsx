@@ -227,8 +227,7 @@ export const DevicesPanel: React.FC = () => {
                 <DeviceChip name={tr('Scales')} icon={<ScaleGlyph size={18} />} dot={scaleOn(robot) ? 'on' : 'off'} state={tr(scaleOn(robot) ? 'On' : 'Off')} />
               </>
             )}
-            {bleButton && !stick.online && bleButton}
-            {bleButton && stickBleStatus === 'connected' && bleButton}
+            {bleButton && (!stick.online || stickBleStatus === 'connected') && bleButton}
           </div>
         </header>
 

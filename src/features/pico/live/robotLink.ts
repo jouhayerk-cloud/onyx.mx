@@ -286,11 +286,14 @@ export function retryNow(): void {
 function onVisible() {
   if (document.hidden) {
     close();
-    patch({ status: 'connecting' });
+    if (!isStickBleConnected()) patch({ status: 'connecting' });
     return;
   }
   failures = 0;
-  if (!ws) { patch({ status: 'connecting' }); open(); }
+  if (!ws) {
+    if (!isStickBleConnected()) patch({ status: 'connecting' });
+    open();
+  }
 }
 
 function onOnline() {
@@ -367,7 +370,10 @@ function handleStickBleMessage(msg: any) {
   if (msg.type === 'lookup' && typeof msg.tagId === 'string') {
     const tag = msg.tagId.trim().toUpperCase();
     const item = tag ? findItemByCode(tag) : undefined;
-    if (!item) return;
+    if (!item) {
+      if (tag) void sendStickBle({ type: 'item_miss', tagId: tag });
+      return;
+    }
     const d = (item.data ?? item) as Record<string, any>;
     const rawVendor = String(d.vendor_id ?? d.vendor ?? tag.slice(0, 2)).trim().toUpperCase();
     const vendorCode = /^[A-Z]{2}$/.test(rawVendor) ? rawVendor : tag.slice(0, 2);
@@ -426,15 +432,22 @@ export async function disconnectStickDirectBle(): Promise<void> {
 
 export function sendSetting(device: 'robot' | 'stick', key: string, value: number | boolean | string): boolean {
   const id = ++setId;
-  const sent = device === 'stick' && isStickBleConnected()
-    ? (void sendStickBle({ type: 'set', key, value, id }), true)
-    : send({ type: 'set', target: device, key, value, id });
+  const useBle = device === 'stick' && isStickBleConnected();
+  const sent = useBle ? true : send({ type: 'set', target: device, key, value, id });
   if (!sent) return false;
   patch({ pending: { id, device, key }, setError: null });
   clearTimeout(setTimer);
   setTimer = setTimeout(() => {
     if (store.get(robotAtom).pending?.id === id) patch({ pending: null, setError: { key, code: 'timeout' } });
   }, device === 'stick' ? 10_000 : 4000); // the robot retries a stick SET on each 2 s STATE, up to about 8 s
+  if (useBle) {
+    void sendStickBle({ type: 'set', key, value, id }).then(ok => {
+      if (!ok && store.get(robotAtom).pending?.id === id) {
+        clearTimeout(setTimer);
+        patch({ pending: null, setError: { key, code: 'failed' } });
+      }
+    });
+  }
   return true;
 }
 
