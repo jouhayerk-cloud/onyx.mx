@@ -71,42 +71,43 @@ import { useRobotLink } from '../pico/live/robotLink';
 import { useWebMcpTools } from '../webmcp/useWebMcpTools';
 import { tr } from '../../lib/i18n';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 
 // ── Lazy-loaded route views ────────────────────────────────────────────────────
 // These chunks are only downloaded when the user navigates to that view.
 // Saves ~2-3MB of JS parse time on initial load.
-const UploadView         = React.lazy(() => import('../upload/UploadView').then(m => ({ default: m.UploadView })));
+const UploadView         = lazyWithRetry(() => import('../upload/UploadView').then(m => ({ default: m.UploadView })));
 // Dev only review board of the Type figures, photos and axonometric icons (activeView 'typeboard'); not in the production bundle.
-const TypeAuditBoard     = import.meta.env.DEV ? React.lazy(() => import('../entry/typeBoard/TypeAuditBoard').then(m => ({ default: m.TypeAuditBoard }))) : null;
-const WelcomeView        = React.lazy(() => import('../welcome/WelcomeView').then(m => ({ default: m.WelcomeView })));
-const InventoryView      = React.lazy(() => import('../inventory/InventoryView').then(m => ({ default: m.InventoryView })));
-const LogisticsView      = React.lazy(() => import('../logistics/LogisticsView').then(m => ({ default: m.LogisticsView })));
-const FinanceView        = React.lazy(() => import('../finance/FinanceView').then(m => ({ default: m.FinanceView })));
-const AdminDashboard     = React.lazy(() => import('../dashboard/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const ClientOverview     = React.lazy(() => import('../dashboard/ClientOverview').then(m => ({ default: m.ClientOverview })));
-const ArchivedView       = React.lazy(() => import('../archived/ArchivedView').then(m => ({ default: m.ArchivedView })));   // replaces WorkbookView (Archived module: ARCHIVE 825 only)
-const StoreView          = React.lazy(() => import('../store/StoreView').then(m => ({ default: m.StoreView })));
-const RegStorePreview    = React.lazy(() => import('../store/RegStorePreview').then(m => ({ default: m.RegStorePreview })));
-const PackingModule      = React.lazy(() => import('../logistics/PackingModule').then(m => ({ default: m.PackingModule })));
-const DeployedView       = React.lazy(() => import('../logistics/DeployedView').then(m => ({ default: m.DeployedView })));
-const ProcessView        = React.lazy(() => import('../process/ProcessView').then(m => ({ default: m.ProcessView })));
-const ThreeDAppView      = React.lazy(() => import('../threed/ThreeDView').then(m => ({ default: m.ThreeDAppView })));
-const ViewerView         = React.lazy(() => import('../viewer/ViewerView').then(m => ({ default: m.ViewerView })));
-const OnyxAgentPage      = React.lazy(() => import('../onyxAgent/OnyxAgentPage').then(m => ({ default: m.OnyxAgentPage })));   // replaces the three.js OnyxOrbView
-const StudioSettingsPortal = React.lazy(() => import('./StudioSettingsPortal').then(m => ({ default: m.StudioSettingsPortal })));
-const InventoryArtifact  = React.lazy(() => import('../inventory/InventoryArtifact').then(m => ({ default: m.InventoryArtifact })));
-const PaymentsArtifact   = React.lazy(() => import('../finance/PaymentsArtifact').then(m => ({ default: m.PaymentsArtifact })));
-const BatchActionsModal  = React.lazy(() => import('../catalog/BatchActionsModal').then(m => ({ default: m.BatchActionsModal })));
-const UploadWizard       = React.lazy(() => import('../inventory/UploadWizard').then(m => ({ default: m.UploadWizard })));
-const BatchProcessingWizard = React.lazy(() => import('../inventory/BatchProcessingWizard').then(m => ({ default: m.BatchProcessingWizard })));
-const LabelWizard        = React.lazy(() => import('../logistics/LabelWizard').then(m => ({ default: m.LabelWizard })));
-const NFCWizard          = React.lazy(() => import('../logistics/LabelWizard').then(m => ({ default: m.NFCWizard })));
-const PackWizard         = React.lazy(() => import('../logistics/PackWizard').then(m => ({ default: m.PackWizard })));
-const CratePackingManager = React.lazy(() => import('../logistics/CratePackingManager').then(m => ({ default: m.CratePackingManager })));
-const ItemsPayWizard     = React.lazy(() => import('../finance/ItemsPayWizard').then(m => ({ default: m.ItemsPayWizard })));
-const PackagingStudio    = React.lazy(() => import('../packaging/PackagingStudio').then(m => ({ default: m.PackagingStudio })));
-const ImageCanvasView    = React.lazy(() => import('../imageCanvas/ImageCanvasView').then(m => ({ default: m.ImageCanvasView })));
-const GalleryView        = React.lazy(() => import('../gallery/GalleryView').then(m => ({ default: m.GalleryView })));
+const TypeAuditBoard     = import.meta.env.DEV ? lazyWithRetry(() => import('../entry/typeBoard/TypeAuditBoard').then(m => ({ default: m.TypeAuditBoard }))) : null;
+const WelcomeView        = lazyWithRetry(() => import('../welcome/WelcomeView').then(m => ({ default: m.WelcomeView })));
+const InventoryView      = lazyWithRetry(() => import('../inventory/InventoryView').then(m => ({ default: m.InventoryView })));
+const LogisticsView      = lazyWithRetry(() => import('../logistics/LogisticsView').then(m => ({ default: m.LogisticsView })));
+const FinanceView        = lazyWithRetry(() => import('../finance/FinanceView').then(m => ({ default: m.FinanceView })));
+const AdminDashboard     = lazyWithRetry(() => import('../dashboard/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const ClientOverview     = lazyWithRetry(() => import('../dashboard/ClientOverview').then(m => ({ default: m.ClientOverview })));
+const ArchivedView       = lazyWithRetry(() => import('../archived/ArchivedView').then(m => ({ default: m.ArchivedView })));   // replaces WorkbookView (Archived module: ARCHIVE 825 only)
+const StoreView          = lazyWithRetry(() => import('../store/StoreView').then(m => ({ default: m.StoreView })));
+const RegStorePreview    = lazyWithRetry(() => import('../store/RegStorePreview').then(m => ({ default: m.RegStorePreview })));
+const PackingModule      = lazyWithRetry(() => import('../logistics/PackingModule').then(m => ({ default: m.PackingModule })));
+const DeployedView       = lazyWithRetry(() => import('../logistics/DeployedView').then(m => ({ default: m.DeployedView })));
+const ProcessView        = lazyWithRetry(() => import('../process/ProcessView').then(m => ({ default: m.ProcessView })));
+const ThreeDAppView      = lazyWithRetry(() => import('../threed/ThreeDView').then(m => ({ default: m.ThreeDAppView })));
+const ViewerView         = lazyWithRetry(() => import('../viewer/ViewerView').then(m => ({ default: m.ViewerView })));
+const OnyxAgentPage      = lazyWithRetry(() => import('../onyxAgent/OnyxAgentPage').then(m => ({ default: m.OnyxAgentPage })));   // replaces the three.js OnyxOrbView
+const StudioSettingsPortal = lazyWithRetry(() => import('./StudioSettingsPortal').then(m => ({ default: m.StudioSettingsPortal })));
+const InventoryArtifact  = lazyWithRetry(() => import('../inventory/InventoryArtifact').then(m => ({ default: m.InventoryArtifact })));
+const PaymentsArtifact   = lazyWithRetry(() => import('../finance/PaymentsArtifact').then(m => ({ default: m.PaymentsArtifact })));
+const BatchActionsModal  = lazyWithRetry(() => import('../catalog/BatchActionsModal').then(m => ({ default: m.BatchActionsModal })));
+const UploadWizard       = lazyWithRetry(() => import('../inventory/UploadWizard').then(m => ({ default: m.UploadWizard })));
+const BatchProcessingWizard = lazyWithRetry(() => import('../inventory/BatchProcessingWizard').then(m => ({ default: m.BatchProcessingWizard })));
+const LabelWizard        = lazyWithRetry(() => import('../logistics/LabelWizard').then(m => ({ default: m.LabelWizard })));
+const NFCWizard          = lazyWithRetry(() => import('../logistics/LabelWizard').then(m => ({ default: m.NFCWizard })));
+const PackWizard         = lazyWithRetry(() => import('../logistics/PackWizard').then(m => ({ default: m.PackWizard })));
+const CratePackingManager = lazyWithRetry(() => import('../logistics/CratePackingManager').then(m => ({ default: m.CratePackingManager })));
+const ItemsPayWizard     = lazyWithRetry(() => import('../finance/ItemsPayWizard').then(m => ({ default: m.ItemsPayWizard })));
+const PackagingStudio    = lazyWithRetry(() => import('../packaging/PackagingStudio').then(m => ({ default: m.PackagingStudio })));
+const ImageCanvasView    = lazyWithRetry(() => import('../imageCanvas/ImageCanvasView').then(m => ({ default: m.ImageCanvasView })));
+const GalleryView        = lazyWithRetry(() => import('../gallery/GalleryView').then(m => ({ default: m.GalleryView })));
 // ──────────────────────────────────────────────────────────────────────────────
 
 export function MainAppView() {

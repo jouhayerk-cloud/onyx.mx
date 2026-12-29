@@ -17,7 +17,7 @@ import {
 import { isPrintCenterOpenAtom, printCenterTabAtom } from '../print/printState';
 import { DEFAULT_EXCHANGE_RATE } from '../../lib/consts';
 import { normalizeInventoryData } from '../../lib/utils';
-import { exportCatalogPdf, type CatalogArtifact } from '../../lib/pdfExport';
+import type { CatalogArtifact } from '../../lib/pdfExport';
 import { exportToXLSX } from '../../lib/xlsxUtils';
 import { buildArchiveCsv, type ArchiveFinance, type ArchiveItem } from '../print/builders/archiveCsv';
 import { ItemTag } from '../../components/ui/ItemTag';
@@ -275,6 +275,7 @@ export const HomePrintablesStudio: React.FC<HomePrintablesStudioProps> = ({
 
             const isControl = fmt === 'control';
             const method = (isControl ? 'compact' : fmt) as any;
+            const { exportCatalogPdf } = await import('../../lib/pdfExport');
             const blob = (await exportCatalogPdf(
                 artifacts,
                 {

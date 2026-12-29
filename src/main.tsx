@@ -6,6 +6,7 @@ import App from './features/core/App';
 import toast from './features/onyxIsland/notify/toast';
 import { tr } from './lib/i18n';
 import { hasUnsavedWork } from './lib/workGuard';
+import { recoverStaleBundle } from './lib/lazyWithRetry';
 import { lockZoom } from './lib/lockZoom';
 import { initGlassTransparency } from './lib/glassTransparency';
 import './styles/companion-glass.css'; // keep last
@@ -49,19 +50,16 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 // loaded batch): the failed import surfaces as that step's error, and the
 // toast offers the reload for when the work is saved.
 window.addEventListener('vite:preloadError', (event) => {
-  // At most one automatic reload a minute: a stale cached page (or GitHub Pages rate-limiting us) fails the
-  // same import again, and reloading every time loops and keeps the rate limit going.
-  const lastAuto = Number(sessionStorage.getItem('onyx_preload_reload') || 0);
-  if (!hasUnsavedWork() && Date.now() - lastAuto > 60_000) {
-    sessionStorage.setItem('onyx_preload_reload', String(Date.now()));
+  // At most one automatic recovery a minute (handled inside recoverStaleBundle): clears stuck SW caches and reloads.
+  if (!hasUnsavedWork()) {
     event.preventDefault();
-    window.location.reload();
+    void recoverStaleBundle(false);
     return;
   }
   toast((t) => (
     <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       {tr("A new version of Onyx is out and part of this page could not load. Save your work, then reload.")}
-      <button type="button" onClick={() => { toast.dismiss(t.id); window.location.reload(); }}
+      <button type="button" onClick={() => { toast.dismiss(t.id); void recoverStaleBundle(true); }}
         style={{ fontWeight: 800, textDecoration: 'underline' }}>
         {tr("Reload")}
       </button>

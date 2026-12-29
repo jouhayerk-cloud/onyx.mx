@@ -20,14 +20,15 @@ import { NoteDialog } from '../../components/NoteDialog';
 import { CheckCircle, AlertCircle, AlertTriangle, Info, Loader2 } from 'lucide-react';
 import toast from '../onyxIsland/notify/toast';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import { ViewSkeleton } from '../../components/ui/ViewSkeleton';
 import { getNotificationSnapshot } from '../onyxIsland/notify/store';
 
 // Lazy-load deep-link views — only needed for URL-based tag/truck entry flows
-const TagView         = React.lazy(() => import('../public/TagPublicView').then(m => ({ default: m.TagPublicView })));
-const SentTruckViewer = React.lazy(() => import('../logistics/SentTruckViewer'));
-const CrateLiveView   = React.lazy(() => import('../logistics/CrateLiveView').then(m => ({ default: m.CrateLiveView })));
-const ViewerView      = React.lazy(() => import('../viewer/ViewerView').then(m => ({ default: m.ViewerView })));
+const TagView         = lazyWithRetry(() => import('../public/TagPublicView').then(m => ({ default: m.TagPublicView })));
+const SentTruckViewer = lazyWithRetry(() => import('../logistics/SentTruckViewer'));
+const CrateLiveView   = lazyWithRetry(() => import('../logistics/CrateLiveView').then(m => ({ default: m.CrateLiveView })));
+const ViewerView      = lazyWithRetry(() => import('../viewer/ViewerView').then(m => ({ default: m.ViewerView })));
 
 export default function App() {
   // a password-reset link signed the user in: ask for the new password before anything else

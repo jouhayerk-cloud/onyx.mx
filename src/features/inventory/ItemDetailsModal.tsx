@@ -30,8 +30,10 @@ import {
 } from '../../lib/utils';
 import { exchangeRateAtom } from '../../lib/atoms';
 import { tr } from '../../lib/i18n';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
 import toast from '../onyxIsland/notify/toast';
-import { ThreeModelViewer } from './ThreeModelViewer';
+
+const ThreeModelViewer = lazyWithRetry(() => import('./ThreeModelViewer').then(m => ({ default: m.ThreeModelViewer })));
 
 const IS_LOCAL_3D_VIEWER_ENABLED = Boolean(
     import.meta.env.DEV ||
@@ -583,12 +585,14 @@ export const ItemDetailsModal: React.FC<ItemDetailsModalProps> = ({
                     ) : (
                         /* Interactive Realistic Translucent Onyx 3D Model Viewer + Stone Spec Sheet */
                         <div className="flex flex-col md:flex-row gap-5 items-stretch">
-                            <ThreeModelViewer
-                                item={rawData}
-                                axoFallbackUrl={axoDataUrl}
-                                initialFullscreen={is3dFullscreen}
-                                onCloseFullscreen={() => setIs3dFullscreen(false)}
-                            />
+                            <React.Suspense fallback={<div className="h-64 w-full rounded-xl bg-white/5 animate-pulse" />}>
+                                <ThreeModelViewer
+                                    item={rawData}
+                                    axoFallbackUrl={axoDataUrl}
+                                    initialFullscreen={is3dFullscreen}
+                                    onCloseFullscreen={() => setIs3dFullscreen(false)}
+                                />
+                            </React.Suspense>
 
                             {/* Stone Spec Sheet Card */}
                             <div className="liquid-panel w-full md:w-72 p-4 flex flex-col gap-3.5">

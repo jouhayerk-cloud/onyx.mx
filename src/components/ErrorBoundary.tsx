@@ -1,6 +1,8 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Copy, Check } from 'lucide-react';
 import { tr } from '../lib/i18n';
+import { isChunkLoadError, recoverStaleBundle } from '../lib/lazyWithRetry';
+import { hasUnsavedWork } from '../lib/workGuard';
 
 interface Props {
   children: ReactNode;
@@ -35,13 +37,24 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('ErrorBoundary caught error:', error, errorInfo);
     this.setState({ errorInfo });
+    if (isChunkLoadError(error) && !hasUnsavedWork()) {
+      void recoverStaleBundle(false);
+    }
   }
 
   handleReload = () => {
+    if (isChunkLoadError(this.state.error)) {
+      void recoverStaleBundle(true);
+      return;
+    }
     window.location.reload();
   };
 
   handleReset = () => {
+    if (isChunkLoadError(this.state.error)) {
+      void recoverStaleBundle(true);
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null });
     this.props.onReset?.();
   };

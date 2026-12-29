@@ -92,7 +92,11 @@ import { ArQrModal } from './ArQrModal';
 import { tr } from '../../lib/i18n';
 import { Key } from '../../components/ui';
 import { ItemDetailsModal } from './ItemDetailsModal';
-import { ThreeModelFullscreenModal } from './ThreeModelViewer';
+import { lazyWithRetry } from '../../lib/lazyWithRetry';
+
+const ThreeModelFullscreenModal = lazyWithRetry(() =>
+    import('./ThreeModelViewer').then(m => ({ default: m.ThreeModelFullscreenModal })),
+);
 
 const IS_LOCAL_3D_VIEWER_ENABLED = Boolean(
     import.meta.env.DEV ||
@@ -1275,12 +1279,14 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     item={item}
                     onEdit={isEditable ? handleEdit : undefined}
                 />
-                {IS_LOCAL_3D_VIEWER_ENABLED && (
-                    <ThreeModelFullscreenModal
-                        isOpen={is3dModalOpen}
-                        onClose={() => setIs3dModalOpen(false)}
-                        item={item}
-                    />
+                {IS_LOCAL_3D_VIEWER_ENABLED && is3dModalOpen && (
+                    <React.Suspense fallback={null}>
+                        <ThreeModelFullscreenModal
+                            isOpen={is3dModalOpen}
+                            onClose={() => setIs3dModalOpen(false)}
+                            item={item}
+                        />
+                    </React.Suspense>
                 )}
                 {room3dModal}{arQrModal}
             </div>
@@ -1554,12 +1560,14 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                     item={item}
                     onEdit={isEditable ? handleEdit : undefined}
                 />
-                {IS_LOCAL_3D_VIEWER_ENABLED && (
-                    <ThreeModelFullscreenModal
-                        isOpen={is3dModalOpen}
-                        onClose={() => setIs3dModalOpen(false)}
-                        item={item}
-                    />
+                {IS_LOCAL_3D_VIEWER_ENABLED && is3dModalOpen && (
+                    <React.Suspense fallback={null}>
+                        <ThreeModelFullscreenModal
+                            isOpen={is3dModalOpen}
+                            onClose={() => setIs3dModalOpen(false)}
+                            item={item}
+                        />
+                    </React.Suspense>
                 )}
                 {room3dModal}{arQrModal}
             </>
@@ -1629,12 +1637,14 @@ const UnifiedInventoryCard = React.memo(({ item, isExpanded = 0, onToggleExpand,
                 item={item}
                 onEdit={isEditable ? handleEdit : undefined}
             />
-            {IS_LOCAL_3D_VIEWER_ENABLED && (
-                <ThreeModelFullscreenModal
-                    isOpen={is3dModalOpen}
-                    onClose={() => setIs3dModalOpen(false)}
-                    item={item}
-                />
+            {IS_LOCAL_3D_VIEWER_ENABLED && is3dModalOpen && (
+                <React.Suspense fallback={null}>
+                    <ThreeModelFullscreenModal
+                        isOpen={is3dModalOpen}
+                        onClose={() => setIs3dModalOpen(false)}
+                        item={item}
+                    />
+                </React.Suspense>
             )}
             {room3dModal}{arQrModal}
         </>
