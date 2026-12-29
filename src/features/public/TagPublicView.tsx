@@ -29,7 +29,7 @@ import {
     ArrowDown
 } from 'lucide-react';
 import { tr } from '../../lib/i18n';
-import { decodeHexPngFromUrl } from '../../lib/hexMapStorage';
+import { decodeHexPngFromUrl, peekDecodedHexPng } from '../../lib/hexMapStorage';
 import { arModelUrl } from '../../lib/arModel';
 import { BorderBeam } from 'border-beam';
 import { ThemeSwitcher, useTagTheme } from './ThemeSwitcher';
@@ -501,6 +501,13 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
         return Object.keys(out).length ? out : undefined;
     }, []);
 
+    const itemHexMap = useMemo(() => {
+        if (!record) return null;
+        const decoded = record.hexPngUrl ? peekDecodedHexPng(record.hexPngUrl) : undefined;
+        if (decoded?.hexString) return `${decoded.dimensions}:${decoded.hexString}`;
+        return record.hexMap || null;
+    }, [record, hexDecodedTick]);
+
     const bandShades = useMemo(() => {
         if (!record) return [];
         const pmu = buildPublicHexPmu(record);
@@ -875,10 +882,10 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                 <ThemeSwitcher value={theme} onChange={changeTheme} legend={tr('Theme')} />
             </div>
             {/* Living stone pixel color-shift scroll progress bar along bottom edge */}
-            {bandShades.length > 0 && (
+            {(bandShades.length > 0 || Boolean(itemHexMap)) && (
                 <div className="tv-band-track" role="img" aria-label={tr('Stone color band')}>
                     <div ref={progressBarRef} className={`tv-band-fill ${has3d ? 'is-scroll' : ''}`}>
-                        <LivingStoneBar shades={bandShades} width={240} height={8} variant="hairline" speed={5} />
+                        <LivingStoneBar shades={bandShades} hexMap={itemHexMap} width={180} height={6} variant="hairline" speed={6.5} />
                     </div>
                 </div>
             )}
@@ -936,14 +943,15 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
     const renderTitleContent = (
         <>
             {sold && <p className="tv-sold">{tr('Sold')}</p>}
-            {bandShades.length > 0 && (
+            {(bandShades.length > 0 || Boolean(itemHexMap)) && (
                 <div className="tv-palette-living">
                     <LivingStoneBar
                         shades={bandShades}
-                        width={280}
-                        height={28}
+                        hexMap={itemHexMap}
+                        width={180}
+                        height={22}
                         variant="bar"
-                        speed={5.5}
+                        speed={7}
                         ariaLabel={tr('Stone color band')}
                     />
                 </div>
@@ -1237,14 +1245,15 @@ export const TagPublicView: React.FC<TagPublicViewProps> = ({ tagId, onBack, sol
                                     </div>
                                 </div>
                                 <div className="tv-head-title">
-                                    {bandShades.length > 0 && (
+                                    {(bandShades.length > 0 || Boolean(itemHexMap)) && (
                                         <div className="tv-palette-living">
                                             <LivingStoneBar
                                                 shades={bandShades}
-                                                width={280}
-                                                height={28}
+                                                hexMap={itemHexMap}
+                                                width={180}
+                                                height={22}
                                                 variant="bar"
-                                                speed={5.5}
+                                                speed={7}
                                                 ariaLabel={tr('Stone color band')}
                                             />
                                         </div>

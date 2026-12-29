@@ -211,15 +211,17 @@ html body #tagview[data-theme] .tv-bar.is-scrolled {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
 #tagview .living-stone-bar--hairline {
     height: 100%;
 }
 #tagview .tv-palette-living {
     width: 100%;
-    height: 22px;
+    height: 28px;
     margin: 0 0 12px;
-    border-radius: 999px;
+    border-radius: 10px;
     overflow: hidden;
     border: 1px solid var(--c-border);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);

@@ -265,24 +265,42 @@ const Cover: React.FC<{ data: Catalog; types: [string, CatalogCard[]][]; covered
                         <img className="cat-logo-reg" src={`${import.meta.env.BASE_URL}REG_Logo_26.png`} alt="Rare Earth Gallery" width={420} height={105} />
                         <img className="cat-logo-aod" src={ART_OF_DECOR_LOGO} alt="Art of Decor" width={357} height={56} />
                     </div>
+                    <div className="cat-search-wrap">
+                        <label htmlFor="cat-search-input" className="tv-sr">Search catalog</label>
+                        <Search size={15} strokeWidth={2} className="cat-search-icon" aria-hidden="true" />
+                        <input
+                            id="cat-search-input"
+                            type="search"
+                            className="cat-search"
+                            value={query}
+                            onChange={e => setQuery(e.target.value)}
+                            placeholder="Search tag, stone, color, or title"
+                        />
+                        {query && (
+                            <button type="button" className="cat-search-clear" onClick={() => setQuery('')} aria-label="Clear search">
+                                <X size={15} strokeWidth={2.2} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
                     <Switcher />
                 </div>
             </header>
 
             <section className="cat-hero">
                 <div className="cat-hero-copy">
-                    <h1>{data.title}</h1>
                     <div className="cat-hero-stone-wrap">
                         <LivingStoneBar
                             shades={coverShades}
-                            width={360}
-                            height={44}
+                            width={220}
+                            height={28}
                             variant="ribbon"
-                            speed={4.8}
+                            speed={6.5}
                             className="cat-hero-stone"
                             ariaLabel="Collection stone palette"
                         />
                     </div>
+                    <h1>{data.title}</h1>
+                    {data.subtitle && <p className="cat-hero-sub">{data.subtitle}</p>}
                 </div>
 
                 {featured.length > 0 ? (
@@ -298,25 +316,7 @@ const Cover: React.FC<{ data: Catalog; types: [string, CatalogCard[]][]; covered
                 )}
             </section>
 
-            <section className="cat-controls" aria-label="Search and filter">
-                <div className="cat-search-wrap">
-                    <label htmlFor="cat-search-input" className="tv-sr">Search catalog</label>
-                    <Search size={16} strokeWidth={2} className="cat-search-icon" aria-hidden="true" />
-                    <input
-                        id="cat-search-input"
-                        type="search"
-                        className="cat-search"
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        placeholder="Search by tag, stone, color, or title"
-                    />
-                    {query && (
-                        <button type="button" className="cat-search-clear" onClick={() => setQuery('')} aria-label="Clear search">
-                            <X size={15} strokeWidth={2.2} aria-hidden="true" />
-                        </button>
-                    )}
-                </div>
-
+            <section className="cat-controls" aria-label="Filter">
                 <div className="cat-filters" role="group" aria-label="Filter items">
                     {([
                         ['all', 'All'],
